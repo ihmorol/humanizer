@@ -49,11 +49,12 @@ def run_claude(prompt, cmd, timeout):
 
 def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout):
     """Write round `round_no` of a chunk and return its paragraphs. scores: {round: % human}."""
-    job = Path(job)
+    job = Path(job).resolve()  # Claude's Bash is Git Bash: it needs absolute POSIX paths
     folder = job / chunk
     out = folder / f"round-{round_no}.txt"
-    values = dict(original=job / "chunks" / f"{chunk}.txt", n_paras=n_paras, copies=folder,
-                  log=folder / "log.md", out=out)
+    values = dict(original=(job / "chunks" / f"{chunk}.txt").as_posix(), n_paras=n_paras,
+                  copies=folder.as_posix(), log=(folder / "log.md").as_posix(), out=out.as_posix(),
+                  terms=(job / "terms.txt").as_posix())
     if round_no == 1:
         prompt = render("fuse", **values)
     else:

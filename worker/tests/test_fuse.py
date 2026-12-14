@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -91,3 +92,12 @@ def test_a_rejected_round_file_is_moved_aside(tmp_path):
         fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", three], timeout=60)
     assert (tmp_path / "chunk_01" / "round-1.rejected.txt").exists()
     assert not (tmp_path / "chunk_01" / "round-1.txt").exists()
+
+
+def test_prompt_paths_are_absolute_posix_even_for_a_relative_job(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "job" / "chunk_01").mkdir(parents=True)
+    fuse.fuse(Path("job"), "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
+    prompt = (tmp_path / "job" / "chunk_01" / "round-1.txt.prompt").read_text(encoding="utf-8")
+    assert "\\" not in prompt
+    assert (tmp_path / "job" / "chunks" / "chunk_01.txt").resolve().as_posix() in prompt
