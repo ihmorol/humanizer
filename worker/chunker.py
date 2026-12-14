@@ -37,8 +37,8 @@ def make_chunks(blocks, target=900, limit=1000):
                 cur = []
             cur.append(piece)
     if cur:
-        # A tiny last chunk humanizes badly: merge it back when it fits.
-        if chunks and _words(cur) < 150 and _words(chunks[-1] + cur) <= limit + 150:
+        # A tiny last chunk humanizes badly: merge it back when it stays within the limit.
+        if chunks and _words(cur) < 150 and _words(chunks[-1] + cur) <= limit:
             chunks[-1].extend(cur)
         else:
             chunks.append(cur)
