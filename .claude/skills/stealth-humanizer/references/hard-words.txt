@@ -1,0 +1,32 @@
+# Words humanizers like that read as odd or hard in research prose.
+# One per line, lowercase. align_versions.py flags them as HARD.
+# Add new ones as you meet them.
+affords
+appliances
+artefacts
+chimerical
+deemed
+embodied
+embed
+gadget
+garnered
+henceforth
+hitherto
+moreover
+navigate
+nickel
+notwithstanding
+perimeter
+persistently
+plethora
+ridgy
+sans
+showcase
+stipulated
+tackling
+thereof
+toleration
+untidy
+utilise
+utilize
+whereby

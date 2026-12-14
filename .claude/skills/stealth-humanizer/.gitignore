@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# The Chrome profile holds your StealthWriter login cookies. Never commit it.
+.browser-profile/
+
+# Your texts and humanized copies stay local.
+work/
+runs/
+*-workspace/
+inspect/
+
+# Test inputs can hold private paper text. Keep them local.
+evals/*/files/
+
+# Test cases built from the private paper stay local entirely.
+evals/fuse-protocol-with-equations/
+evals/fuse-subsections-missing-part/
+!evals/markdown-quote-and-list/files/

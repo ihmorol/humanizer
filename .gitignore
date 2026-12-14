@@ -1,0 +1,24 @@
+# Customer documents and job folders never go in git.
+jobs/
+work/
+
+# Secrets and machine-specific config
+.env*
+!.env.example
+worker/config.toml
+
+# StealthWriter login cookies
+.browser-profile/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node (web app, plan 2)
+node_modules/
+.next/
+
+# Subagent-driven development scratch (ledger, briefs, reports)
+.superpowers/

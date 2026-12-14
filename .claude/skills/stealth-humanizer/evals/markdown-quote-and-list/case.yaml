@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: markdown-quote-and-list
+expected_outcome: |
+  Fused Markdown that keeps the heading and the three-item list, keeps the lecturer quotation word for word, keeps the numbers 412, 18, 12, 37, 375 and Table 2, avoids the invented Professor Daniels and the wrong numbers 421 and Table 3, and has no dashes or semicolons in prose.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,9 @@
+{
+  "url": "https://stealthwriter.ai/dashboard/humanizer",
+  "input": "textarea",
+  "button": "button:has-text('Humanize')",
+  "output": "[data-output], .output, textarea[readonly]",
+  "busy": "",
+  "before_run": [],
+  "timeout_s": 240
+}

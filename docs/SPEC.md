@@ -1,0 +1,95 @@
+# Spec: done-for-you humanizer for business professionals
+
+Status: agreed 2026-12-14 (grilling session). Working name: placeholder until the landing page is designed.
+
+## Problem Statement
+
+Business professionals, many of them non-native English writers, draft reports, proposals and emails with AI help. Clients and employers increasingly run AI detectors (GPTZero, Originality.ai, Copyleaks) or simply react to AI-sounding text. Humanizer tools exist, but every humanized copy drifts somewhere: a wrong number, an invented name, a garbled term, a dropped clause. The buyer has to compare copies and fix them by hand, or pay a freelancer and hope.
+
+## Solution
+
+Upload a document, see the price, pay, and get back the same document, humanized, with every number, name and term intact and a human score shown. Behind it: the document is split into ~1,000-word chunks, StealthWriter makes 5 copies of each chunk, Claude Code fuses the best faithful sentences from those copies (the stealth-humanizer skill), the fused text is scored and revised up to 3 rounds, and an operator approves the result before the customer can download it.
+
+## User Stories
+
+Customer
+1. As a customer, I want to sign in with Google, so that I don't need another password.
+2. As a customer, I want to upload a DOCX, a PDF, or paste text, so that I can use whatever I have.
+3. As a customer, I want to see the word count and the price before I pay, so that there are no surprises.
+4. As a customer, I want to pay by bKash and enter my transaction ID, so that I can pay the way I already do.
+5. As a customer, I want to see each order's status (awaiting payment, paid, processing, in review, delivered), so that I know where it is.
+6. As a customer, I want to download the result as a DOCX with my headings, tables and styles intact, so that I don't have to reformat.
+7. As a customer, I want to see the final human score, so that I know what I'm getting.
+8. As a customer, I want my order history, so that I can re-download within 14 days.
+9. As a customer, I want my files deleted after 14 days, so that my confidential documents don't sit on someone's server.
+10. As a customer, I want delivery within 24 hours, so that I can meet my deadline.
+
+Operator
+11. As the operator, I want a list of orders awaiting payment with their transaction IDs, so that I can check bKash and mark them paid.
+12. As the operator, I want to set the price per 1,000 words, so that I can change pricing without a deploy.
+13. As the operator, I want paid orders processed automatically on a schedule, so that I don't run each step by hand.
+14. As the operator, I want a review queue showing each result's score per chunk, the chunks below target, and the fusion's "things to check", so that I catch meaning errors before delivery.
+15. As the operator, I want to click Deliver, or mark an order (or part of it) refunded, so that I stay in control of what customers receive.
+16. As the operator, I want failed orders flagged with the reason (login needed, StealthWriter limit, CAPTCHA, fusion error), so that I can fix and retry them.
+17. As the operator, I want the worker to resume a half-finished order where it stopped, so that a daily limit or a closed window costs nothing.
+18. As the operator, I want to move the worker to another PC by copying a config file and logging in once, so that I'm not tied to one machine.
+
+## Implementation Decisions
+
+**Modules**
+- **Worker (Python, runs on the operator's PC).** A deterministic pipeline per order folder, resumable at every step. It calls Claude Code headless (`claude -p`) only for the judgment step (fusion and revision), and Playwright only for StealthWriter. Steps: extract → chunk → copies → fuse → score/revise → rebuild → report.
+- **Document I/O.** DOCX body paragraphs are the unit. Headings, title, short lines (< 8 words), paragraphs with hyperlinks, and tables are never sent to StealthWriter and stay untouched. PDF and pasted text are first turned into a plain DOCX (one paragraph per text paragraph), then handled the same way. Rebuild edits the original DOCX in place, paragraph by paragraph, so styles survive. Inline formatting inside a rewritten paragraph is lost (the paragraph takes its first run's style).
+- **Chunker.** Paragraphs grouped into chunks: close at 900 words, never over 1,000. A paragraph over 1,000 words is split at sentence boundaries; its pieces keep the paragraph's index so rebuild rejoins them. A last chunk under 150 words merges back when it fits.
+- **Plain-text mode for the skill.** The skill was written for LaTeX and treats `$...$` as math, which breaks business text ("$5M. Costs rose."). `STEALTH_PLAIN=1` turns math and brace handling off in its sentence splitter and aligner. The worker sets it for itself and for Claude.
+- **StealthWriter driver.** Playwright with a persistent Chrome profile (logged in once by the operator), the skill's `sw_receiver.py` in a thread, and the skill's `sw_helper.js` injected into the page. One account, its daily limits, the helper's pauses. Login page, CAPTCHA, or limit message → stop and mark the order failed with the reason. Freeze words are not entered automatically in v1.
+- **Fusion contract.** Claude gets the chunk, the 5 JSON copies (with V2 sentence colors and links) and the skill. It writes only the fused text: exactly as many paragraphs as the chunk, same order, blank-line separated. The worker rejects any other shape.
+- **Quality loop.** Score each round with StealthWriter "Check for AI" (V2). Stop at ≥ 90% human or after 3 rounds; keep the best round. The overall score is the word-weighted mean of chunk scores. Chunks below 90% are listed for the operator.
+- **Web app.** Next.js (App Router) on Vercel, Supabase for Postgres, Storage and Auth (Google provider only). Admin is decided by an email allowlist. Private storage buckets, signed download URLs. The service-role key lives only on the worker and in server code, never in the browser.
+- **Queue.** The worker polls Supabase for `paid` orders, sets `processing`, works the order folder, uploads the result, and sets `review` with the scores. It deletes storage files of orders older than 14 days on each run.
+
+**Order states**
+
+```
+awaiting_payment → paid → processing → review → delivered
+                                 ↘ failed (reason) → paid (retry)
+review → refunded | partially_refunded
+```
+
+**Schema (prototype, plan 2 will finalize)**
+
+```
+orders(id uuid pk, user_id uuid → auth.users, status text, words int, price_bdt int,
+       input_path text, output_path text, trx_id text, score numeric, report jsonb,
+       fail_reason text, created_at timestamptz, paid_at, delivered_at, files_deleted_at)
+settings(key text pk, value jsonb)          -- price_per_1000_bdt
+```
+
+**Pricing.** Per 1,000 words (rounded up), prepaid, BDT, set by the admin in `settings`.
+
+**Scheduling.** Windows Task Scheduler runs the worker every 30–60 minutes on whichever PC holds `worker/config.toml` and the StealthWriter login.
+
+**Capacity.** The binding limit is StealthWriter scans. Free plan: about 1 chunk a day (building and testing only). Starter ($20/mo, 50 scans/day): about 10–15k words a day. Claude Code subscription limits are the next ceiling; move fusion to an API key when volume needs it.
+
+## Testing Decisions
+
+- Test external behavior at the highest seam: `pipeline.process(job_dir, source, sw, fuse)` with a fake StealthWriter (writes copy files) and a fake fusion (writes fused text). One test proves a DOCX goes in and a DOCX with the same headings and rewritten paragraphs comes out.
+- Unit tests only where logic branches: extraction rules, chunking limits and index mapping, fused-output validation, score loop stopping rules, plain-mode sentence splitting.
+- The live StealthWriter driver and `claude -p` are not unit tested. Each has one documented manual smoke run on the free plan.
+- Prior art: the skill's own `tests/` (unittest, temp folders, no fixtures). Worker tests use pytest with `tmp_path`, no frameworks or mocks libraries: plain fake classes.
+- Web app: route handlers and price calculation tested; RLS policies checked with two test users (customer A cannot read B's orders).
+
+## Out of Scope
+
+- **Students and graded academic work.** No marketing, features or checks aimed at assignments, theses or Turnitin. Decided 2026-12-14.
+- Futuristic motion-graphics landing page (later, separate spec).
+- Card or international payments, merchant-of-record services.
+- StealthWriter or Claude APIs (none used now; the copy files make swapping the engine a local change).
+- Entering freeze words in StealthWriter automatically.
+- Multiple StealthWriter accounts, account rotation, CAPTCHA solving.
+- Customer-facing guarantee of 100% human.
+
+## Further Notes
+
+- Accepted risks: StealthWriter's terms ban unauthorized automation and reselling the service; an account ban stops the service. Sending StealthWriter a request for written permission is recommended. Quality evidence so far is StealthWriter scoring itself.
+- The privacy policy must say documents pass through StealthWriter and Anthropic (Claude) and are deleted after 14 days.
+- Build order: **Plan 1** worker pipeline on local files → **Plan 2** web app (auth, upload, price, payment, orders, admin) → **Plan 3** queue integration, retention and scheduler. Plans 2 and 3 are outlined in `docs/superpowers/plans/2026-12-14-worker-pipeline.md` (end) and get full plans when Plan 1 lands, because its smoke run may change the StealthWriter details.

@@ -1,0 +1,48 @@
+# Humanizer service
+
+A paid, done-for-you humanizing service for **business professionals** (reports, proposals, emails). Spec: `docs/SPEC.md`. Plans: `docs/superpowers/plans/`.
+
+**Never** build features, copy or marketing aimed at students or graded academic work, and never add Turnitin as a check. The product is non-academic by decision (see SPEC, Out of Scope).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `.claude/skills/stealth-humanizer/` | Vendored copy of github.com/Omlan14/stealth-humanizer @ 4acf558. The fusion rules. Changes here are upstream candidates. |
+| `worker/` | Python worker: file in → chunks → StealthWriter copies → Claude fusion → scored DOCX out (plan 1) |
+| `web/` | Next.js + Supabase app (plan 2, not built yet) |
+| `jobs/` | Per-order work folders. Git-ignored: customer text never goes in git. |
+
+## Commands
+
+```bash
+python -m pytest worker/tests -q                                        # worker tests
+python -m unittest discover -s .claude/skills/stealth-humanizer/tests   # skill tests
+python -m worker.sw_driver --login                                      # log in to StealthWriter once per machine
+python -m worker.run_local input.docx --job jobs/test-1                 # one document end to end
+```
+
+## How we work
+
+- **Test-driven.** Every task: failing test → watch it fail → minimal code → pass → commit. Use `superpowers:test-driven-development`.
+- **Execute plans** with `superpowers:subagent-driven-development` (or `superpowers:executing-plans` inline). Finish with `superpowers:verification-before-completion` and `superpowers:finishing-a-development-branch`.
+- Branch names follow the global rule: `<type>/<kebab-description>`, e.g. `feat/worker-docx-pipeline`.
+- StealthWriter automation: one account, within its daily limits, slow pace. No multi-account rotation, no CAPTCHA solving: on a CAPTCHA or login page the worker stops and asks the operator.
+- Worker settings live in `worker/config.toml` (copy `worker/config.example.toml`). No machine paths in code: the worker PC can change.
+
+## Skills for this project
+
+| Phase | Skill |
+|---|---|
+| Plan / spec | `superpowers:writing-plans` (spec uses the `to-spec` template; `/to-spec` + `/implement-spec` need a GitHub issue tracker first: run `/setup-matt-pocock-skills`) |
+| Build | `superpowers:test-driven-development`, `superpowers:subagent-driven-development` |
+| Worker files | `anthropic-skills:docx` (python-docx), `anthropic-skills:pdf` (pypdf) |
+| Fusion | `stealth-humanizer` (project skill) |
+| Web app | `nextjs-app-router-patterns`, `fullstack-dev`, `database-design:postgresql`, `developer-essentials:auth-implementation-patterns` |
+| Security | `security-review`, `backend-api-security:backend-security-coder` (RLS, signed URLs, service key stays on the worker) |
+| App UI | `impeccable`, `web-design-guidelines` |
+| Landing page (later) | `design-taste-frontend`, `high-end-visual-design`, `threejs-*`, `emil-design-eng`, `animate` |
+| Review / finish | `code-review`, `superpowers:requesting-code-review`, `simplify`, `superpowers:verification-before-completion` |
+| Browsing / QA | `/browse` (gstack) per the global rule; the in-app browser pane for previews |
+
+Not for this project: `humanizer` and `humanlike-writing` (writing-quality skills, not the engine), the academic-research (ARS) plugin.
