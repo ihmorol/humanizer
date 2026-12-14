@@ -187,10 +187,13 @@ window.sw = (() => {
     const scores = [];
     try {
       if (!useCurrent) {
-        if (startCopy === 1 || !btn('Rehumanize')) {
-          // No output on screen (first copy, or a site timeout cleared it):
+        const want = (await get(`chunks/${chunk}.txt`)).trim();
+        const box = document.querySelector('main textarea');
+        // Rehumanize reuses the input box, which may hold another chunk's (or order's) text.
+        if (startCopy === 1 || !btn('Rehumanize') || !box || box.value.trim() !== want) {
+          // No output for this chunk on screen (first copy, a cleared timeout, or other text):
           // this uses one of the daily Humanize runs.
-          setInput(await get(`chunks/${chunk}.txt`));
+          setInput(want);
           await sleep(600);
           sw.status = `${chunk}: humanizing (uses 1 daily Humanize)`;
           await press('Humanize');
