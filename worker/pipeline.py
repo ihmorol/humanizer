@@ -14,7 +14,7 @@ from pathlib import Path
 
 from textparts import word_count
 from worker import chunker, docio
-from worker.fuse import read_fused
+from worker.fuse import FuseError, read_fused
 
 
 def _load(path):
@@ -49,7 +49,9 @@ def _rounds(job, name, n_paras, sw, fuse, cfg):
     scores = {int(r): s for r, s in (_load(folder / "scores.json") or {}).items()}
     for r in range(1, cfg["max_rounds"] + 1):
         if r not in scores:
-            if not (folder / f"round-{r}.txt").exists():
+            try:
+                read_fused(folder / f"round-{r}.txt", n_paras)
+            except FuseError:
                 fuse(job, name, n_paras, r, scores)
             pct = sw.check(f"{name}/round-{r}.txt")
             if pct is None:

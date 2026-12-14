@@ -62,4 +62,9 @@ def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout):
                         prev_score=scores[round_no - 1], best=best, best_score=scores[best])
     out.unlink(missing_ok=True)  # a file left by an earlier try must not pass as new output
     run_claude(prompt, cmd, timeout)
-    return read_fused(out, n_paras)
+    try:
+        return read_fused(out, n_paras)
+    except FuseError:
+        if out.exists():  # keep the rejected file for the operator
+            out.replace(out.with_name(f"round-{round_no}.rejected.txt"))
+        raise

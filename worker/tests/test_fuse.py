@@ -82,3 +82,12 @@ def test_round_two_prompt_carries_previous_and_best_scores(tmp_path):
     prompt = (tmp_path / "chunk_01" / "round-2.txt.prompt").read_text(encoding="utf-8")
     assert "scored 80% human" in prompt
     assert "round 1 at 80%" in prompt
+
+
+def test_a_rejected_round_file_is_moved_aside(tmp_path):
+    (tmp_path / "chunk_01").mkdir()
+    three = "import re,sys\nout=re.search(r'Output file: (.+)', sys.stdin.read()).group(1).strip()\nopen(out,'w').write('A.\\n\\nB.\\n\\nC.')"
+    with pytest.raises(fuse.FuseError):
+        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", three], timeout=60)
+    assert (tmp_path / "chunk_01" / "round-1.rejected.txt").exists()
+    assert not (tmp_path / "chunk_01" / "round-1.txt").exists()

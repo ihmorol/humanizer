@@ -2,6 +2,7 @@ import docx
 import pytest
 
 from worker import pipeline
+from worker.fuse import FuseError
 from worker.tests.sample import LONG, LONG2, make_docx
 
 CFG = dict(copies=5, target_human=90, max_rounds=3, chunk_target=900, chunk_max=1000)
@@ -71,3 +72,19 @@ def test_no_humanizable_text_is_an_error(tmp_path):
     src.write_text("Too short.", encoding="utf-8")
     with pytest.raises(ValueError, match="no paragraphs"):
         pipeline.process(tmp_path / "job", src, NoCalls(), no_fuse, CFG)
+
+
+def test_a_bad_round_file_is_fused_again(tmp_path):
+    job = tmp_path / "job"
+    src = make_docx(tmp_path / "in.docx")
+
+    def bad_fuse(job, chunk, n_paras, round_no, scores):
+        (job / chunk / f"round-{round_no}.txt").write_text("only one paragraph", encoding="utf-8")
+        raise FuseError("broken contract")
+
+    with pytest.raises(FuseError):
+        pipeline.process(job, src, FakeSW(job, []), bad_fuse, CFG)
+    sw = FakeSW(job, [95])
+    report = pipeline.process(job, src, sw, fake_fuse, CFG)
+    assert report["chunks"][0]["score"] == 95
+    assert sw.calls == [("check", "chunk_01/round-1.txt")]
