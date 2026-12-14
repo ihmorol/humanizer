@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  canDownload,
+  downloadName,
   errorCode,
   errorMessage,
   filesDeletedOn,
@@ -77,5 +79,31 @@ describe("errors", () => {
     expect(errorMessage("toString")).toBeNull();
     expect(errorMessage(undefined)).toBeNull();
     expect(errorMessage(["invalid_trx"])).toBeNull();
+  });
+});
+
+describe("download", () => {
+  const ready = { status: "delivered" as const, output_path: "u/o.docx", files_deleted_at: null };
+
+  test("customers download only delivered results", () => {
+    expect(canDownload(ready, false)).toBe(true);
+    expect(canDownload({ ...ready, status: "review" }, false)).toBe(false);
+    expect(canDownload({ ...ready, status: "partially_refunded" }, false)).toBe(false);
+  });
+
+  test("admins also download results waiting for review", () => {
+    expect(canDownload({ ...ready, status: "review" }, true)).toBe(true);
+    expect(canDownload({ ...ready, status: "failed" }, true)).toBe(false);
+  });
+
+  test("nobody downloads a missing or deleted result", () => {
+    expect(canDownload({ ...ready, output_path: null }, true)).toBe(false);
+    expect(canDownload({ ...ready, files_deleted_at: "2026-12-28T10:00:00Z" }, true)).toBe(false);
+  });
+
+  test("the file keeps the customer's name", () => {
+    expect(downloadName("Q3 report.docx")).toBe("Q3 report (humanized).docx");
+    expect(downloadName("Proposal.PDF")).toBe("Proposal (humanized).docx");
+    expect(downloadName("Pasted text")).toBe("Pasted text (humanized).docx");
   });
 });

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import {
+  canDownload,
   errorMessage,
   filesDeletedOn,
   formatDate,
@@ -141,6 +142,13 @@ function Delivered({ order }: { order: Order }) {
         <p>
           Human score: <strong>{Number(order.score)}%</strong>
         </p>
+      )}
+      {canDownload(order, false) ? (
+        <a href={`/orders/${order.id}/download`} className="btn">
+          Download DOCX
+        </a>
+      ) : (
+        <p className="text-zinc-600">The files were deleted on schedule.</p>
       )}
       <p className="text-sm text-zinc-600">Read it through before you use it.</p>
     </section>

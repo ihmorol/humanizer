@@ -90,6 +90,16 @@ export function statusLabel(o: Pick<Order, "status" | "trx_id" | "refund_bdt">):
   }
 }
 
+/** Customers get delivered results; admins also results waiting for review. Never after deletion. */
+export function canDownload(o: Pick<Order, "status" | "output_path" | "files_deleted_at">, isAdmin: boolean): boolean {
+  if (!o.output_path || o.files_deleted_at) return false;
+  return o.status === "delivered" || (isAdmin && o.status === "review");
+}
+
+export function downloadName(filename: string): string {
+  return `${filename.replace(/\.(docx|pdf)$/i, "")} (humanized).docx`;
+}
+
 export function filesDeletedOn(createdAt: string): Date {
   return new Date(Date.parse(createdAt) + RETENTION_DAYS * 86_400_000);
 }
