@@ -1,0 +1,73 @@
+import docx
+import pytest
+
+from worker import pipeline
+from worker.tests.sample import LONG, LONG2, make_docx
+
+CFG = dict(copies=5, target_human=90, max_rounds=3, chunk_target=900, chunk_max=1000)
+
+
+class FakeSW:
+    def __init__(self, job, scores):
+        self.job, self.scores, self.calls = job, list(scores), []
+
+    def copies(self, chunk, n):
+        self.calls.append(("copies", chunk, n))
+        for v in range(1, n + 1):
+            (self.job / chunk / f"v{v:02d}.json").write_text("{}", encoding="utf-8")
+
+    def check(self, name):
+        self.calls.append(("check", name))
+        return self.scores.pop(0)
+
+
+class NoCalls:
+    def copies(self, *a):
+        raise AssertionError("copies called again")
+
+    def check(self, *a):
+        raise AssertionError("check called again")
+
+
+def fake_fuse(job, chunk, n_paras, round_no, scores):
+    original = (job / "chunks" / f"{chunk}.txt").read_text(encoding="utf-8").strip().split("\n\n")
+    text = "\n\n".join(p.replace("revenue", f"income r{round_no}") for p in original)
+    (job / chunk / f"round-{round_no}.txt").write_text(text, encoding="utf-8")
+
+
+def no_fuse(*a):
+    raise AssertionError("fuse called again")
+
+
+def test_docx_in_humanized_docx_out(tmp_path):
+    job = tmp_path / "job"
+    sw = FakeSW(job, [80, 92])
+    report = pipeline.process(job, make_docx(tmp_path / "in.docx"), sw, fake_fuse, CFG)
+    doc = docx.Document(str(job / "result.docx"))
+    assert [p.text for p in doc.paragraphs] == [
+        "Quarterly Review", LONG.replace("revenue", "income r2"), "Prepared by Ana", LONG2]
+    assert doc.tables[0].cell(0, 0).text == LONG
+    assert report["score"] == 92
+    assert report["chunks"][0]["best_round"] == 2
+    assert [c for c in sw.calls if c[0] == "copies"] == [("copies", "chunk_01", 5)]
+
+
+def test_a_second_run_resumes_without_redoing_work(tmp_path):
+    job = tmp_path / "job"
+    src = make_docx(tmp_path / "in.docx")
+    first = pipeline.process(job, src, FakeSW(job, [95]), fake_fuse, CFG)
+    assert pipeline.process(job, src, NoCalls(), no_fuse, CFG) == first
+
+
+def test_keeps_the_best_round_when_the_target_is_missed(tmp_path):
+    job = tmp_path / "job"
+    report = pipeline.process(job, make_docx(tmp_path / "in.docx"), FakeSW(job, [70, 85, 80]), fake_fuse, CFG)
+    chunk = report["chunks"][0]
+    assert (chunk["best_round"], chunk["score"], chunk["below_target"]) == (2, 85, True)
+
+
+def test_no_humanizable_text_is_an_error(tmp_path):
+    src = tmp_path / "in.txt"
+    src.write_text("Too short.", encoding="utf-8")
+    with pytest.raises(ValueError, match="no paragraphs"):
+        pipeline.process(tmp_path / "job", src, NoCalls(), no_fuse, CFG)
