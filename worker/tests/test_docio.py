@@ -1,4 +1,5 @@
 import docx
+import pytest
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -41,3 +42,35 @@ def test_links_fields_title_and_short_lines_are_kept(tmp_path):
     d.save(str(tmp_path / "k.docx"))
     assert [b["kind"] for b in docio.extract(tmp_path / "k.docx")] == [
         "keep", "keep", "para", "keep", "keep", "keep"]
+
+
+def test_text_paragraphs_join_wrapped_lines():
+    assert docio.paragraphs_from_text("First line one\nline two.\n\n\nSecond para.\r\n") == [
+        "First line one line two.", "Second para."]
+
+
+def test_txt_becomes_editable_docx(tmp_path):
+    src = tmp_path / "in.txt"
+    src.write_text("Alpha para.\n\nBeta para.", encoding="utf-8")
+    out = docio.to_docx(src, tmp_path / "out.docx")
+    assert [p.text for p in docx.Document(str(out)).paragraphs] == ["Alpha para.", "Beta para."]
+
+
+def test_unsupported_type_is_refused(tmp_path):
+    src = tmp_path / "in.odt"
+    src.write_bytes(b"x")
+    with pytest.raises(ValueError):
+        docio.to_docx(src, tmp_path / "out.docx")
+
+
+def test_rebuild_replaces_only_given_paragraphs(tmp_path):
+    src = make_docx(tmp_path / "in.docx")
+    out = tmp_path / "out.docx"
+    docio.rebuild(src, {1: "New first text.", 3: "New second text."}, out)
+    doc = docx.Document(str(out))
+    assert [p.text for p in doc.paragraphs] == [
+        "Quarterly Review", "New first text.", "Prepared by Ana", "New second text."]
+    assert doc.paragraphs[0].style.name == "Heading 1"
+    assert doc.tables[0].cell(0, 0).text == LONG
+    runs = doc.paragraphs[3].runs
+    assert len(runs) == 1 and runs[0].bold is True
