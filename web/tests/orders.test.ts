@@ -1,0 +1,81 @@
+import { describe, expect, test } from "vitest";
+import {
+  errorCode,
+  errorMessage,
+  filesDeletedOn,
+  formatDate,
+  orderCode,
+  priceBdt,
+  quote,
+  statusLabel,
+  taka,
+  type Order,
+  type Status,
+} from "@/lib/orders";
+import type { Settings } from "@/lib/settings";
+
+const OPEN: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678" };
+
+describe("price", () => {
+  test("is charged per started 1,000 words", () => {
+    expect(priceBdt(1, 500)).toBe(500);
+    expect(priceBdt(1000, 500)).toBe(500);
+    expect(priceBdt(1001, 500)).toBe(1000);
+    expect(priceBdt(5000, 500)).toBe(2500);
+  });
+
+  test("a quote prices a document within the limit", () => {
+    expect(quote(1200, OPEN)).toEqual({ words: 1200, price: 1000 });
+    expect(quote(5000, OPEN)).toEqual({ words: 5000, price: 2500 });
+  });
+
+  test("a quote refuses an empty document, one over the limit, and a closed shop", () => {
+    expect(quote(0, OPEN)).toEqual({ error: expect.stringMatching(/no text/) });
+    expect(quote(5001, OPEN)).toEqual({ error: expect.stringMatching(/5,001 words.*5,000 words/) });
+    expect(quote(1200, { ...OPEN, price_per_1000_bdt: 0 })).toEqual({ error: expect.stringMatching(/not open/) });
+  });
+});
+
+describe("display", () => {
+  test("the order code is the id's first 8 characters in capitals", () => {
+    expect(orderCode("a1b2c3d4-0000-4000-8000-000000000001")).toBe("A1B2C3D4");
+  });
+
+  test("customers see plain statuses; a failed order still reads as processing", () => {
+    const label = (status: Status, extra: Partial<Pick<Order, "trx_id" | "refund_bdt">> = {}) =>
+      statusLabel({ status, trx_id: null, refund_bdt: null, ...extra });
+    expect(label("awaiting_payment")).toBe("Awaiting payment");
+    expect(label("awaiting_payment", { trx_id: "8N7A6D5E4C" })).toBe("Checking payment");
+    expect(label("paid")).toBe("Paid, in queue");
+    expect(label("processing")).toBe("Processing");
+    expect(label("failed")).toBe("Processing");
+    expect(label("review")).toBe("In review");
+    expect(label("delivered")).toBe("Delivered");
+    expect(label("refunded")).toBe("Refunded");
+    expect(label("partially_refunded", { refund_bdt: 400 })).toBe("Partly refunded (৳400)");
+  });
+
+  test("files are deleted 14 days after the order", () => {
+    expect(filesDeletedOn("2026-12-14T10:00:00Z").toISOString()).toBe("2026-12-28T10:00:00.000Z");
+  });
+
+  test("dates are shown in Dhaka time, amounts in taka", () => {
+    expect(formatDate("2026-12-14T20:00:00Z")).toBe("15 Dec 2026");
+    expect(taka(12500)).toBe("৳12,500");
+  });
+});
+
+describe("errors", () => {
+  test("database errors become fixed codes", () => {
+    expect(errorCode({ message: "invalid_trx" })).toBe("invalid_trx");
+    expect(errorCode({ message: "duplicate key value violates unique constraint", code: "23505" })).toBe("trx_used");
+    expect(errorCode({ message: "something else" })).toBe("not_allowed");
+  });
+
+  test("only known codes have a message", () => {
+    expect(errorMessage("bad_amount")).toMatch(/refund/);
+    expect(errorMessage("toString")).toBeNull();
+    expect(errorMessage(undefined)).toBeNull();
+    expect(errorMessage(["invalid_trx"])).toBeNull();
+  });
+});

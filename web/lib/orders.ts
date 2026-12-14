@@ -1,0 +1,132 @@
+import { isOpen, type Settings } from "@/lib/settings";
+
+export type Status =
+  | "awaiting_payment"
+  | "paid"
+  | "processing"
+  | "review"
+  | "delivered"
+  | "failed"
+  | "refunded"
+  | "partially_refunded";
+
+/** One chunk of the worker's report.json. `checks` is the fusion log's "Things to check" (added by Plan 3). */
+export type ChunkReport = {
+  chunk: string;
+  words: number;
+  best_round: number;
+  score: number;
+  below_target: boolean;
+  checks?: string;
+};
+export type Report = { words: number; score: number; chunks: ChunkReport[] };
+
+/** One row of public.orders. */
+export type Order = {
+  id: string;
+  user_id: string;
+  email: string;
+  status: Status;
+  kind: "docx" | "pdf" | "text";
+  filename: string;
+  words: number;
+  price_bdt: number;
+  input_path: string;
+  output_path: string | null;
+  trx_id: string | null;
+  trx_rejected_at: string | null;
+  score: number | null;
+  report: Report | null;
+  fail_reason: string | null;
+  refund_bdt: number | null;
+  created_at: string;
+  paid_at: string | null;
+  delivered_at: string | null;
+  files_deleted_at: string | null;
+};
+
+export const RETENTION_DAYS = 14;
+
+export function priceBdt(words: number, per1000: number): number {
+  return Math.ceil(words / 1000) * per1000;
+}
+
+export type Quote = { words: number; price: number } | { error: string };
+
+export function quote(words: number, s: Settings): Quote {
+  if (!isOpen(s)) return { error: "Ordering is not open yet. Please try again later." };
+  if (words === 0) return { error: "We found no text in this document." };
+  if (words > s.max_words) {
+    return {
+      error: `This document has ${num(words)} words. The limit is ${num(s.max_words)} words per order, so please split it into parts.`,
+    };
+  }
+  return { words, price: priceBdt(words, s.price_per_1000_bdt) };
+}
+
+/** Short code the customer writes as the bKash reference. */
+export function orderCode(id: string): string {
+  return id.slice(0, 8).toUpperCase();
+}
+
+/** The status a customer sees. A failed order stays "Processing": the operator retries or refunds it. */
+export function statusLabel(o: Pick<Order, "status" | "trx_id" | "refund_bdt">): string {
+  switch (o.status) {
+    case "awaiting_payment":
+      return o.trx_id ? "Checking payment" : "Awaiting payment";
+    case "paid":
+      return "Paid, in queue";
+    case "processing":
+    case "failed":
+      return "Processing";
+    case "review":
+      return "In review";
+    case "delivered":
+      return "Delivered";
+    case "refunded":
+      return "Refunded";
+    case "partially_refunded":
+      return `Partly refunded (${taka(o.refund_bdt ?? 0)})`;
+  }
+}
+
+export function filesDeletedOn(createdAt: string): Date {
+  return new Date(Date.parse(createdAt) + RETENTION_DAYS * 86_400_000);
+}
+
+export function num(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+export function taka(n: number): string {
+  return `৳${num(n)}`;
+}
+
+export function formatDate(d: string | Date): string {
+  return new Date(d).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Dhaka",
+  });
+}
+
+/** Errors travel in the URL as fixed codes, so a crafted link can't put its own text on our pages. */
+export const ERRORS = {
+  invalid_trx: "Enter the TrxID from your bKash message: 8 to 12 letters and digits.",
+  trx_used: "This TrxID is already used on another order.",
+  not_allowed: "This order can’t be changed now. Refresh the page and try again.",
+  bad_amount: "Enter a refund between ৳1 and the order price.",
+  bad_setting: "Check the values: whole numbers above 0, and an 11-digit bKash number starting with 01.",
+} as const;
+
+export type ErrorCode = keyof typeof ERRORS;
+
+export function errorCode(e: { message: string; code?: string }): ErrorCode {
+  if (e.code === "23505") return "trx_used";
+  return Object.hasOwn(ERRORS, e.message) ? (e.message as ErrorCode) : "not_allowed";
+}
+
+export function errorMessage(code: unknown): string | null {
+  return typeof code === "string" && Object.hasOwn(ERRORS, code) ? ERRORS[code as ErrorCode] : null;
+}
