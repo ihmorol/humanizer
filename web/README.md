@@ -25,3 +25,4 @@ npm run build
 6. **Open for orders.** Sign in on the site, open `/admin/settings`, set the price per 1,000 words and your bKash number. Ordering stays closed until both are set.
 7. **GitHub.** Add the `web` check to `main`'s required status checks, next to `test`.
 8. **Check privacy.** Sign in with two Google accounts, place an order with each, and confirm each sees only its own.
+9. **Deleting a customer.** Orders keep their payment record, so Supabase won't delete a user who has orders. For a deletion request, first delete or anonymise that user's rows in `public.orders` (SQL editor), then delete the user.

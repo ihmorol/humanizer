@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, test } from "vitest";
-import { A, B, OWNER, addOrder, asUser, freshDb, orderRow } from "./helpers/db";
+import { A, B, OWNER, addOrder, asService, asUser, freshDb, orderRow } from "./helpers/db";
 
 let db: PGlite;
 beforeAll(async () => {
@@ -200,6 +200,12 @@ describe("settings and admins", () => {
     await expect(asUser(db, A, "select * from public.admins")).rejects.toThrow(/permission denied/);
     expect(await asUser(db, A, "select public.is_admin() as ok")).toEqual([{ ok: false }]);
     expect(await asUser(db, OWNER, "select public.is_admin() as ok")).toEqual([{ ok: true }]);
+  });
+
+  test("the worker's key can claim a paid order", async () => {
+    const id = await addOrder(db, A, { status: "paid", trx_id: "WK2C3D4E5F" });
+    const rows = await asService(db, "update public.orders set status = 'processing' where id = $1 and status = 'paid' returning id", [id]);
+    expect(rows).toHaveLength(1);
   });
 
   test("private buckets exist", async () => {

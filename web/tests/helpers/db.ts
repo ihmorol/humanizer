@@ -35,6 +35,14 @@ export async function asUser<T>(db: PGlite, who: Who | null, sql: string, params
   });
 }
 
+/** Run one statement as the secret key does (service_role, no claims). */
+export async function asService<T>(db: PGlite, sql: string, params: unknown[] = []): Promise<T[]> {
+  return db.transaction(async (tx) => {
+    await tx.exec("set local role service_role");
+    return (await tx.query<T>(sql, params)).rows;
+  });
+}
+
 /** Insert an order as the server does (secret key, no RLS). Returns its id. */
 export async function addOrder(db: PGlite, who: Who, extra: Record<string, unknown> = {}): Promise<string> {
   const row: Record<string, unknown> = {

@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { kindOf, MAX_FILE_MB, MIME } from "@/lib/files";
 import { createClient } from "@/lib/supabase/browser";
@@ -37,8 +38,9 @@ export function NewOrderForm() {
             ? await uploadAndOrder(data.get("file") as File | null)
             : await orderText(String(data.get("text") ?? ""));
         if (result?.error) setError(result.error);
-      } catch {
-        // A redirect from a server action is a client navigation, not a throw, so this only sees real failures.
+      } catch (err) {
+        // A redirecting server action rejects with a redirect error; let Next handle it and show only real failures.
+        unstable_rethrow(err);
         setError("Something went wrong. Check your connection and try again.");
       }
     });

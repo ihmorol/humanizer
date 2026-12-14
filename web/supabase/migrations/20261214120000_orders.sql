@@ -84,6 +84,11 @@ grant select on public.orders to authenticated;
 grant select on public.settings to anon, authenticated;
 grant update (value) on public.settings to authenticated;
 
+-- The server and the worker use the secret key (service_role): grant what they use instead of relying on defaults.
+grant select, insert, update on public.orders to service_role;
+grant select on public.settings, public.admins to service_role;
+grant execute on function public.is_admin() to authenticated;
+
 create function public.submit_trx(order_id uuid, trx text) returns void
 language plpgsql security definer set search_path = ''
 as $$

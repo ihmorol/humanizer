@@ -59,7 +59,7 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
         <Item label="Price">{taka(order.price_bdt)}</Item>
         <Item label="Placed">{formatDate(order.created_at)}</Item>
       </dl>
-      {order.status === "awaiting_payment" && order.user_id === user.id && <Payment order={order} />}
+      {order.status === "awaiting_payment" && order.user_id === user.id && !order.files_deleted_at && <Payment order={order} />}
       {working && (
         <p className="card text-zinc-700">
           Payment received. We’re humanizing your document and checking every figure and name. Delivery is within 24
