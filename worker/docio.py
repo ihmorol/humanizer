@@ -52,7 +52,7 @@ def to_docx(src, out):
         # extractor (pdfplumber) if customers need PDF paragraphs kept.
         text = "\n\n".join(page.extract_text() or "" for page in PdfReader(str(src)).pages)
     elif suffix in (".txt", ".md"):
-        text = src.read_text(encoding="utf-8")
+        text = src.read_text(encoding="utf-8-sig")
     else:
         raise ValueError(f"unsupported file type: {suffix}")
     doc = docx.Document()

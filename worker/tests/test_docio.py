@@ -104,3 +104,10 @@ def test_only_plain_text_paragraphs_are_humanized(tmp_path):
     d.add_paragraph(base)
     d.save(str(tmp_path / "n.docx"))
     assert [b["kind"] for b in docio.extract(tmp_path / "n.docx")] == ["keep"] * 5 + ["para"]
+
+
+def test_txt_with_a_bom_has_no_stray_character(tmp_path):
+    src = tmp_path / "in.txt"
+    src.write_bytes(b"\xef\xbb\xbfAlpha para.\n\nBeta para.")
+    out = docio.to_docx(src, tmp_path / "out.docx")
+    assert docx.Document(str(out)).paragraphs[0].text == "Alpha para."

@@ -1,10 +1,13 @@
 # Copy to worker/config.toml (git-ignored) on each worker PC and edit.
+# Google Chrome must be installed: the StealthWriter driver launches it (channel="chrome").
 copies = 5            # StealthWriter copies per chunk
 target_human = 90     # stop revising at this V2 % human
 max_rounds = 3
 chunk_target = 900    # close a chunk at this many words
 chunk_max = 1000      # never more than this per chunk
-browser_profile = "C:/Users/YOU/.humanizer/sw-profile"   # StealthWriter login cookies: never share or commit
+# Set browser_profile only to keep the login cookies somewhere other than the default.
+# browser_profile = "C:/Users/YOU/.humanizer/sw-profile"   # StealthWriter login cookies: never share or commit
 headless = false      # StealthWriter may refuse headless Chrome
-claude_cmd = ["C:/Users/YOU/bin/claude.cmd"]              # output of: python -c "import shutil; print(shutil.which('claude'))"
+# Set claude_cmd only if `claude` is not found on PATH.
+# claude_cmd = ["C:/Users/YOU/bin/claude.cmd"]              # output of: python -c "import shutil; print(shutil.which('claude'))"
 claude_timeout_s = 1800
