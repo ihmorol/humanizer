@@ -11,6 +11,14 @@ out = re.search(r"Output file: (.+)", prompt).group(1).strip()
 open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
+FAKE_RECORDING_CLAUDE = r'''
+import re, sys
+prompt = sys.stdin.read()
+out = re.search(r"Output file: (.+)", prompt).group(1).strip()
+open(out + ".prompt", "w", encoding="utf-8").write(prompt)
+open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
+'''
+
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -45,8 +53,32 @@ def test_claude_failure_raises(tmp_path):
         fuse.run_claude("hi", [sys.executable, "-c", "import sys; sys.exit(3)"], 60)
 
 
-def test_revise_prompt_carries_the_scores(tmp_path):
+def test_revise_prompt_carries_the_scores():
     text = fuse.render("revise", original="o", n_paras=2, copies="c", log="l", out="x",
                        round=3, prev=2, prev_score=80, best=1, best_score=85)
     assert "Round 2 (c/round-2.txt) scored 80% human" in text
     assert "round 1 at 85%" in text
+
+
+def test_a_stale_round_file_is_not_accepted(tmp_path):
+    write(tmp_path / "chunk_01" / "round-1.txt", "Old.\n\nText.\n")
+    with pytest.raises(fuse.FuseError, match="was not written"):
+        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
+
+
+def test_claude_timeout_raises_fuse_error():
+    with pytest.raises(fuse.FuseError, match="timed out"):
+        fuse.run_claude("hi", [sys.executable, "-c", "import time; time.sleep(10)"], 1)
+
+
+def test_missing_claude_binary_raises_fuse_error():
+    with pytest.raises(fuse.FuseError, match="could not start"):
+        fuse.run_claude("hi", ["no-such-claude-binary-xyz"], 10)
+
+
+def test_round_two_prompt_carries_previous_and_best_scores(tmp_path):
+    (tmp_path / "chunk_01").mkdir()
+    fuse.fuse(tmp_path, "chunk_01", 2, 2, {1: 80}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
+    prompt = (tmp_path / "chunk_01" / "round-2.txt.prompt").read_text(encoding="utf-8")
+    assert "scored 80% human" in prompt
+    assert "round 1 at 80%" in prompt

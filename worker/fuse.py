@@ -34,9 +34,14 @@ def read_fused(path, expected):
 def run_claude(prompt, cmd, timeout):
     """Claude Code headless in the project folder, so the project skill loads.
     The prompt goes on stdin: a .cmd launcher on Windows mangles long arguments."""
-    done = subprocess.run(
-        [*cmd, "-p", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED],
-        input=prompt, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
+    try:
+        done = subprocess.run(
+            [*cmd, "-p", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED],
+            input=prompt, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise FuseError(f"claude timed out after {timeout} s") from None
+    except OSError as err:
+        raise FuseError(f"claude could not start: {err}") from None
     if done.returncode != 0:
         raise FuseError(f"claude exited {done.returncode}: {done.stderr.strip()[-500:]}")
     return done.stdout
@@ -55,5 +60,6 @@ def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout):
         best = max(scores, key=lambda r: (scores[r], -r))
         prompt = render("revise", **values, round=round_no, prev=round_no - 1,
                         prev_score=scores[round_no - 1], best=best, best_score=scores[best])
+    out.unlink(missing_ok=True)  # a file left by an earlier try must not pass as new output
     run_claude(prompt, cmd, timeout)
     return read_fused(out, n_paras)
