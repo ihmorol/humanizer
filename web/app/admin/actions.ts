@@ -15,11 +15,11 @@ async function run(form: FormData, fn: string, args: Record<string, unknown> = {
 }
 
 export async function markPaid(form: FormData) {
-  await run(form, "mark_paid");
+  await run(form, "mark_paid", { trx: String(form.get("trx") ?? "") });
 }
 
 export async function rejectPayment(form: FormData) {
-  await run(form, "reject_payment");
+  await run(form, "reject_payment", { trx: String(form.get("trx") ?? "") });
 }
 
 export async function deliver(form: FormData) {
@@ -31,7 +31,8 @@ export async function retry(form: FormData) {
 }
 
 export async function refund(form: FormData) {
-  await run(form, "refund", { amount: Number.parseInt(String(form.get("amount") ?? ""), 10) || 0 });
+  const n = Number(String(form.get("amount") ?? ""));
+  await run(form, "refund", { amount: Number.isInteger(n) ? n : 0 });
 }
 
 export async function saveSettings(form: FormData) {

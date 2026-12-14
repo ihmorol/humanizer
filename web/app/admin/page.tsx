@@ -43,10 +43,10 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
               <span className="font-mono">{o.trx_id}</span>
             </span>
             <span className="flex gap-2">
-              <ActionButton action={markPaid} id={o.id} back="/admin">
+              <ActionButton action={markPaid} id={o.id} back="/admin" trx={o.trx_id ?? ""}>
                 Mark paid
               </ActionButton>
-              <ActionButton action={rejectPayment} id={o.id} back="/admin" quiet>
+              <ActionButton action={rejectPayment} id={o.id} back="/admin" trx={o.trx_id ?? ""} quiet>
                 Reject
               </ActionButton>
             </span>

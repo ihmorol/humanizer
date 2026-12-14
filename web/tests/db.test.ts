@@ -29,7 +29,7 @@ describe("orders are private", () => {
 
   test("signed-out visitors see no orders", async () => {
     await addOrder(db, A);
-    expect(await asUser(db, null, "select id from public.orders")).toEqual([]);
+    await expect(asUser(db, null, "select id from public.orders")).rejects.toThrow(/permission denied/);
   });
 
   test("nobody writes orders directly, not even their own or as admin", async () => {
@@ -40,6 +40,7 @@ describe("orders are private", () => {
     await expect(asUser(db, A, "update public.orders set price_bdt = 1 where id = $1", [a])).rejects.toThrow(/permission denied/);
     await expect(asUser(db, A, "delete from public.orders where id = $1", [a])).rejects.toThrow(/permission denied/);
     await expect(asUser(db, OWNER, "update public.orders set status = 'delivered' where id = $1", [a])).rejects.toThrow(/permission denied/);
+    await expect(asUser(db, A, "truncate public.orders")).rejects.toThrow(/permission denied/);
   });
 });
 
@@ -77,14 +78,14 @@ describe("customer enters a TrxID", () => {
   test("signed-out visitors cannot call order functions", async () => {
     const a = await addOrder(db, A);
     await expect(call(null, "submit_trx", a, "5B2C3D4E5F")).rejects.toThrow(/permission denied/);
-    await expect(call(null, "mark_paid", a)).rejects.toThrow(/permission denied/);
+    await expect(call(null, "mark_paid", a, "5B2C3D4E5F")).rejects.toThrow(/permission denied/);
   });
 });
 
 describe("admin checks the payment", () => {
   test("marks it paid", async () => {
     const a = await addOrder(db, A, { trx_id: "6B2C3D4E5F" });
-    await call(OWNER, "mark_paid", a);
+    await call(OWNER, "mark_paid", a, "6B2C3D4E5F");
     const row = await orderRow(db, a);
     expect(row.status).toBe("paid");
     expect(row.paid_at).not.toBeNull();
@@ -92,21 +93,35 @@ describe("admin checks the payment", () => {
 
   test("customers cannot mark their own order paid", async () => {
     const a = await addOrder(db, A, { trx_id: "7B2C3D4E5F" });
-    await expect(call(A, "mark_paid", a)).rejects.toThrow("not_allowed");
+    await expect(call(A, "mark_paid", a, "7B2C3D4E5F")).rejects.toThrow("not_allowed");
   });
 
   test("an order without a TrxID cannot be marked paid", async () => {
     const a = await addOrder(db, A);
-    await expect(call(OWNER, "mark_paid", a)).rejects.toThrow("not_allowed");
+    await expect(call(OWNER, "mark_paid", a, "9B2C3D4E5F")).rejects.toThrow("not_allowed");
   });
 
   test("rejecting clears the TrxID so the customer can enter it again", async () => {
     const a = await addOrder(db, A, { trx_id: "8B2C3D4E5F" });
-    await call(OWNER, "reject_payment", a);
+    await call(OWNER, "reject_payment", a, "8B2C3D4E5F");
     expect(await orderRow(db, a)).toMatchObject({ trx_id: null, status: "awaiting_payment" });
     expect((await orderRow(db, a)).trx_rejected_at).not.toBeNull();
     await call(A, "submit_trx", a, "8B2C3D4E5F");
     expect((await orderRow(db, a)).trx_id).toBe("8B2C3D4E5F");
+  });
+
+  test("mark paid refuses when the TrxID changed after the admin looked", async () => {
+    const a = await addOrder(db, A, { trx_id: "AB2C3D4E5F" });
+    await call(A, "submit_trx", a, "CD2C3D4E5F");
+    await expect(call(OWNER, "mark_paid", a, "AB2C3D4E5F")).rejects.toThrow("not_allowed");
+    await expect(call(OWNER, "reject_payment", a, "AB2C3D4E5F")).rejects.toThrow("not_allowed");
+  });
+
+  test("an order whose files were deleted can't be paid any more", async () => {
+    const a = await addOrder(db, A, { files_deleted_at: new Date().toISOString() });
+    await expect(call(A, "submit_trx", a, "EF2C3D4E5F")).rejects.toThrow("not_allowed");
+    const b = await addOrder(db, A, { trx_id: "FA2C3D4E5F", files_deleted_at: new Date().toISOString() });
+    await expect(call(OWNER, "mark_paid", b, "FA2C3D4E5F")).rejects.toThrow("not_allowed");
   });
 });
 
@@ -182,7 +197,7 @@ describe("settings and admins", () => {
   });
 
   test("the admin list is hidden; is_admin answers for the caller", async () => {
-    expect(await asUser(db, A, "select * from public.admins")).toEqual([]);
+    await expect(asUser(db, A, "select * from public.admins")).rejects.toThrow(/permission denied/);
     expect(await asUser(db, A, "select public.is_admin() as ok")).toEqual([{ ok: false }]);
     expect(await asUser(db, OWNER, "select public.is_admin() as ok")).toEqual([{ ok: true }]);
   });

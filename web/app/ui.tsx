@@ -16,18 +16,21 @@ export function ActionButton({
   id,
   back,
   quiet,
+  trx,
   children,
 }: {
   action: (form: FormData) => Promise<void>;
   id: string;
   back: string;
   quiet?: boolean;
+  trx?: string;
   children: ReactNode;
 }) {
   return (
     <form action={action}>
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="back" value={back} />
+      {trx !== undefined && <input type="hidden" name="trx" value={trx} />}
       <button type="submit" className={quiet ? "btn-quiet" : "btn"}>
         {children}
       </button>

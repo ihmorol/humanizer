@@ -68,10 +68,10 @@ function Actions({ order }: { order: Order }) {
       <div className="flex flex-wrap items-end gap-3">
         {s === "awaiting_payment" && order.trx_id && (
           <>
-            <ActionButton action={markPaid} id={order.id} back={back}>
+            <ActionButton action={markPaid} id={order.id} back={back} trx={order.trx_id ?? ""}>
               Mark paid
             </ActionButton>
-            <ActionButton action={rejectPayment} id={order.id} back={back} quiet>
+            <ActionButton action={rejectPayment} id={order.id} back={back} trx={order.trx_id ?? ""} quiet>
               Reject TrxID
             </ActionButton>
           </>

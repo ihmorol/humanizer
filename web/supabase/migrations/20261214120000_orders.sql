@@ -43,8 +43,6 @@ create policy "everyone reads settings" on public.settings
   for select using (true);
 create policy "admins change settings" on public.settings
   for update to authenticated using (public.is_admin()) with check (public.is_admin());
-revoke insert, delete on public.settings from anon, authenticated;
-revoke update on public.settings from anon;
 
 -- Ordering stays closed until an admin sets a price and a bKash number.
 insert into public.settings (key, value) values
@@ -54,7 +52,7 @@ insert into public.settings (key, value) values
 
 create table public.orders (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users (id) on delete cascade,
+  user_id uuid not null references auth.users (id),
   email text not null,
   status text not null default 'awaiting_payment' check (status in (
     'awaiting_payment', 'paid', 'processing', 'review', 'delivered', 'failed', 'refunded', 'partially_refunded')),
@@ -79,7 +77,12 @@ create index orders_user_created on public.orders (user_id, created_at desc);
 alter table public.orders enable row level security;
 create policy "customers read their orders, admins read all" on public.orders
   for select to authenticated using (user_id = auth.uid() or public.is_admin());
-revoke insert, update, delete on public.orders, public.admins from anon, authenticated;
+
+-- Grant exactly what browsers need; never rely on the project's default privileges.
+revoke all on public.orders, public.admins, public.settings from anon, authenticated;
+grant select on public.orders to authenticated;
+grant select on public.settings to anon, authenticated;
+grant update (value) on public.settings to authenticated;
 
 create function public.submit_trx(order_id uuid, trx text) returns void
 language plpgsql security definer set search_path = ''
@@ -91,33 +94,33 @@ begin
     raise exception 'invalid_trx';
   end if;
   update public.orders set trx_id = t, trx_rejected_at = null
-   where id = order_id and user_id = auth.uid() and status = 'awaiting_payment';
+   where id = order_id and user_id = auth.uid() and status = 'awaiting_payment' and files_deleted_at is null;
   if not found then
     raise exception 'not_allowed';
   end if;
 end
 $$;
 
-create function public.mark_paid(order_id uuid) returns void
+create function public.mark_paid(order_id uuid, trx text) returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
   perform public.require_admin();
   update public.orders set status = 'paid', paid_at = now()
-   where id = order_id and status = 'awaiting_payment' and trx_id is not null;
+   where id = order_id and status = 'awaiting_payment' and trx_id = trx and files_deleted_at is null;
   if not found then
     raise exception 'not_allowed';
   end if;
 end
 $$;
 
-create function public.reject_payment(order_id uuid) returns void
+create function public.reject_payment(order_id uuid, trx text) returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
   perform public.require_admin();
   update public.orders set trx_id = null, trx_rejected_at = now()
-   where id = order_id and status = 'awaiting_payment' and trx_id is not null;
+   where id = order_id and status = 'awaiting_payment' and trx_id = trx;
   if not found then
     raise exception 'not_allowed';
   end if;
@@ -173,11 +176,11 @@ end
 $$;
 
 revoke execute on function
-  public.require_admin(), public.submit_trx(uuid, text), public.mark_paid(uuid), public.reject_payment(uuid),
+  public.require_admin(), public.submit_trx(uuid, text), public.mark_paid(uuid, text), public.reject_payment(uuid, text),
   public.deliver(uuid), public.refund(uuid, int), public.retry(uuid)
   from public, anon;
 grant execute on function
-  public.submit_trx(uuid, text), public.mark_paid(uuid), public.reject_payment(uuid),
+  public.submit_trx(uuid, text), public.mark_paid(uuid, text), public.reject_payment(uuid, text),
   public.deliver(uuid), public.refund(uuid, int), public.retry(uuid)
   to authenticated;
 
