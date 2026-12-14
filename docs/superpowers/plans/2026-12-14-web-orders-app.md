@@ -36,7 +36,7 @@ The worker uses the secret key (bypasses RLS) and only these columns:
 | File | Responsibility |
 |---|---|
 | `web/` (create-next-app 16.5.1) | `package.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `AGENTS.md` kept as generated |
-| `web/vitest.config.ts` | Test runner, `@/` alias |
+| `web/vitest.config.mts` | Test runner, `@/` alias |
 | `web/.env.example` | Env names; copy to `.env.local` |
 | `web/proxy.ts` | Refresh the Supabase session; send signed-out visitors on `/new`, `/orders`, `/admin` to `/login` |
 | `web/lib/site.ts` | Site name, tagline, contact email |
@@ -64,7 +64,7 @@ The worker uses the secret key (bypasses RLS) and only these columns:
 ### Task 1: Scaffold, word counting, CI job
 
 **Files:**
-- Create: `web/` (create-next-app), `web/vitest.config.ts`, `web/lib/site.ts`, `web/lib/files.ts`, `web/lib/words.ts`, `web/tests/helpers/files.ts`, `web/tests/words.test.ts`
+- Create: `web/` (create-next-app), `web/vitest.config.mts`, `web/lib/site.ts`, `web/lib/files.ts`, `web/lib/words.ts`, `web/tests/helpers/files.ts`, `web/tests/words.test.ts`
 - Modify: `web/.gitignore`, `web/package.json`, `web/app/layout.tsx`, `web/app/page.tsx`, `web/app/globals.css`, `.github/workflows/ci.yml`, `.github/dependabot.yml`
 - Delete: `web/README.md`, `web/public/{file,globe,next,vercel,window}.svg`
 
@@ -89,7 +89,7 @@ In `web/package.json` add to `"scripts"`: `"test": "vitest run"`.
 
 In `web/.gitignore`, under `.env*`, add the line `!.env.example` (this file overrides the root `.gitignore`).
 
-`web/vitest.config.ts`:
+`web/vitest.config.mts`:
 
 ```ts
 import { fileURLToPath } from "node:url";
