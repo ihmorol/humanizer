@@ -1,22 +1,136 @@
 @import "tailwindcss";
 
+/* Design tokens: one graphite ramp, three text roles, one ice cyan accent. */
+@theme {
+  --color-sunken: #0f0f10;
+  --color-page: #141415;
+  --color-surface: #19191b;
+  --color-raised: #232325;
+  --color-raised-hover: #2a2a2d;
+  --color-line: rgb(237 237 237 / 0.08);
+  --color-line-strong: rgb(237 237 237 / 0.16);
+
+  --color-fg: #ededed;
+  --color-fg-2: #a1a1a6;
+  --color-fg-3: #8a8a90;
+
+  --color-accent: #8bdcf4;
+  --color-accent-hover: #ace7f8;
+  --color-accent-ink: #08161c;
+  --color-accent-soft: rgb(139 220 244 / 0.1);
+
+  --color-ok: #4cc38a;
+  --color-warn: #e2b05a;
+  --color-bad: #f07479;
+  --color-bad-soft: rgb(240 116 121 / 0.08);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-page);
+    scrollbar-color: #3a3a3e transparent;
+  }
+  body {
+    background-color: var(--color-page);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background-color: rgb(139 220 244 / 0.3);
+    color: var(--color-fg);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    text-wrap: balance;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  input,
+  textarea {
+    caret-color: var(--color-accent);
+  }
+}
+
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50;
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-(--radius-control) bg-accent px-4 text-sm font-medium whitespace-nowrap text-accent-ink transition-[background-color,transform] duration-150 ease-(--ease-out) select-none hover:bg-accent-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
   }
   .btn-quiet {
-    @apply inline-flex items-center justify-center rounded-md border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50;
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-(--radius-control) border border-line bg-raised px-4 text-sm font-medium whitespace-nowrap text-fg transition-[background-color,transform] duration-150 ease-(--ease-out) select-none hover:bg-raised-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-lg {
+    @apply h-12 px-5 text-[15px];
+  }
+  .link {
+    @apply text-fg underline decoration-line-strong transition-colors duration-150 hover:decoration-fg;
   }
   .input {
-    @apply w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 focus:outline-none;
+    @apply h-10 w-full rounded-(--radius-control) border border-line bg-sunken px-3 text-sm text-fg transition-colors duration-150 outline-none placeholder:text-fg-3 hover:border-line-strong focus:border-accent;
+  }
+  textarea.input {
+    @apply h-auto py-3 leading-6;
   }
   .card {
-    @apply rounded-lg border border-zinc-200 bg-white p-6;
+    @apply rounded-(--radius-card) border border-line bg-surface p-6;
+  }
+  .label {
+    @apply text-xs text-fg-3;
   }
   .notice {
-    @apply rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950;
+    @apply rounded-(--radius-control) border border-line bg-raised px-4 py-3 text-sm text-fg-2;
   }
   .error {
-    @apply rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900;
+    @apply rounded-(--radius-control) border border-bad/30 bg-bad-soft px-4 py-3 text-sm text-[#f6b3b6];
+  }
+  .page-title {
+    @apply text-[28px] leading-tight font-medium tracking-[-0.015em];
+  }
+  .figure {
+    @apply font-mono tabular-nums;
+  }
+  /* Kept figures, names and terms: the same in the draft and the result. */
+  .kept {
+    @apply bg-transparent text-inherit underline decoration-accent decoration-[1.5px] underline-offset-[5px];
+  }
+  .kept-muted {
+    @apply bg-transparent text-inherit underline decoration-line-strong decoration-[1.5px] underline-offset-[5px];
+  }
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-(--radius-control) focus:bg-raised focus:px-4 focus:py-2 focus:text-sm;
+  }
+
+  input[type="file"].file {
+    @apply block w-full cursor-pointer text-sm text-fg-2;
+  }
+  input[type="file"].file::file-selector-button {
+    @apply mr-4 h-10 cursor-pointer rounded-(--radius-control) border border-line bg-raised px-4 text-sm font-medium text-fg transition-colors duration-150 hover:bg-raised-hover;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
