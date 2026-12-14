@@ -19,6 +19,7 @@ export async function startUpload(filename: string): Promise<{ path: string; tok
   const kind = kindOf(filename);
   if (!kind) return { error: "Upload a .docx or .pdf file." };
   const path = `${user.id}/${randomUUID()}.${kind}`;
+  // No upsert: the signed URL can't replace a file after it has been priced.
   const { data, error } = await adminClient().storage.from("inputs").createSignedUploadUrl(path);
   if (error) return { error: "Uploads aren’t available right now. Try again in a minute." };
   return { path, token: data.token };
@@ -29,7 +30,10 @@ export async function orderUpload(path: string, filename: string): Promise<Faile
   const user = await requireUser();
   const kind = kindOf(path);
   if (!kind || !isOwnInputPath(path, user.id)) return { error: "Please upload the file again." };
-  const { data, error } = await adminClient().storage.from("inputs").download(path);
+  const db = adminClient();
+  const { data: existing } = await db.from("orders").select("id").eq("input_path", path).maybeSingle();
+  if (existing) redirect(`/orders/${existing.id}`);
+  const { data, error } = await db.storage.from("inputs").download(path);
   if (error) return { error: "Please upload the file again." };
   return createOrder(user, kind, filename.slice(0, 200), path, new Uint8Array(await data.arrayBuffer()), false);
 }

@@ -24,14 +24,14 @@ export const PRIVACY: Section[] = [
     title: "Where your documents go",
     body: [
       "To do the work, the text of your document passes through two outside services. StealthWriter writes several rewritten versions of each part of your text and scores how human it reads. Anthropic’s Claude, an AI model, combines the best of those versions and checks every number, name and term against your original.",
-      "Your files are kept in private cloud storage (Supabase) and on the computer that runs the work. A person on our side reads the result before it is delivered.",
+      "The site runs on Vercel, and your files are kept in private cloud storage (Supabase) and on the computer that runs the work. A person on our side reads the result before it is delivered.",
       "Each of these services handles the text under its own terms. Please don’t send us documents you aren’t allowed to share with them.",
     ],
   },
   {
     title: "When we delete it",
     body: [
-      `Your uploaded file, the result and every working copy are deleted ${RETENTION_DAYS} days after you place the order. Download your result before then.`,
+      `Your uploaded file, the result and every copy we hold are deleted ${RETENTION_DAYS} days after you place the order. Download your result before then.`,
       "We keep the order record (date, word count, price, status, score and TrxID) for our accounts, but not the document.",
     ],
   },

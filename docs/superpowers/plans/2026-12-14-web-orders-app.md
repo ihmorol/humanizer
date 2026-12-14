@@ -30,6 +30,11 @@ The worker uses the secret key (bypasses RLS) and only these columns:
 - Success: upload `result.docx` to bucket `outputs` at `<user_id>/<order_id>.docx`, then set `status = 'review'`, `output_path`, `score` (overall % human), `report` = the worker's `report.json` (`{words, score, chunks: [{chunk, words, best_round, score, below_target}]}`), adding to each chunk `checks`: the "Things to check" text from that chunk's `log.md`.
 - Failure: `status = 'failed'`, `fail_reason` (login needed, StealthWriter limit, CAPTCHA, fusion error ...).
 - Retention: delete both files 14 days after `created_at`, set `files_deleted_at`.
+- `mark_paid` and `reject_payment` take `(order_id, trx)`: the TrxID the operator checked.
+- Stuck orders: on start the worker resumes its own `processing` orders (story 17); an order left in `processing` has no admin exit in Plan 2.
+- Retention also deletes `inputs/` objects older than 14 days that no order points to (uploads abandoned before pricing).
+- The worker compares its own word count with `orders.words` and fails the order (`fail_reason`) when it is materially higher: the web app counts with mammoth/unpdf, the worker with python-docx/pypdf.
+- `submit_trx` and `mark_paid` refuse orders whose `files_deleted_at` is set.
 
 ## File Structure
 

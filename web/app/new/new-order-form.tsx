@@ -31,11 +31,16 @@ export function NewOrderForm() {
     const data = new FormData(e.currentTarget);
     setError(null);
     startTransition(async () => {
-      const result =
-        mode === "file"
-          ? await uploadAndOrder(data.get("file") as File | null)
-          : await orderText(String(data.get("text") ?? ""));
-      if (result?.error) setError(result.error);
+      try {
+        const result =
+          mode === "file"
+            ? await uploadAndOrder(data.get("file") as File | null)
+            : await orderText(String(data.get("text") ?? ""));
+        if (result?.error) setError(result.error);
+      } catch {
+        // A redirect from a server action is a client navigation, not a throw, so this only sees real failures.
+        setError("Something went wrong. Check your connection and try again.");
+      }
     });
   }
 
