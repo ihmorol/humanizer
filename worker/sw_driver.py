@@ -44,20 +44,32 @@ class StealthWriter:
         self.job.mkdir(parents=True, exist_ok=True)
         self.server = HTTPServer(("127.0.0.1", self.port), make_handler(self.job.resolve()))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.pw = sync_playwright().start()
-        self.ctx = self.pw.chromium.launch_persistent_context(
-            str(self.profile), channel="chrome", headless=self.headless, bypass_csp=True,
-            viewport={"width": 1366, "height": 900})
-        self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
-        self.page.goto(URL, wait_until="domcontentloaded")
-        self.page.wait_for_timeout(3000)
-        self._guard()
+        self.pw = self.ctx = None
+        try:
+            self.pw = sync_playwright().start()
+            self.ctx = self.pw.chromium.launch_persistent_context(
+                str(self.profile), channel="chrome", headless=self.headless, bypass_csp=True,
+                viewport={"width": 1366, "height": 900})
+            self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
+            self.page.goto(URL, wait_until="domcontentloaded")
+            self.page.wait_for_timeout(3000)
+            self._guard()
+        except BaseException:
+            self.__exit__(None, None, None)  # __exit__ does not run when __enter__ raises
+            raise
         return self
 
     def __exit__(self, *exc):
-        self.ctx.close()
-        self.pw.stop()
-        self.server.shutdown()
+        try:
+            if self.ctx:
+                self.ctx.close()
+        finally:
+            try:
+                if self.pw:
+                    self.pw.stop()
+            finally:
+                self.server.shutdown()
+                self.server.server_close()
 
     def _guard(self):
         if "sign-in" in self.page.url or "login" in self.page.url:
