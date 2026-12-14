@@ -74,8 +74,9 @@ def process(job, src, sw, fuse, cfg):
     for k, chunk in enumerate(chunks, 1):
         name = f"chunk_{k:02d}"
         (job / name).mkdir(exist_ok=True)
-        if len(list((job / name).glob("v*.json"))) < cfg["copies"]:
-            sw.copies(name, cfg["copies"])
+        have = len(list((job / name).glob("v*.json")))
+        if have < cfg["copies"]:
+            sw.copies(name, cfg["copies"], have + 1)
         best, score = _rounds(job, name, len(chunk), sw, fuse, cfg)
         fused.append(read_fused(job / name / f"round-{best}.txt", len(chunk)))
         rows.append({"chunk": name, "words": sum(word_count(t) for _, t in chunk), "best_round": best,

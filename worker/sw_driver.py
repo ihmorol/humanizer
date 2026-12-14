@@ -81,9 +81,10 @@ class StealthWriter:
         if not self.page.evaluate("() => !!window.sw"):
             self.page.evaluate(HELPER)
 
-    def copies(self, chunk, n):
+    def copies(self, chunk, n, start=1):
         self._helper()
-        self.page.evaluate("([c, n]) => { sw.runChunk(c, {copies: n}); return 'started'; }", [chunk, n])
+        self.page.evaluate("([c, n, s]) => { sw.runChunk(c, {copies: n, startCopy: s}); return 'started'; }",
+                           [chunk, n, start])
         deadline = time.time() + self.timeout_s
         while time.time() < deadline:
             self.page.wait_for_timeout(self.poll_s * 1000)

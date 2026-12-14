@@ -12,9 +12,9 @@ class FakeSW:
     def __init__(self, job, scores):
         self.job, self.scores, self.calls = job, list(scores), []
 
-    def copies(self, chunk, n):
-        self.calls.append(("copies", chunk, n))
-        for v in range(1, n + 1):
+    def copies(self, chunk, n, start=1):
+        self.calls.append(("copies", chunk, n, start))
+        for v in range(start, n + 1):
             (self.job / chunk / f"v{v:02d}.json").write_text("{}", encoding="utf-8")
 
     def check(self, name):
@@ -50,7 +50,7 @@ def test_docx_in_humanized_docx_out(tmp_path):
     assert doc.tables[0].cell(0, 0).text == LONG
     assert report["score"] == 92
     assert report["chunks"][0]["best_round"] == 2
-    assert [c for c in sw.calls if c[0] == "copies"] == [("copies", "chunk_01", 5)]
+    assert [c for c in sw.calls if c[0] == "copies"] == [("copies", "chunk_01", 5, 1)]
 
 
 def test_a_second_run_resumes_without_redoing_work(tmp_path):
@@ -88,3 +88,20 @@ def test_a_bad_round_file_is_fused_again(tmp_path):
     report = pipeline.process(job, src, sw, fake_fuse, CFG)
     assert report["chunks"][0]["score"] == 95
     assert sw.calls == [("check", "chunk_01/round-1.txt")]
+
+
+def test_copies_resume_from_the_next_copy(tmp_path):
+    job = tmp_path / "job"
+    src = make_docx(tmp_path / "in.docx")
+
+    class Limited(FakeSW):
+        def copies(self, chunk, n, start=1):
+            for v in range(1, 4):
+                (self.job / chunk / f"v{v:02d}.json").write_text("{}", encoding="utf-8")
+            raise RuntimeError("daily limit")
+
+    with pytest.raises(RuntimeError, match="daily limit"):
+        pipeline.process(job, src, Limited(job, []), fake_fuse, CFG)
+    sw = FakeSW(job, [95])
+    pipeline.process(job, src, sw, fake_fuse, CFG)
+    assert sw.calls[0] == ("copies", "chunk_01", 5, 4)
