@@ -101,3 +101,10 @@ def test_prompt_paths_are_absolute_posix_even_for_a_relative_job(tmp_path, monke
     prompt = (tmp_path / "job" / "chunk_01" / "round-1.txt.prompt").read_text(encoding="utf-8")
     assert "\\" not in prompt
     assert (tmp_path / "job" / "chunks" / "chunk_01.txt").resolve().as_posix() in prompt
+
+
+def test_fuse_prompt_quotes_paths_so_spaces_survive():
+    text = fuse.render("fuse", original="/a b/c.txt", n_paras=2, copies="/a b/ch",
+                       log="/a b/ch/log.md", out="/a b/ch/round-1.txt", terms="/a b/terms.txt")
+    assert '"/a b/c.txt"' in text
+    assert '"/a b/ch"/v*.json' in text
