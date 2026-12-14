@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { SITE } from "@/lib/site";
+import { Header } from "./header";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,6 +19,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="font-semibold">
               {SITE.name}
             </Link>
+            <Suspense fallback={null}>
+              <Header />
+            </Suspense>
           </div>
         </header>
         <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">{children}</main>
