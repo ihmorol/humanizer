@@ -1,0 +1,10 @@
+# Copy to worker/config.toml (git-ignored) on each worker PC and edit.
+copies = 5            # StealthWriter copies per chunk
+target_human = 90     # stop revising at this V2 % human
+max_rounds = 3
+chunk_target = 900    # close a chunk at this many words
+chunk_max = 1000      # never more than this per chunk
+browser_profile = "C:/Users/YOU/.humanizer/sw-profile"   # StealthWriter login cookies: never share or commit
+headless = false      # StealthWriter may refuse headless Chrome
+claude_cmd = ["C:/Users/YOU/bin/claude.cmd"]              # output of: python -c "import shutil; print(shutil.which('claude'))"
+claude_timeout_s = 1800
