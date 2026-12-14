@@ -22,4 +22,7 @@ test("after login we only go to a path on this site", () => {
   expect(safeNext("/\t\\evil.example")).toBe("/orders");
   expect(safeNext("javascript:alert(1)")).toBe("/orders");
   expect(safeNext("/admin/orders/abc")).toBe("/admin/orders/abc");
+  expect(safeNext("/.//evil.example")).toBe("/orders");
+  expect(safeNext("/a/..//evil.example")).toBe("/orders");
+  expect(safeNext("/%2e//evil.example")).toBe("/orders");
 });
