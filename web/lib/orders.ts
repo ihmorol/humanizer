@@ -112,13 +112,13 @@ export function taka(n: number): string {
   return `৳${num(n)}`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DHAKA = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Asia/Dhaka" });
+
+/** "5 Sep 2026" in Dhaka time. Month names are ours: ICU versions differ ("Sep" vs "Sept"). */
 export function formatDate(d: string | Date): string {
-  return new Date(d).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Dhaka",
-  });
+  const parts = Object.fromEntries(DHAKA.formatToParts(new Date(d)).map((p) => [p.type, p.value]));
+  return `${Number(parts.day)} ${MONTHS[Number(parts.month) - 1]} ${parts.year}`;
 }
 
 /** Errors travel in the URL as fixed codes, so a crafted link can't put its own text on our pages. */

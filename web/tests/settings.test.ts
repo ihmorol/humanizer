@@ -30,3 +30,14 @@ test("admin input is checked before it is saved", () => {
   expect(parseSetting("bkash_number", "01212345678")).toBeNull();
   expect(parseSetting("unknown", "1")).toBeNull();
 });
+
+test("malformed stored numbers close ordering instead of lifting the word limit", () => {
+  const s = toSettings([
+    { key: "price_per_1000_bdt", value: "abc" },
+    { key: "max_words", value: { bad: true } },
+    { key: "bkash_number", value: "01712345678" },
+  ]);
+  expect(s).toEqual({ price_per_1000_bdt: 0, max_words: 0, bkash_number: "01712345678" });
+  expect(isOpen(s)).toBe(false);
+  expect(isOpen({ price_per_1000_bdt: 500, max_words: 0, bkash_number: "01712345678" })).toBe(false);
+});

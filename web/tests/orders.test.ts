@@ -63,6 +63,7 @@ describe("display", () => {
 
   test("dates are shown in Dhaka time, amounts in taka", () => {
     expect(formatDate("2026-12-14T20:00:00Z")).toBe("15 Dec 2026");
+    expect(formatDate("2026-09-05T06:00:00Z")).toBe("5 Sep 2026");
     expect(taka(12500)).toBe("৳12,500");
   });
 });
