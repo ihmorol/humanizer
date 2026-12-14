@@ -23,3 +23,14 @@ export async function getSettings(db: SupabaseClient): Promise<Settings> {
 export function isOpen(s: Settings): boolean {
   return s.price_per_1000_bdt > 0 && s.bkash_number !== "";
 }
+
+/** A value from the admin form, as it is stored, or null when it isn't valid. */
+export function parseSetting(key: string, raw: string): number | string | null {
+  const v = raw.trim();
+  if (key === "bkash_number") return /^01[3-9]\d{8}$/.test(v) ? v : null;
+  if (key === "price_per_1000_bdt" || key === "max_words") {
+    const n = Number(v);
+    return v !== "" && Number.isInteger(n) && n > 0 && n <= 1_000_000 ? n : null;
+  }
+  return null;
+}

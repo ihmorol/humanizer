@@ -9,3 +9,28 @@ export function Item({ label, children }: { label: string; children: ReactNode }
     </div>
   );
 }
+
+/** A one-button form that posts an order id to an admin action and comes back to `back`. */
+export function ActionButton({
+  action,
+  id,
+  back,
+  quiet,
+  children,
+}: {
+  action: (form: FormData) => Promise<void>;
+  id: string;
+  back: string;
+  quiet?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <form action={action}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="back" value={back} />
+      <button type="submit" className={quiet ? "btn-quiet" : "btn"}>
+        {children}
+      </button>
+    </form>
+  );
+}
