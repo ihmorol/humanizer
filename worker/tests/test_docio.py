@@ -74,3 +74,33 @@ def test_rebuild_replaces_only_given_paragraphs(tmp_path):
     assert doc.tables[0].cell(0, 0).text == LONG
     runs = doc.paragraphs[3].runs
     assert len(runs) == 1 and runs[0].bold is True
+
+
+def test_only_plain_text_paragraphs_are_humanized(tmp_path):
+    d = docx.Document()
+    base = "This paragraph is long enough to be humanized if it were plain text only."
+
+    def para_with(child_of_run=None, child_of_p=None):
+        p = d.add_paragraph(base)
+        if child_of_run is not None:
+            p.add_run()._r.append(child_of_run)
+        if child_of_p is not None:
+            p._p.append(child_of_p)
+
+    fn = OxmlElement("w:footnoteReference")
+    fn.set(qn("w:id"), "1")
+    para_with(child_of_run=fn)
+    para_with(child_of_run=OxmlElement("w:drawing"))
+    p = d.add_paragraph(base)
+    run = p.add_run()
+    run._r.append(OxmlElement("w:br"))
+    run._r.append(OxmlElement("w:br"))
+    ins = OxmlElement("w:ins")
+    ins.set(qn("w:id"), "2")
+    ins.set(qn("w:author"), "Ana")
+    ins.append(OxmlElement("w:r"))
+    para_with(child_of_p=ins)
+    para_with(child_of_p=OxmlElement("w:sdt"))
+    d.add_paragraph(base)
+    d.save(str(tmp_path / "n.docx"))
+    assert [b["kind"] for b in docio.extract(tmp_path / "n.docx")] == ["keep"] * 5 + ["para"]

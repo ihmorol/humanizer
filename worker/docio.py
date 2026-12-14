@@ -2,7 +2,9 @@
 
 A block is {"i": paragraph index in the DOCX, "kind": "para" | "keep", "text": str}.
 Only "para" blocks are humanized. Headings, titles, captions, short lines,
-paragraphs with links or fields, and everything inside tables stay exactly as they are.
+paragraphs that hold anything but plain text runs (links, fields, footnotes, images,
+comments, tracked changes, line breaks, content controls, math) and everything
+inside tables stay exactly as they are.
 """
 import re
 from pathlib import Path
@@ -12,11 +14,16 @@ from pypdf import PdfReader
 
 MIN_WORDS = 8
 KEEP_STYLES = ("Heading", "Title", "Subtitle", "Caption", "TOC")
+# Humanize only paragraphs made of plain text runs. Anything else (links, fields,
+# footnote refs, images, comments, tracked changes, line breaks, content controls,
+# math) would be lost or garbled when the paragraph's text is replaced.
+NOT_PLAIN = ("./*[not(self::w:pPr or self::w:r or self::w:proofErr or self::w:bookmarkStart or self::w:bookmarkEnd)]"
+             " | ./w:r/*[not(self::w:rPr or self::w:t or self::w:tab or self::w:lastRenderedPageBreak)]")
 
 
 def _kind(p):
     style = p.style.name if p.style is not None else ""
-    if style.startswith(KEEP_STYLES) or p._p.xpath(".//w:hyperlink | .//w:fldSimple | .//w:instrText"):
+    if style.startswith(KEEP_STYLES) or p._p.xpath(NOT_PLAIN):
         return "keep"
     return "para" if len(p.text.split()) >= MIN_WORDS else "keep"
 
