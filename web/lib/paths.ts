@@ -13,3 +13,11 @@ export function safeNext(next: string | null): string {
   // A normalised path like "//host" is protocol-relative: refuse it too.
   return url.origin === "http://same.origin" && !path.startsWith("//") ? path : "/orders";
 }
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const INPUT_PATH = new RegExp(`^(${UUID})/${UUID}\\.(docx|pdf)$`);
+
+/** Upload paths the server hands out: <user id>/<random uuid>.docx|.pdf */
+export function isOwnInputPath(path: string, userId: string): boolean {
+  return INPUT_PATH.exec(path)?.[1] === userId;
+}
