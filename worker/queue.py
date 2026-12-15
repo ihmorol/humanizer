@@ -47,6 +47,21 @@ def _transient(err):
     return isinstance(err, (ConnectionError, TimeoutError))
 
 
+MAX_ATTEMPTS = 5  # network failures of one order before it is failed
+
+
+def _attempt(job):
+    """Count one more network failure of this order in its job folder; returns the count."""
+    f = Path(job) / "attempts.txt"
+    try:
+        n = int(f.read_text(encoding="utf-8")) + 1
+    except (OSError, ValueError):
+        n = 1
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(str(n), encoding="utf-8")
+    return n
+
+
 def handle(db, order, job, make_sw, fuse, cfg):
     """One claimed order (status processing): humanize it and send it to review."""
     if order.get("files_deleted_at"):
@@ -82,20 +97,26 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
             order = db.update_order(order["id"], "paid", {"status": "processing"})
             if order is None:  # an admin changed it meanwhile
                 continue
+        job = Path(jobs_dir) / order["id"]
         try:
-            handle(db, order, Path(jobs_dir) / order["id"], make_sw, fuse, cfg)
+            handle(db, order, job, make_sw, fuse, cfg)
         except SWStop as err:  # not the order's fault: it stays processing and resumes next pass
             log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
             break
         except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
-            if _transient(err):
-                raise  # network: the order stays processing and resumes next pass
-            if isinstance(err, (ValueError, SupaError)):
+            if _transient(err):  # network: the order stays processing; the next one goes on
+                n = _attempt(job)
+                if n < MAX_ATTEMPTS:
+                    log(f"{order['id']}: network error, try {n} of {MAX_ATTEMPTS}, again next pass: {err}")
+                    continue
+                (job / "attempts.txt").unlink(missing_ok=True)  # an admin retry starts afresh
+                reason = f"gave up after {MAX_ATTEMPTS} attempts: {(str(err) or type(err).__name__)[:200]}"
+            elif isinstance(err, (ValueError, SupaError)):
                 reason = str(err) or type(err).__name__
             else:  # may quote the customer's document: keep it out of the database
                 reason = f"{type(err).__name__}: see the worker log"
                 try:
-                    (Path(jobs_dir) / order["id"] / "error.txt").write_text(f"{type(err).__name__}: {err}\n", encoding="utf-8")
+                    (job / "error.txt").write_text(f"{type(err).__name__}: {err}\n", encoding="utf-8")
                 except OSError:
                     pass
             _fail(db, order, reason, log)

@@ -136,8 +136,7 @@ def test_network_errors_leave_the_order_processing(tmp_path):
             raise SupaError("GET /storage -> 503: down")
 
     db = Down([order(1)])
-    with pytest.raises(SupaError):
-        queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None)
+    assert queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None) == 0
     assert db.rows["o1"]["status"] == "processing"
 
 
@@ -203,9 +202,35 @@ def test_a_503_leaves_the_order_processing(tmp_path):
             raise SupaError("down", status=503)
 
     db = Down([order(1)])
-    with pytest.raises(SupaError):
-        queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None)
+    assert queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None) == 0
     assert db.rows["o1"]["status"] == "processing"
+
+
+class DownFor(FakeDB):
+    """Storage answers 503 for one input only."""
+
+    def download(self, bucket, path):
+        if path == "u1/in1.docx":
+            raise SupaError("GET /storage -> 503: down", status=503)
+        return super().download(bucket, path)
+
+
+def test_a_network_error_on_one_order_does_not_block_the_next(tmp_path):
+    db = DownFor([order(1), order(2)], {"inputs/u1/in2.docx": docx_bytes(tmp_path)})
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None) == 1
+    assert db.rows["o1"]["status"] == "processing"
+    assert db.rows["o2"]["status"] == "review"
+
+
+def test_the_fifth_network_failure_fails_the_order(tmp_path):
+    db = DownFor([order(1)])
+    for _ in range(4):
+        queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None)
+        assert db.rows["o1"]["status"] == "processing"
+    queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None)
+    assert db.rows["o1"]["status"] == "failed"
+    assert db.rows["o1"]["fail_reason"].startswith("gave up after 5 attempts: ")
+    assert "503" in db.rows["o1"]["fail_reason"]
 
 
 def test_a_file_error_fails_only_that_order(tmp_path):
