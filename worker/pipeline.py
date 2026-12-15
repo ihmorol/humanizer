@@ -22,10 +22,18 @@ def _load(path):
 
 
 def _save(path, data):
-    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    """Through a temporary file: a crash mid-write must not leave broken JSON behind."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp.replace(path)
 
 
-def _prepare(job, src, cfg):
+def source_words(job):
+    """Every word in the prepared document, kept paragraphs included."""
+    return sum(word_count(b["text"]) for b in _load(Path(job) / "blocks.json"))
+
+
+def prepare(job, src, cfg):
     source = job / "source.docx"
     if not source.exists():
         docio.to_docx(src, source)
@@ -67,7 +75,7 @@ def _rounds(job, name, n_paras, sw, fuse, cfg):
 def process(job, src, sw, fuse, cfg):
     job = Path(job)
     job.mkdir(parents=True, exist_ok=True)
-    source, chunks = _prepare(job, src, cfg)
+    source, chunks = prepare(job, src, cfg)
     if not chunks:
         raise ValueError("no paragraphs long enough to humanize")
     fused, rows = [], []
