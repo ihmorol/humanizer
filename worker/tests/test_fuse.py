@@ -1,4 +1,6 @@
+import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -108,3 +110,35 @@ def test_fuse_prompt_quotes_paths_so_spaces_survive():
                        log="/a b/ch/log.md", out="/a b/ch/round-1.txt", terms="/a b/terms.txt")
     assert '"/a b/c.txt"' in text
     assert '"/a b/ch"/v*.json' in text
+
+
+LAUNCHER = r'''
+import subprocess, sys, time
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+time.sleep(60)
+'''
+
+
+def test_timeout_kills_the_whole_process_tree():
+    # On Windows `claude` is a .cmd launcher that starts node. If only the launcher
+    # dies, node keeps the output pipes open and the worker hangs for good.
+    start = time.monotonic()
+    with pytest.raises(fuse.FuseError, match="timed out"):
+        fuse.run_claude("hi", [sys.executable, "-c", LAUNCHER], 2)
+    assert time.monotonic() - start < 20
+
+
+def test_allowlist_has_no_open_python():
+    assert "Bash(python:*)" not in fuse.ALLOWED
+    bash = [a for a in fuse.ALLOWED if a.startswith("Bash(")]
+    assert bash and all(".claude/skills/stealth-humanizer/scripts/" in a for a in bash)
+
+
+def test_every_prompt_command_is_allowed():
+    prefixes = [a[len("Bash("):-len(":*)")] for a in fuse.ALLOWED if a.startswith("Bash(")]
+    for name in ("fuse", "revise"):
+        text = (fuse.PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+        for line in text.splitlines():
+            m = re.match(r"\s*(?:\d+\.\s*)?(python\s.+)", line)
+            if m:
+                assert any(m.group(1).startswith(p + " ") for p in prefixes), line

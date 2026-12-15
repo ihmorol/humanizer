@@ -1,12 +1,19 @@
 """Run the stealth-humanizer fusion through Claude Code, headless, and check its output."""
+import os
 import re
+import signal
 import subprocess
 from pathlib import Path
 
 from worker import ROOT
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
-ALLOWED = ["Read", "Write", "Edit", "Glob", "Grep", "Bash(python:*)"]
+SCRIPTS = ".claude/skills/stealth-humanizer/scripts"
+# Only the skill's two scripts. Fusion reads untrusted customer text, and the worker
+# PC holds the Supabase secret key: Claude gets no other command.
+ALLOWED = ["Read", "Write", "Edit", "Glob", "Grep",
+           f"Bash(python {SCRIPTS}/freeze_terms.py:*)",
+           f"Bash(python {SCRIPTS}/align_versions.py:*)"]
 
 
 class FuseError(RuntimeError):
@@ -31,20 +38,35 @@ def read_fused(path, expected):
     return paras
 
 
+def _kill(proc):
+    """Stop Claude and everything it started: on Windows `claude` is a .cmd launcher
+    whose node child would keep running and keep our pipes open."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        os.killpg(proc.pid, signal.SIGKILL)
+    proc.communicate()
+
+
 def run_claude(prompt, cmd, timeout):
     """Claude Code headless in the project folder, so the project skill loads.
     The prompt goes on stdin: a .cmd launcher on Windows mangles long arguments."""
+    group = {} if os.name == "nt" else {"start_new_session": True}
     try:
-        done = subprocess.run(
+        proc = subprocess.Popen(
             [*cmd, "-p", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED],
-            input=prompt, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise FuseError(f"claude timed out after {timeout} s") from None
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cwd=ROOT, text=True, encoding="utf-8", **group)
     except OSError as err:
         raise FuseError(f"claude could not start: {err}") from None
-    if done.returncode != 0:
-        raise FuseError(f"claude exited {done.returncode}: {done.stderr.strip()[-500:]}")
-    return done.stdout
+    try:
+        out, err = proc.communicate(prompt, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill(proc)
+        raise FuseError(f"claude timed out after {timeout} s") from None
+    if proc.returncode != 0:
+        raise FuseError(f"claude exited {proc.returncode}: {err.strip()[-500:]}")
+    return out
 
 
 def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout):
