@@ -42,7 +42,10 @@ class StealthWriter:
 
     def __enter__(self):
         self.job.mkdir(parents=True, exist_ok=True)
-        self.server = HTTPServer(("127.0.0.1", self.port), make_handler(self.job.resolve()))
+        try:
+            self.server = HTTPServer(("127.0.0.1", self.port), make_handler(self.job.resolve()))
+        except OSError as err:  # another receiver holds the port: the operator must look
+            raise SWStop(f"the receiver could not use port {self.port} ({err})") from None
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.pw = self.ctx = None
         try:
@@ -54,8 +57,10 @@ class StealthWriter:
             self.page.goto(URL, wait_until="domcontentloaded")
             self.page.wait_for_timeout(3000)
             self._guard()
-        except BaseException:
+        except BaseException as err:
             self.__exit__(None, None, None)  # __exit__ does not run when __enter__ raises
+            if isinstance(err, PlaywrightError):  # no Chrome, profile in use, page timeout
+                raise SWStop(f"the browser did not start ({err})") from None
             raise
         return self
 

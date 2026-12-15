@@ -51,6 +51,26 @@ def test_failed_start_releases_playwright_and_port(tmp_path, monkeypatch):
     assert port_is_free(sw.server.server_address[1])
 
 
+def test_a_busy_receiver_port_is_swstop(tmp_path, monkeypatch):
+    monkeypatch.setattr(sw_driver, "sync_playwright", lambda: pytest.fail("started the browser"))
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+        held.listen()
+        sw = StealthWriter(tmp_path / "job", tmp_path / "profile", port=held.getsockname()[1])
+        with pytest.raises(sw_driver.SWStop, match="port"):
+            sw.__enter__()
+
+
+def test_a_browser_that_will_not_start_is_swstop(tmp_path, monkeypatch):
+    fake = FakePW(launch_error=PlaywrightError("Chrome not found"))
+    monkeypatch.setattr(sw_driver, "sync_playwright", lambda: fake)
+    sw = StealthWriter(tmp_path / "job", tmp_path / "profile", port=0)
+    with pytest.raises(sw_driver.SWStop, match="Chrome not found"):
+        sw.__enter__()
+    assert fake.stopped
+    assert port_is_free(sw.server.server_address[1])
+
+
 def test_exit_cleans_up_even_when_close_fails(tmp_path):
     class BadCtx:
         def close(self):

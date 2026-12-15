@@ -74,7 +74,8 @@ def handle(db, order, job, make_sw, fuse, cfg):
 
 def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
     """Resume processing orders, then claim paid ones, oldest first. Returns how many
-    reached review. Stops at the first SWStop: StealthWriter needs the operator."""
+    reached review. Stops at the first SWStop: StealthWriter needs the operator (a login,
+    a check, the daily limit); that order resumes on a later pass."""
     done = 0
     for order in db.orders(status="processing") + db.orders(status="paid"):
         if order["status"] == "paid":
@@ -83,9 +84,8 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
                 continue
         try:
             handle(db, order, Path(jobs_dir) / order["id"], make_sw, fuse, cfg)
-        except SWStop as err:
-            _fail(db, order, f"StealthWriter: {err}", log)
-            log(f"{order['id']}: stopped, the operator must act: {err}")
+        except SWStop as err:  # not the order's fault: it stays processing and resumes next pass
+            log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
             break
         except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
             if _transient(err):

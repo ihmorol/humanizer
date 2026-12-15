@@ -102,19 +102,23 @@ def test_a_mispriced_order_fails_before_stealthwriter(tmp_path):
     assert "priced for 5" in db.rows["o1"]["fail_reason"]
 
 
-def test_swstop_fails_the_order_and_ends_the_pass(tmp_path):
+def test_swstop_keeps_the_order_and_ends_the_pass(tmp_path):
+    """A login page or the daily limit is the operator's job, not the order's fault: the
+    order stays processing and resumes next pass; the queue behind it is not touched."""
     files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
     db = FakeDB([order(1), order(2)], files)
+    logs = []
 
     @contextmanager
     def stopped(job):
         raise SWStop("StealthWriter needs a login")
         yield
 
-    queue.run_orders(db, tmp_path / "jobs", stopped, fake_fuse, CFG, log=lambda m: None)
-    assert db.rows["o1"]["status"] == "failed"
-    assert db.rows["o1"]["fail_reason"].startswith("StealthWriter: ")
+    assert queue.run_orders(db, tmp_path / "jobs", stopped, fake_fuse, CFG, log=logs.append) == 0
+    assert db.rows["o1"]["status"] == "processing"
+    assert not db.rows["o1"].get("fail_reason")
     assert db.rows["o2"]["status"] == "paid"
+    assert any("needs a login" in m for m in logs)
 
 
 def test_other_errors_fail_only_that_order(tmp_path):
