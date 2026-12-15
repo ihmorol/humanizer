@@ -16,7 +16,7 @@ from functools import partial
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
-from worker.fuse import fuse
+from worker.fuse import denied, fuse
 from worker.supa import Supabase, SupaError
 from worker.sw_driver import StealthWriter, SWStop
 
@@ -150,7 +150,7 @@ def main(argv=None):
     try:
         db = Supabase(cfg["supabase_url"], read_secret(cfg))
         cleaned = sweep(db, cfg["jobs_dir"], cfg["retention_days"])
-        fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"])
+        fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
 
         def make_sw(job):
             return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])

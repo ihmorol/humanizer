@@ -179,3 +179,65 @@ def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
     env = json.loads((tmp_path / "chunk_01" / "round-1.txt.env").read_text(encoding="utf-8"))
     assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
     assert env.get("PATH")  # the rest of the environment is kept
+
+
+def _cfg(tmp_path):
+    return {"secret_key_file": str(tmp_path / "keys" / "supabase_secret_key"),
+            "browser_profile": str(tmp_path / "sw-profile")}
+
+
+def test_denied_adds_the_worker_secrets_from_the_config(tmp_path):
+    rules = fuse.denied(_cfg(tmp_path))
+    key = fuse.rule_path(tmp_path / "keys" / "supabase_secret_key")
+    assert rules[:len(fuse.DENIED)] == fuse.DENIED
+    for tool in ("Read", "Edit"):
+        assert f"{tool}({key})" in rules
+        assert f"{tool}({fuse.rule_path(tmp_path / 'sw-profile')}/**)" in rules
+        assert f"{tool}(~/.claude/**)" in rules
+        assert f"{tool}(~/.ssh/**)" in rules
+    for rule in rules:
+        assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="drive letters")
+def test_rule_path_uses_claude_codes_absolute_form_on_windows():
+    assert fuse.rule_path(r"C:\Users\x") == "//c/Users/x"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths")
+def test_rule_path_uses_claude_codes_absolute_form_on_posix():
+    assert fuse.rule_path("/home/x") == "//home/x"
+
+
+FAKE_ARGV_CLAUDE = r'''
+import json, re, sys
+prompt = sys.stdin.read()
+out = re.search(r"Output file: (.+)", prompt).group(1).strip()
+open(out + ".argv", "w", encoding="utf-8").write(json.dumps(sys.argv[1:]))
+open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
+'''
+
+
+def _argv(job, deny):
+    (job / "chunk_01").mkdir(parents=True)
+    fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ARGV_CLAUDE], timeout=60, deny=deny)
+    import json
+    return json.loads((job / "chunk_01" / "round-1.txt.argv").read_text(encoding="utf-8"))
+
+
+def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tmp_path):
+    deny = fuse.denied(_cfg(tmp_path))
+    argv = _argv(tmp_path / "job", deny)
+    i = argv.index("--disallowedTools")
+    assert argv[i + 1:i + 1 + len(deny)] == deny
+    j = argv.index("--add-dir")
+    assert argv[j + 1] == str((tmp_path / "job").resolve())
+
+
+def test_a_job_folder_inside_the_project_needs_no_add_dir(tmp_path):
+    import tempfile
+    from worker import ROOT
+    (ROOT / "jobs").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "jobs") as d:
+        argv = _argv(Path(d) / "job", fuse.denied(_cfg(tmp_path)))
+    assert "--add-dir" not in argv

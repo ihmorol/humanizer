@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 
 from worker import load_config
-from worker.fuse import fuse
+from worker.fuse import denied, fuse
 from worker.pipeline import process
 from worker.sw_driver import StealthWriter
 
@@ -24,7 +24,7 @@ def main():
     ap.add_argument("--config", type=Path)
     args = ap.parse_args()
     cfg = load_config(args.config) if args.config else load_config()
-    fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"])
+    fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
     with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
         report = process(args.job, args.input, sw, fuse_fn, cfg)
     print(json.dumps(report, indent=1))

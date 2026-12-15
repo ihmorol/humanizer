@@ -45,6 +45,22 @@ DENIED = ["Edit(.claude/**)", "Edit(worker/**)", "Edit(web/**)", "Edit(docs/**)"
           "Read(~/.humanizer/**)"]
 
 
+def rule_path(path):
+    """A path in Claude Code's absolute rule form: //c/Users/x on Windows, //home/x elsewhere."""
+    p = Path(path).expanduser().resolve().as_posix()
+    if re.match(r"[A-Za-z]:/", p):
+        p = "/" + p[0].lower() + p[2:]
+    return "/" + p
+
+
+def denied(cfg):
+    """DENIED plus this machine's secrets: the Supabase key file and the StealthWriter
+    profile (both from the config), Claude's own login and SSH keys."""
+    paths = [rule_path(cfg["secret_key_file"]), rule_path(cfg["browser_profile"]) + "/**",
+             "~/.claude/**", "~/.ssh/**"]
+    return DENIED + [f"{tool}({p})" for p in paths for tool in ("Read", "Edit")]
+
+
 def _kill(proc):
     """Stop Claude and everything it started: on Windows `claude` is a .cmd launcher
     whose node child would keep running and keep our pipes open."""
@@ -61,15 +77,17 @@ def _kill(proc):
         pass
 
 
-def run_claude(prompt, cmd, timeout, env=None):
+def run_claude(prompt, cmd, timeout, env=None, deny=DENIED, add_dirs=()):
     """Claude Code headless in the project folder, so the project skill loads.
     The prompt goes on stdin: a .cmd launcher on Windows mangles long arguments.
-    env: the whole environment for Claude (None: this process's)."""
+    env: the whole environment for Claude (None: this process's). add_dirs: more folders
+    where acceptEdits may write (it only covers the working directories)."""
+    extra = ["--add-dir", *map(str, add_dirs)] if add_dirs else []
     group = {} if os.name == "nt" else {"start_new_session": True}
     try:
         proc = subprocess.Popen(
-            [*cmd, "-p", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED,
-             "--disallowedTools", *DENIED],
+            [*cmd, "-p", "--permission-mode", "acceptEdits", *extra, "--allowedTools", *ALLOWED,
+             "--disallowedTools", *deny],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             cwd=ROOT, env=env, text=True, encoding="utf-8", errors="replace", **group)
     except OSError as err:
@@ -87,8 +105,9 @@ def run_claude(prompt, cmd, timeout, env=None):
     return out
 
 
-def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout):
-    """Write round `round_no` of a chunk and return its paragraphs. scores: {round: % human}."""
+def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout, deny=DENIED):
+    """Write round `round_no` of a chunk and return its paragraphs. scores: {round: % human}.
+    deny: the --disallowedTools rules, normally denied(cfg)."""
     job = Path(job).resolve()  # Claude's Bash is Git Bash: it needs absolute POSIX paths
     folder = job / chunk
     out = folder / f"round-{round_no}.txt"
@@ -105,7 +124,8 @@ def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout):
     # The skill's scripts refuse any path outside the job folder: Claude cannot point them
     # at the secret key or the worker's code. Claude cannot change this: every allowed
     # command must start with `python .claude/...`.
-    run_claude(prompt, cmd, timeout, env={**os.environ, "STEALTH_JAIL": str(job)})
+    run_claude(prompt, cmd, timeout, env={**os.environ, "STEALTH_JAIL": str(job)}, deny=deny,
+               add_dirs=() if job.is_relative_to(ROOT) else [job])
     try:
         return read_fused(out, n_paras)
     except FuseError:
