@@ -13,3 +13,8 @@ export function kindOf(name: string): FileKind | null {
   const match = /\.(docx|pdf)$/i.exec(name);
   return match ? (match[1].toLowerCase() as FileKind) : null;
 }
+
+/** Words as the worker counts them: runs of non-space characters. */
+export function countWords(text: string): number {
+  return text.match(/\S+/g)?.length ?? 0;
+}

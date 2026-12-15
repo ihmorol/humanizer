@@ -23,6 +23,7 @@
   --color-warn: #e2b05a;
   --color-bad: #f07479;
   --color-bad-soft: rgb(240 116 121 / 0.08);
+  --color-bad-text: #f6b3b6;
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
@@ -99,7 +100,7 @@
     @apply rounded-(--radius-control) border border-line bg-raised px-4 py-3 text-sm text-fg-2;
   }
   .error {
-    @apply rounded-(--radius-control) border border-bad/30 bg-bad-soft px-4 py-3 text-sm text-[#f6b3b6];
+    @apply rounded-(--radius-control) border border-bad/30 bg-bad-soft px-4 py-3 text-sm text-bad-text;
   }
   .page-title {
     @apply text-[28px] leading-tight font-medium tracking-[-0.015em];

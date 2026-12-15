@@ -4,15 +4,16 @@ import { requireUser } from "@/lib/auth";
 import { num, taka } from "@/lib/orders";
 import { getSettings, isOpen } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
+import { PageHead } from "../ui";
 import { NewOrderForm } from "./new-order-form";
 
 export const metadata: Metadata = { title: "New order" };
 
 export default function NewOrderPage() {
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">New order</h1>
-      <Suspense fallback={<p className="text-zinc-600">Loading…</p>}>
+    <div className="space-y-8">
+      <PageHead title="New order" />
+      <Suspense fallback={<p className="text-fg-3">Loading…</p>}>
         <OrderForm />
       </Suspense>
     </div>
@@ -22,14 +23,30 @@ export default function NewOrderPage() {
 async function OrderForm() {
   await requireUser();
   const s = await getSettings(await createClient());
-  if (!isOpen(s)) return <p className="notice">Ordering opens soon. Please check back later.</p>;
+  if (!isOpen(s)) {
+    return <p className="notice max-w-2xl">Ordering opens soon. Please check back later.</p>;
+  }
   return (
-    <>
-      <p className="max-w-2xl text-zinc-700">
-        {taka(s.price_per_1000_bdt)} per 1,000 words, counting every word in the document and rounding up to the
-        next 1,000. Up to {num(s.max_words)} words per order. You see the exact price before you pay.
-      </p>
-      <NewOrderForm />
-    </>
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
+      <NewOrderForm per1000={s.price_per_1000_bdt} maxWords={s.max_words} />
+      <aside aria-label="Price and limits" className="space-y-5 text-sm">
+        <div>
+          <p className="figure text-2xl text-fg">{taka(s.price_per_1000_bdt)}</p>
+          <p className="mt-1 text-fg-2">per 1,000 words, rounded up</p>
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-line pt-5">
+          <dt className="text-fg-3">Largest order</dt>
+          <dd className="figure text-fg">{num(s.max_words)} words</dd>
+          <dt className="text-fg-3">Delivery</dt>
+          <dd className="text-fg">within 24 hours of payment</dd>
+          <dt className="text-fg-3">Payment</dt>
+          <dd className="text-fg">bKash, after you see the price</dd>
+        </dl>
+        <p className="border-t border-line pt-5 leading-6 text-fg-3">
+          Every word counts, headings and tables included. A DOCX comes back with its headings, tables and styles; a
+          PDF or pasted text comes back as a plain DOCX.
+        </p>
+      </aside>
+    </div>
   );
 }

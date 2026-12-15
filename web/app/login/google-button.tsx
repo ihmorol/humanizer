@@ -8,27 +8,35 @@ import { createClient } from "@/lib/supabase/browser";
 export function GoogleButton() {
   const params = useSearchParams();
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function signIn() {
     setBusy(true);
+    setFailed(false);
     const next = safeNext(params.get("next"));
-    const { error } = await createClient().auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
-    });
-    if (error) setBusy(false);
+    try {
+      const { error } = await createClient().auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+      });
+      if (!error) return; // the browser is on its way to Google
+    } catch {
+      // network failure: fall through to the message
+    }
+    setBusy(false);
+    setFailed(true);
   }
 
   return (
-    <>
-      {params.get("error") && (
+    <div className="space-y-3">
+      {(failed || params.get("error")) && (
         <p role="alert" className="error">
-          Sign-in didn’t finish. Please try again.
+          {failed ? "We couldn’t reach Google. Check your connection and try again." : "Sign-in didn’t finish. Please try again."}
         </p>
       )}
       <button type="button" className="btn w-full" onClick={signIn} disabled={busy}>
-        Continue with Google
+        {busy ? "Opening Google…" : "Continue with Google"}
       </button>
-    </>
+    </div>
   );
 }
