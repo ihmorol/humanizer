@@ -1,0 +1,82 @@
+"""Take paid orders from Supabase, humanize them, and hand them back for review.
+
+    python -m worker.queue            one pass: retention, then every waiting order
+
+Windows Task Scheduler runs a pass every 15 minutes (worker/schedule.ps1). One
+worker at a time; an order stopped half way resumes on the next pass.
+"""
+import json
+import re
+from pathlib import Path
+
+from worker import pipeline
+from worker.supa import SupaError
+from worker.sw_driver import SWStop
+
+EXT = {"docx": "docx", "pdf": "pdf", "text": "txt"}
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+WORD_SLACK = 1.10  # the web app counts with mammoth/unpdf, the worker with python-docx/pypdf
+
+
+def checks(log):
+    """The last "Things to check" list in a chunk's log.md, for the operator."""
+    if not log.exists():
+        return ""
+    parts = re.split(r"(?im)^[#*\s]*things to check[*:\s]*$", log.read_text(encoding="utf-8"))
+    if len(parts) < 2:
+        return ""
+    return re.split(r"(?m)^#", parts[-1], maxsplit=1)[0].strip()[:2000]
+
+
+def _fail(db, order, reason):
+    db.update_order(order["id"], "processing", {"status": "failed", "fail_reason": reason[:300]})
+
+
+def handle(db, order, job, make_sw, fuse, cfg):
+    """One claimed order (status processing): humanize it and send it to review."""
+    if order.get("files_deleted_at"):
+        raise ValueError("the files were deleted after 14 days")
+    job.mkdir(parents=True, exist_ok=True)
+    src = job / f"input.{EXT[order['kind']]}"
+    if not src.exists():
+        src.write_bytes(db.download("inputs", order["input_path"]))
+    pipeline.prepare(job, src, cfg)
+    words = pipeline.source_words(job)
+    if words > order["words"] * WORD_SLACK + 20:
+        raise ValueError(f"the file has {words} words but was priced for {order['words']}")
+    if not (job / "report.json").exists():
+        with make_sw(job) as sw:
+            pipeline.process(job, src, sw, fuse, cfg)
+    report = json.loads((job / "report.json").read_text(encoding="utf-8"))
+    for row in report["chunks"]:
+        row["checks"] = checks(job / row["chunk"] / "log.md")
+    out = f"{order['user_id']}/{order['id']}.docx"
+    db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
+    db.update_order(order["id"], "processing",
+                    {"status": "review", "output_path": out, "score": report["score"], "report": report})
+
+
+def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
+    """Resume processing orders, then claim paid ones, oldest first. Returns how many
+    reached review. Stops at the first SWStop: StealthWriter needs the operator."""
+    done = 0
+    for order in db.orders(status="processing") + db.orders(status="paid"):
+        if order["status"] == "paid":
+            order = db.update_order(order["id"], "paid", {"status": "processing"})
+            if order is None:  # an admin changed it meanwhile
+                continue
+        try:
+            handle(db, order, Path(jobs_dir) / order["id"], make_sw, fuse, cfg)
+        except SWStop as err:
+            _fail(db, order, f"StealthWriter: {err}")
+            log(f"{order['id']}: stopped, the operator must act: {err}")
+            break
+        except (SupaError, OSError):
+            raise  # network or disk: the order stays processing and resumes next pass
+        except Exception as err:  # noqa: BLE001 - one bad file must not stop the queue
+            _fail(db, order, str(err) or type(err).__name__)
+            log(f"{order['id']}: failed: {err}")
+            continue
+        done += 1
+        log(f"{order['id']}: ready for review")
+    return done
