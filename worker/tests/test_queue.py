@@ -311,3 +311,35 @@ def test_sweep_after_a_crash_is_retried_and_idempotent(tmp_path):
     db.crash = False
     assert queue.sweep(db, tmp_path / "jobs", 14, now=NOW) == 1
     assert db.rows["o1"]["files_deleted_at"] == NOW.isoformat()
+
+
+def test_main_needs_a_supabase_url(tmp_path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit, match="supabase_url"):
+        queue.main(["--config", str(cfg)])
+
+
+def test_a_second_worker_exits_quietly(tmp_path, monkeypatch, capsys):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('supabase_url = "https://x.supabase.co"\n', encoding="utf-8")
+    monkeypatch.setattr(queue, "Supabase", lambda *a: pytest.fail("connected while another worker runs"))
+    held = socket.socket()
+    held.bind(("127.0.0.1", queue.LOCK_PORT))
+    try:
+        assert queue.main(["--config", str(cfg)]) == 0
+    finally:
+        held.close()
+    assert "another worker is running" in capsys.readouterr().out
+
+
+def test_schedule_script_parses():
+    import shutil
+    import subprocess
+    ps = shutil.which("powershell") or shutil.which("pwsh")
+    if not ps:
+        pytest.skip("no PowerShell here")
+    script = (queue.ROOT / "worker" / "schedule.ps1").as_posix()
+    cmd = ("$e=$null; [System.Management.Automation.Language.Parser]::ParseFile("
+           f"'{script}', [ref]$null, [ref]$e) | Out-Null; if ($e) {{ $e; exit 1 }}")
+    assert subprocess.run([ps, "-NoProfile", "-Command", cmd], capture_output=True).returncode == 0

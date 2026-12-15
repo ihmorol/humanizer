@@ -5,15 +5,20 @@
 Windows Task Scheduler runs a pass every 15 minutes (worker/schedule.ps1). One
 worker at a time; an order stopped half way resumes on the next pass.
 """
+import argparse
 import json
 import re
 import shutil
+import socket
+import sys
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
-from worker import pipeline
-from worker.supa import SupaError
-from worker.sw_driver import SWStop
+from worker import ROOT, load_config, pipeline, read_secret
+from worker.fuse import fuse
+from worker.supa import Supabase, SupaError
+from worker.sw_driver import StealthWriter, SWStop
 
 EXT = {"docx": "docx", "pdf": "pdf", "text": "txt"}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -124,3 +129,38 @@ def sweep(db, jobs_dir, days, now=None):
                     and datetime.fromisoformat(obj["created_at"]) < cutoff:
                 db.remove("inputs", [path])
     return len(expired)
+
+
+LOCK_PORT = 8764  # holding this port is the lock: the OS frees it if the worker crashes
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", type=Path)
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config) if args.config else load_config()
+    if not cfg["supabase_url"]:
+        sys.exit("set supabase_url in worker/config.toml")
+    lock = socket.socket()
+    try:
+        lock.bind(("127.0.0.1", LOCK_PORT))
+    except OSError:
+        print("another worker is running")
+        return 0
+    try:
+        db = Supabase(cfg["supabase_url"], read_secret(cfg))
+        cleaned = sweep(db, cfg["jobs_dir"], cfg["retention_days"])
+        fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"])
+
+        def make_sw(job):
+            return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])
+
+        done = run_orders(db, cfg["jobs_dir"], make_sw, fuse_fn, cfg)
+        print(f"retention: {cleaned} order(s) cleaned; {done} order(s) ready for review")
+        return 0
+    finally:
+        lock.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

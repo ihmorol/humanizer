@@ -20,6 +20,8 @@ python -m pytest worker/tests -q                                        # worker
 python -m unittest discover -s .claude/skills/stealth-humanizer/tests   # skill tests
 python -m worker.sw_driver --login                                      # log in to StealthWriter once per machine
 python -m worker.run_local input.docx --job jobs/test-1                 # one document end to end
+python -m worker.queue                                                  # one pass: retention, then every paid order
+powershell -ExecutionPolicy Bypass -File worker\schedule.ps1            # run that pass every 15 minutes (Task Scheduler)
 ```
 
 ## GitHub
