@@ -25,6 +25,10 @@ DEFAULTS = {
     "headless": False,
     "claude_cmd": [shutil.which("claude") or "claude"],
     "claude_timeout_s": 1800,
+    "supabase_url": "",
+    "secret_key_file": str(Path.home() / ".humanizer" / "supabase_secret_key"),
+    "jobs_dir": str(ROOT / "jobs"),
+    "retention_days": 14,
 }
 
 
@@ -32,5 +36,23 @@ def load_config(path=ROOT / "worker" / "config.toml"):
     cfg = dict(DEFAULTS)
     path = Path(path)
     if path.exists():
-        cfg.update(tomllib.loads(path.read_text(encoding="utf-8")))
+        extra = tomllib.loads(path.read_text(encoding="utf-8"))
+        unknown = sorted(set(extra) - set(DEFAULTS))
+        if unknown:
+            raise ValueError(f"{path.name}: unknown settings: {', '.join(unknown)}")
+        cfg.update(extra)
     return cfg
+
+
+def read_secret(cfg):
+    """The Supabase secret key, from a file outside the project folder. Never from the
+    environment: Claude Code runs in this folder during fusion and inherits it."""
+    path = Path(cfg["secret_key_file"]).expanduser().resolve()
+    if path.is_relative_to(ROOT):
+        raise ValueError(f"{path} is inside the project folder: keep the secret key outside it")
+    if not path.is_file():
+        raise ValueError(f"no Supabase secret key at {path}")
+    key = path.read_text(encoding="utf-8").strip()
+    if not key:
+        raise ValueError(f"{path} is empty")
+    return key
