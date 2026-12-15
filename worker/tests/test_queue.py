@@ -1,5 +1,7 @@
 import json
+import socket
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 import pytest
 
@@ -233,3 +235,79 @@ def test_document_text_stays_out_of_fail_reason(tmp_path):
     assert db.rows["o1"]["status"] == "failed"
     assert db.rows["o1"]["fail_reason"] == "KeyError: see the worker log"
     assert "ACME" in (tmp_path / "jobs" / "o1" / "error.txt").read_text(encoding="utf-8")
+
+
+NOW = datetime(2026, 12, 30, tzinfo=timezone.utc)
+
+
+class StoreDB(FakeDB):
+    """FakeDB plus storage listing, removal and retention queries."""
+
+    def __init__(self, orders, objects):
+        super().__init__(orders)
+        self.objects = dict(objects)  # "bucket/user/file" -> created_at
+        self.deleted_at = {}
+
+    def expired_orders(self, cutoff_iso):
+        cutoff = datetime.fromisoformat(cutoff_iso)
+        return [dict(o) for o in self.rows.values()
+                if datetime.fromisoformat(o["created_at"]) < cutoff and not o.get("files_deleted_at")]
+
+    def set_files_deleted(self, oid, when):
+        self.rows[oid]["files_deleted_at"] = when
+
+    def input_paths(self):
+        return {o["input_path"] for o in self.rows.values()}
+
+    def list(self, bucket, prefix=""):
+        names = [k[len(bucket) + 1:] for k in self.objects if k.startswith(bucket + "/")]
+        if not prefix:
+            return [{"name": u, "id": None, "created_at": None} for u in sorted({n.split("/")[0] for n in names})]
+        return [{"name": n.split("/", 1)[1], "id": "x", "created_at": self.objects[f"{bucket}/{n}"]}
+                for n in names if n.startswith(prefix + "/")]
+
+    def remove(self, bucket, paths):
+        for p in paths:
+            self.objects.pop(f"{bucket}/{p}", None)
+
+
+def test_sweep_deletes_old_orders_files_and_job_folders(tmp_path):
+    old = order(1, status="delivered", created_at="2026-12-10T00:00:00+00:00", output_path="u1/o1.docx")
+    new = order(2, status="review", created_at="2026-12-25T00:00:00+00:00", output_path="u1/o2.docx")
+    db = StoreDB([old, new], {"inputs/u1/in1.docx": "2026-12-10T00:00:00Z", "outputs/u1/o1.docx": "2026-12-11T00:00:00Z",
+                              "inputs/u1/in2.docx": "2026-12-25T00:00:00Z", "outputs/u1/o2.docx": "2026-12-25T00:00:00Z"})
+    (tmp_path / "jobs" / "o1").mkdir(parents=True)
+    (tmp_path / "jobs" / "o2").mkdir(parents=True)
+    assert queue.sweep(db, tmp_path / "jobs", 14, now=NOW) == 1
+    assert set(db.objects) == {"inputs/u1/in2.docx", "outputs/u1/o2.docx"}
+    assert db.rows["o1"]["files_deleted_at"] == NOW.isoformat()
+    assert db.rows["o2"]["files_deleted_at"] is None
+    assert not (tmp_path / "jobs" / "o1").exists()
+    assert (tmp_path / "jobs" / "o2").exists()
+
+
+def test_sweep_deletes_old_abandoned_uploads_only(tmp_path):
+    db = StoreDB([], {"inputs/u9/old.docx": "2026-12-01T00:00:00Z", "inputs/u9/fresh.docx": "2026-12-29T23:00:00Z"})
+    queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
+    assert set(db.objects) == {"inputs/u9/fresh.docx"}
+
+
+def test_sweep_after_a_crash_is_retried_and_idempotent(tmp_path):
+    """Files removed but files_deleted_at not set: the next pass finishes the job."""
+    old = order(1, status="delivered", created_at="2026-12-10T00:00:00+00:00")
+
+    class Crashy(StoreDB):
+        crash = True
+
+        def set_files_deleted(self, oid, when):
+            if self.crash:
+                raise SupaError("down", status=503)
+            super().set_files_deleted(oid, when)
+
+    db = Crashy([old], {"inputs/u1/in1.docx": "2026-12-10T00:00:00Z"})
+    with pytest.raises(SupaError):
+        queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
+    assert not db.rows["o1"]["files_deleted_at"]
+    db.crash = False
+    assert queue.sweep(db, tmp_path / "jobs", 14, now=NOW) == 1
+    assert db.rows["o1"]["files_deleted_at"] == NOW.isoformat()

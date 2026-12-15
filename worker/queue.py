@@ -7,6 +7,8 @@ worker at a time; an order stopped half way resumes on the next pass.
 """
 import json
 import re
+import shutil
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from worker import pipeline
@@ -97,3 +99,28 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
         done += 1
         log(f"{order['id']}: ready for review")
     return done
+
+
+def sweep(db, jobs_dir, days, now=None):
+    """Delete customer files `days` after the order: storage objects, the local job
+    folder, and uploads that never became an order. Returns how many orders were cleaned.
+    Every step is idempotent and files_deleted_at is set last, so a crash just means the
+    next pass repeats the removals."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=days)
+    expired = db.expired_orders(cutoff.isoformat())
+    for o in expired:
+        db.remove("inputs", [o["input_path"]])
+        if o.get("output_path"):
+            db.remove("outputs", [o["output_path"]])
+        shutil.rmtree(Path(jobs_dir) / o["id"], ignore_errors=True)
+        db.set_files_deleted(o["id"], now.isoformat())
+    used = db.input_paths()
+    for folder in db.list("inputs"):
+        for obj in db.list("inputs", folder["name"]):
+            path = f"{folder['name']}/{obj['name']}"
+            # no created_at: age unknown, so keep it (an upload may be in progress)
+            if obj.get("id") and obj.get("created_at") and path not in used \
+                    and datetime.fromisoformat(obj["created_at"]) < cutoff:
+                db.remove("inputs", [path])
+    return len(expired)
