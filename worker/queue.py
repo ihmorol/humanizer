@@ -11,6 +11,7 @@ import re
 import shutil
 import socket
 import sys
+import traceback
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
@@ -170,7 +171,11 @@ def main(argv=None):
         return 0
     try:
         db = Supabase(cfg["supabase_url"], read_secret(cfg))
-        cleaned = sweep(db, cfg["jobs_dir"], cfg["retention_days"])
+        try:
+            cleaned = sweep(db, cfg["jobs_dir"], cfg["retention_days"])
+        except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
+            print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
+            cleaned = 0
         fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
 
         def make_sw(job):

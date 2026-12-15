@@ -349,6 +349,25 @@ def test_main_needs_a_supabase_url(tmp_path):
         queue.main(["--config", str(cfg)])
 
 
+def test_a_sweep_failure_is_logged_and_orders_still_run(tmp_path, monkeypatch, capsys):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('supabase_url = "https://x.supabase.co"\n', encoding="utf-8")
+    ran = []
+
+    def broken_sweep(*a, **k):
+        raise SupaError("DELETE /storage -> 500: boom", status=500)
+
+    monkeypatch.setattr(queue, "LOCK_PORT", 0)
+    monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: object())
+    monkeypatch.setattr(queue, "sweep", broken_sweep)
+    monkeypatch.setattr(queue, "run_orders", lambda *a, **k: ran.append(1) or 0)
+    assert queue.main(["--config", str(cfg)]) == 0
+    assert ran == [1]
+    out = capsys.readouterr().out
+    assert "Traceback" in out and "boom" in out
+
+
 def test_a_second_worker_exits_quietly(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "c.toml"
     cfg.write_text('supabase_url = "https://x.supabase.co"\n', encoding="utf-8")
