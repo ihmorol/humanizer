@@ -161,3 +161,21 @@ def test_command_denies_code_edits_and_secret_reads():
 def test_every_denied_rule_is_well_formed():
     for rule in fuse.DENIED:
         assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
+
+
+FAKE_ENV_CLAUDE = r'''
+import json, os, re, sys
+prompt = sys.stdin.read()
+out = re.search(r"Output file: (.+)", prompt).group(1).strip()
+open(out + ".env", "w", encoding="utf-8").write(json.dumps(dict(os.environ)))
+open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
+'''
+
+
+def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
+    import json
+    (tmp_path / "chunk_01").mkdir()
+    fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)
+    env = json.loads((tmp_path / "chunk_01" / "round-1.txt.env").read_text(encoding="utf-8"))
+    assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
+    assert env.get("PATH")  # the rest of the environment is kept

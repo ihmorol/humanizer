@@ -61,16 +61,17 @@ def _kill(proc):
         pass
 
 
-def run_claude(prompt, cmd, timeout):
+def run_claude(prompt, cmd, timeout, env=None):
     """Claude Code headless in the project folder, so the project skill loads.
-    The prompt goes on stdin: a .cmd launcher on Windows mangles long arguments."""
+    The prompt goes on stdin: a .cmd launcher on Windows mangles long arguments.
+    env: the whole environment for Claude (None: this process's)."""
     group = {} if os.name == "nt" else {"start_new_session": True}
     try:
         proc = subprocess.Popen(
             [*cmd, "-p", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED,
              "--disallowedTools", *DENIED],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            cwd=ROOT, text=True, encoding="utf-8", errors="replace", **group)
+            cwd=ROOT, env=env, text=True, encoding="utf-8", errors="replace", **group)
     except OSError as err:
         raise FuseError(f"claude could not start: {err}") from None
     try:
@@ -101,7 +102,10 @@ def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout):
         prompt = render("revise", **values, round=round_no, prev=round_no - 1,
                         prev_score=scores[round_no - 1], best=best, best_score=scores[best])
     out.unlink(missing_ok=True)  # a file left by an earlier try must not pass as new output
-    run_claude(prompt, cmd, timeout)
+    # The skill's scripts refuse any path outside the job folder: Claude cannot point them
+    # at the secret key or the worker's code. Claude cannot change this: every allowed
+    # command must start with `python .claude/...`.
+    run_claude(prompt, cmd, timeout, env={**os.environ, "STEALTH_JAIL": str(job)})
     try:
         return read_fused(out, n_paras)
     except FuseError:
