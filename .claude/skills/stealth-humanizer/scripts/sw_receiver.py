@@ -11,6 +11,7 @@ POST /save?name=chunk_01/v01.json   body: any text or JSON -> written to out/nam
 GET  /get?name=chunks/chunk_01.txt   -> the file's text (so the page can load a chunk)
 GET  /helper.js                      -> sw_helper.js from this folder
 GET  /ping                          -> "ok"
+/get and /save answer only the StealthWriter page (Origin https://stealthwriter.ai, Host 127.0.0.1 or localhost).
 """
 import argparse
 import re
@@ -19,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-]+)*\.(json|txt|md)$")
+ORIGIN = "https://stealthwriter.ai"
 
 
 def make_handler(out_dir):
@@ -29,6 +31,19 @@ def make_handler(out_dir):
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.send_header("Access-Control-Allow-Private-Network", "true")
 
+        def _allowed(self):
+            """Only the StealthWriter page: browsers always send Origin on cross-site
+            requests, and the Host check stops DNS rebinding."""
+            port = self.server.server_port
+            return (self.headers.get("Origin") == ORIGIN
+                    and self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}"))
+
+        def _refuse(self):
+            self.send_response(403)
+            self._cors()
+            self.end_headers()
+            self.wfile.write(b"forbidden")
+
         def do_OPTIONS(self):
             self.send_response(204)
             self._cors()
@@ -37,6 +52,8 @@ def make_handler(out_dir):
         def do_GET(self):
             url = urlparse(self.path)
             name = parse_qs(url.query).get("name", [""])[0]
+            if url.path == "/get" and not self._allowed():
+                return self._refuse()
             if url.path == "/ping":
                 status, body = 200, b"ok"
             elif url.path == "/helper.js":
@@ -54,6 +71,8 @@ def make_handler(out_dir):
         def do_POST(self):
             url = urlparse(self.path)
             name = parse_qs(url.query).get("name", [""])[0]
+            if not self._allowed():
+                return self._refuse()
             if url.path != "/save" or not SAFE_NAME.match(name) or ".." in name:
                 self.send_response(400)
                 self._cors()
