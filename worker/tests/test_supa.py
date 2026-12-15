@@ -1,0 +1,104 @@
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
+
+import pytest
+
+from worker.supa import SupaError, Supabase
+
+
+@pytest.fixture
+def server():
+    calls, replies = [], []
+
+    class Handler(BaseHTTPRequestHandler):
+        def _any(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            calls.append(SimpleNamespace(method=self.command, path=self.path,
+                                         headers={k.lower(): v for k, v in self.headers.items()}, body=self.rfile.read(n)))
+            status, body = replies.pop(0) if replies else (200, b"[]")
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = do_POST = do_PATCH = do_DELETE = _any
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield SimpleNamespace(url=f"http://127.0.0.1:{srv.server_port}", calls=calls, replies=replies)
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_every_call_carries_the_key(server):
+    Supabase(server.url, "sb_secret_x").orders(status="paid")
+    h = server.calls[0].headers
+    assert h["apikey"] == "sb_secret_x"
+    assert h["authorization"] == "Bearer sb_secret_x"
+
+
+def test_orders_filters_and_sorts(server):
+    server.replies.append((200, json.dumps([{"id": "o1"}]).encode()))
+    assert Supabase(server.url, "k").orders(status="paid") == [{"id": "o1"}]
+    assert server.calls[0].method == "GET"
+    assert server.calls[0].path == "/rest/v1/orders?status=eq.paid&order=created_at.asc"
+
+
+def test_update_order_is_conditional(server):
+    server.replies.append((200, b"[]"))
+    assert Supabase(server.url, "k").update_order("o1", "paid", {"status": "processing"}) is None
+    c = server.calls[0]
+    assert c.method == "PATCH"
+    assert c.path == "/rest/v1/orders?id=eq.o1&status=eq.paid"
+    assert c.headers["prefer"] == "return=representation"
+    assert json.loads(c.body) == {"status": "processing"}
+
+
+def test_update_order_returns_the_row(server):
+    server.replies.append((200, json.dumps([{"id": "o1", "status": "processing"}]).encode()))
+    assert Supabase(server.url, "k").update_order("o1", "paid", {"status": "processing"})["status"] == "processing"
+
+
+def test_upload_upserts_bytes(server):
+    server.replies.append((200, b'{"Key":"outputs/u/o.docx"}'))
+    Supabase(server.url, "k").upload("outputs", "u/o.docx", b"PK..", "application/octet-stream")
+    c = server.calls[0]
+    assert (c.method, c.path) == ("POST", "/storage/v1/object/outputs/u/o.docx")
+    assert c.headers["x-upsert"] == "true"
+    assert c.headers["content-type"] == "application/octet-stream"
+    assert c.body == b"PK.."
+
+
+def test_download_returns_bytes(server):
+    server.replies.append((200, b"\x00\x01"))
+    assert Supabase(server.url, "k").download("inputs", "u/a.docx") == b"\x00\x01"
+    assert server.calls[0].path == "/storage/v1/object/inputs/u/a.docx"
+
+
+def test_remove_sends_prefixes(server):
+    Supabase(server.url, "k").remove("inputs", ["u/a.docx"])
+    c = server.calls[0]
+    assert (c.method, c.path) == ("DELETE", "/storage/v1/object/inputs")
+    assert json.loads(c.body) == {"prefixes": ["u/a.docx"]}
+
+
+def test_remove_nothing_makes_no_call(server):
+    Supabase(server.url, "k").remove("inputs", [])
+    assert server.calls == []
+
+
+def test_expired_orders_query(server):
+    Supabase(server.url, "k").expired_orders("2026-12-01T00:00:00+00:00")
+    assert server.calls[0].path == ("/rest/v1/orders?created_at=lt.2026-12-01T00%3A00%3A00%2B00%3A00"
+                                    "&files_deleted_at=is.null&order=created_at.asc")
+
+
+def test_http_errors_raise_supaerror(server):
+    server.replies.append((500, b'{"message":"boom"}'))
+    with pytest.raises(SupaError, match="500"):
+        Supabase(server.url, "k").orders(status="paid")
