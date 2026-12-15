@@ -1,14 +1,16 @@
 import { Suspense } from "react";
+import { SubmitButton } from "@/app/client-ui";
+import { PageHead } from "@/app/ui";
 import { errorMessage } from "@/lib/orders";
-import { getSettings } from "@/lib/settings";
+import { getSettings, isOpen } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { saveSettings } from "../actions";
 
 export default function SettingsPage({ searchParams }: PageProps<"/admin/settings">) {
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Settings</h1>
-      <Suspense fallback={<p className="text-zinc-600">Loading…</p>}>
+    <div className="space-y-8">
+      <PageHead title="Settings" />
+      <Suspense fallback={<p className="text-fg-3">Loading…</p>}>
         <SettingsForm searchParams={searchParams} />
       </Suspense>
     </div>
@@ -19,8 +21,9 @@ async function SettingsForm({ searchParams }: Pick<PageProps<"/admin/settings">,
   const { error, saved } = await searchParams;
   const s = await getSettings(await createClient());
   const message = errorMessage(error);
+  const open = isOpen(s);
   return (
-    <form action={saveSettings} className="card max-w-md space-y-4">
+    <form action={saveSettings} className="card max-w-lg space-y-6">
       {message && (
         <p role="alert" className="error">
           {message}
@@ -28,19 +31,33 @@ async function SettingsForm({ searchParams }: Pick<PageProps<"/admin/settings">,
       )}
       {saved && (
         <p role="status" className="notice">
-          Saved.
+          Saved
         </p>
       )}
-      <Field name="price_per_1000_bdt" label="Price per 1,000 words (৳)" type="number" defaultValue={s.price_per_1000_bdt || ""} />
-      <Field name="max_words" label="Largest order (words)" type="number" defaultValue={s.max_words} />
-      <Field name="bkash_number" label="bKash number customers send money to" type="tel" defaultValue={s.bkash_number} placeholder="01XXXXXXXXX" />
-      <p className="text-sm text-zinc-600">
-        A new price applies to new orders only. Ordering stays closed while the price is empty or the bKash number is
-        missing.
+      <p className="inline-flex items-center gap-2 text-sm text-fg">
+        <span aria-hidden="true" className={`size-2 rounded-full ${open ? "bg-ok" : "border border-fg-3"}`} />
+        {open ? "Ordering is open" : "Ordering is closed"}
       </p>
-      <button type="submit" className="btn">
-        Save
-      </button>
+      <Field
+        name="price_per_1000_bdt"
+        label="Price per 1,000 words, ৳"
+        type="number"
+        defaultValue={s.price_per_1000_bdt || ""}
+      />
+      <Field name="max_words" label="Largest order, words" type="number" defaultValue={s.max_words || ""} />
+      <Field
+        name="bkash_number"
+        label="bKash number customers send money to"
+        type="tel"
+        defaultValue={s.bkash_number}
+        placeholder="01XXXXXXXXX"
+      />
+      <p className="text-sm leading-6 text-fg-3">
+        A new price applies to new orders only. Ordering stays closed until all three are set.
+      </p>
+      <div className="border-t border-line pt-5">
+        <SubmitButton pending="Saving…">Save settings</SubmitButton>
+      </div>
     </form>
   );
 }
@@ -59,20 +76,21 @@ function Field({
   placeholder?: string;
 }) {
   return (
-    <div className="space-y-1">
-      <label htmlFor={name} className="block text-sm font-medium">
+    <div className="space-y-2">
+      <label htmlFor={name} className="block text-sm text-fg">
         {label}
       </label>
       <input
         id={name}
         name={name}
         type={type}
+        inputMode="numeric"
         min={type === "number" ? 1 : undefined}
         step={type === "number" ? 1 : undefined}
         defaultValue={defaultValue}
         placeholder={placeholder}
         required
-        className="input"
+        className="input figure"
       />
     </div>
   );

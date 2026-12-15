@@ -52,10 +52,10 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-/** Header link that marks the section you are in. */
-export function NavLink({ href, children }: { href: string; children: ReactNode }) {
+/** Link that marks the section you are in (with `exact`, only that page). */
+export function NavLink({ href, exact, children }: { href: string; exact?: boolean; children: ReactNode }) {
   const path = usePathname();
-  const current = path === href || path.startsWith(`${href}/`);
+  const current = path === href || (!exact && path.startsWith(`${href}/`));
   return (
     <Link
       href={href}
