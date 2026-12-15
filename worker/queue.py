@@ -22,14 +22,22 @@ def checks(log):
     """The last "Things to check" list in a chunk's log.md, for the operator."""
     if not log.exists():
         return ""
-    parts = re.split(r"(?im)^[#*\s]*things to check[*:\s]*$", log.read_text(encoding="utf-8"))
+    parts = re.split(r"(?im)^[#*\-\d.\s]*things to check[*:\s]*", log.read_text(encoding="utf-8"))
     if len(parts) < 2:
         return ""
     return re.split(r"(?m)^#", parts[-1], maxsplit=1)[0].strip()[:2000]
 
 
-def _fail(db, order, reason):
-    db.update_order(order["id"], "processing", {"status": "failed", "fail_reason": reason[:300]})
+def _fail(db, order, reason, log=print):
+    if db.update_order(order["id"], "processing", {"status": "failed", "fail_reason": reason[:300]}) is None:
+        log(f"{order['id']}: could not mark failed, it left processing meanwhile")
+
+
+def _transient(err):
+    """Worth retrying next pass: transport errors, 408, 429, 5xx, a dropped connection."""
+    if isinstance(err, SupaError):
+        return err.status is None or err.status in (408, 429) or err.status >= 500
+    return isinstance(err, (ConnectionError, TimeoutError))
 
 
 def handle(db, order, job, make_sw, fuse, cfg):
@@ -52,8 +60,9 @@ def handle(db, order, job, make_sw, fuse, cfg):
         row["checks"] = checks(job / row["chunk"] / "log.md")
     out = f"{order['user_id']}/{order['id']}.docx"
     db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
-    db.update_order(order["id"], "processing",
-                    {"status": "review", "output_path": out, "score": report["score"], "report": report})
+    if db.update_order(order["id"], "processing",
+                       {"status": "review", "output_path": out, "score": report["score"], "report": report}) is None:
+        raise RuntimeError("the order left processing meanwhile")
 
 
 def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
@@ -68,14 +77,22 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
         try:
             handle(db, order, Path(jobs_dir) / order["id"], make_sw, fuse, cfg)
         except SWStop as err:
-            _fail(db, order, f"StealthWriter: {err}")
+            _fail(db, order, f"StealthWriter: {err}", log)
             log(f"{order['id']}: stopped, the operator must act: {err}")
             break
-        except (SupaError, OSError):
-            raise  # network or disk: the order stays processing and resumes next pass
-        except Exception as err:  # noqa: BLE001 - one bad file must not stop the queue
-            _fail(db, order, str(err) or type(err).__name__)
-            log(f"{order['id']}: failed: {err}")
+        except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
+            if _transient(err):
+                raise  # network: the order stays processing and resumes next pass
+            if isinstance(err, (ValueError, SupaError)):
+                reason = str(err) or type(err).__name__
+            else:  # may quote the customer's document: keep it out of the database
+                reason = f"{type(err).__name__}: see the worker log"
+                try:
+                    (Path(jobs_dir) / order["id"] / "error.txt").write_text(f"{type(err).__name__}: {err}\n", encoding="utf-8")
+                except OSError:
+                    pass
+            _fail(db, order, reason, log)
+            log(f"{order['id']}: failed: {type(err).__name__}")
             continue
         done += 1
         log(f"{order['id']}: ready for review")

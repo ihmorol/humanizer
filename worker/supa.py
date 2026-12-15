@@ -3,6 +3,7 @@
 Plain HTTPS with the secret key, which bypasses row-level security: it stays on
 the worker PC, in a file outside the project folder (worker.read_secret).
 """
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -10,7 +11,11 @@ import urllib.request
 
 
 class SupaError(RuntimeError):
-    pass
+    """status: the HTTP code, or None for a transport error (unreachable, timeout)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def _q(path):
@@ -34,7 +39,9 @@ class Supabase:
                 out = resp.read()
         except urllib.error.HTTPError as err:
             detail = err.read()[:300].decode("utf-8", "replace")
-            raise SupaError(f"{method} {path.split('?')[0]} -> {err.code}: {detail}") from None
+            raise SupaError(f"{method} {path.split('?')[0]} -> {err.code}: {detail}", err.code) from None
+        except (urllib.error.URLError, TimeoutError, http.client.HTTPException) as err:
+            raise SupaError(f"{method} {path.split('?')[0]} failed: {err}") from None
         return out if raw else (json.loads(out) if out else None)
 
     def orders(self, **filters):
@@ -58,8 +65,14 @@ class Supabase:
         self._call("PATCH", f"/rest/v1/orders?{q}", {"files_deleted_at": when_iso})
 
     def input_paths(self):
-        # ponytail: one request, capped by PostgREST's max rows (1000 by default); page it past that.
-        return {r["input_path"] for r in self._call("GET", "/rest/v1/orders?select=input_path")}
+        out, offset = set(), 0
+        while True:
+            q = urllib.parse.urlencode({"select": "input_path", "order": "id.asc", "limit": 1000, "offset": offset})
+            page = self._call("GET", f"/rest/v1/orders?{q}")
+            out |= {r["input_path"] for r in page}
+            if len(page) < 1000:
+                return out
+            offset += 1000
 
     def download(self, bucket, path):
         return self._call("GET", f"/storage/v1/object/{bucket}/{_q(path)}", raw=True)

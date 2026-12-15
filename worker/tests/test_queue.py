@@ -67,6 +67,18 @@ def test_a_paid_order_reaches_review(tmp_path):
     assert row["report"]["chunks"][0]["checks"] == ""
 
 
+@pytest.mark.parametrize("text", [
+    "## 4. Things to check\n- x\n- y\n\n## Round 2\n",
+    "**Things to check:** - x\n- y\n## Round 2\n",
+    "- Things to check:\n- x\n- y\n# Round 2\n",
+])
+def test_checks_formats(tmp_path, text):
+    log = tmp_path / "log.md"
+    log.write_text(text, encoding="utf-8")
+    got = queue.checks(log)
+    assert "x" in got and "y" in got and "Round" not in got and "heck" not in got
+
+
 def test_checks_come_from_the_log(tmp_path):
     log = tmp_path / "log.md"
     log.write_text("# Round 1\nbase v03\n\n## Things to check\n- the 12% figure\n- client name\n\n## Round 2\n...",
@@ -164,3 +176,60 @@ def test_a_finished_job_is_uploaded_without_stealthwriter(tmp_path):
     db.rows["o1"].update(status="processing")  # as if the upload step had crashed
     assert queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None) == 1
     assert db.rows["o1"]["status"] == "review"
+
+
+def test_a_404_fails_the_order_and_the_queue_goes_on(tmp_path):
+    class Missing(FakeDB):
+        def download(self, bucket, path):
+            if path == "u1/in1.docx":
+                raise SupaError("GET /storage -> 404: gone", status=404)
+            return super().download(bucket, path)
+
+    db = Missing([order(1), order(2)], {"inputs/u1/in2.docx": docx_bytes(tmp_path)})
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None) == 1
+    assert db.rows["o1"]["status"] == "failed"
+    assert db.rows["o2"]["status"] == "review"
+
+
+def test_a_503_leaves_the_order_processing(tmp_path):
+    class Down(FakeDB):
+        def download(self, bucket, path):
+            raise SupaError("down", status=503)
+
+    db = Down([order(1)])
+    with pytest.raises(SupaError):
+        queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None)
+    assert db.rows["o1"]["status"] == "processing"
+
+
+def test_a_file_error_fails_only_that_order(tmp_path):
+    class Perm(FakeDB):
+        def download(self, bucket, path):
+            raise PermissionError("denied")
+
+    db = Perm([order(1)])
+    queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None)
+    assert db.rows["o1"]["status"] == "failed"
+
+
+def test_an_order_that_left_processing_is_not_counted(tmp_path):
+    class Taken(FakeDB):
+        def update_order(self, oid, expect, values):
+            if values.get("status") == "review":
+                return None
+            return super().update_order(oid, expect, values)
+
+    db = Taken([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None) == 0
+
+
+def test_document_text_stays_out_of_fail_reason(tmp_path):
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+
+    def bad_fuse(*a, **k):
+        raise KeyError("Q3 revenue for ACME Corp")
+
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), bad_fuse, CFG, log=lambda m: None)
+    assert db.rows["o1"]["status"] == "failed"
+    assert db.rows["o1"]["fail_reason"] == "KeyError: see the worker log"
+    assert "ACME" in (tmp_path / "jobs" / "o1" / "error.txt").read_text(encoding="utf-8")

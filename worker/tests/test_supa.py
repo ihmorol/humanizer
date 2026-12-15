@@ -102,3 +102,30 @@ def test_http_errors_raise_supaerror(server):
     server.replies.append((500, b'{"message":"boom"}'))
     with pytest.raises(SupaError, match="500"):
         Supabase(server.url, "k").orders(status="paid")
+
+
+def test_http_errors_carry_the_status(server):
+    server.replies.append((404, b"{}"))
+    with pytest.raises(SupaError) as e:
+        Supabase(server.url, "k").download("inputs", "x")
+    assert e.value.status == 404
+
+
+def test_an_unreachable_server_is_a_supaerror_without_status():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    with pytest.raises(SupaError) as e:
+        Supabase(f"http://127.0.0.1:{port}", "k", timeout=2).orders(status="paid")
+    assert e.value.status is None
+
+
+def test_input_paths_pages_past_1000(server):
+    server.replies.append((200, json.dumps([{"input_path": f"p{i}"} for i in range(1000)]).encode()))
+    server.replies.append((200, json.dumps([{"input_path": "last"}]).encode()))
+    paths = Supabase(server.url, "k").input_paths()
+    assert len(paths) == 1001
+    assert len(server.calls) == 2
+    assert "offset=1000" in server.calls[1].path and "order=id.asc" in server.calls[1].path
