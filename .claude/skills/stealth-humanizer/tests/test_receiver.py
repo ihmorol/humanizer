@@ -52,6 +52,10 @@ class ReceiverTest(unittest.TestCase):
     def test_a_rebound_host_is_refused(self):
         self.assertEqual(self.req("GET", "/get?name=chunks/chunk_01.txt", SW, host="evil.example:80")[0], 403)
 
+    def test_localhost_host_is_allowed(self):
+        host = f"localhost:{self.server.server_port}"
+        self.assertEqual(self.req("GET", "/get?name=chunks/chunk_01.txt", SW, host=host)[0], 200)
+
     def test_ping_still_answers(self):
         self.assertEqual(self.req("GET", "/ping"), (200, b"ok"))
 

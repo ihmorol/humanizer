@@ -12,6 +12,7 @@ GET  /get?name=chunks/chunk_01.txt   -> the file's text (so the page can load a 
 GET  /helper.js                      -> sw_helper.js from this folder
 GET  /ping                          -> "ok"
 /get and /save answer only the StealthWriter page (Origin https://stealthwriter.ai, Host 127.0.0.1 or localhost).
+Local processes are out of scope: they can forge headers.
 """
 import argparse
 import re

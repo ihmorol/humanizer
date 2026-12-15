@@ -38,14 +38,26 @@ def read_fused(path, expected):
     return paras
 
 
+# Deny beats allow. Edit covers Write. Without these, injected text could rewrite the
+# skill's scripts (then run them) or read the worker's private folder.
+DENIED = ["Edit(/.claude/**)", "Edit(/worker/**)", "Edit(/web/**)", "Edit(/docs/**)",
+          "Read(~/.humanizer/**)"]
+
+
 def _kill(proc):
     """Stop Claude and everything it started: on Windows `claude` is a .cmd launcher
     whose node child would keep running and keep our pipes open."""
     if os.name == "nt":
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
     else:
-        os.killpg(proc.pid, signal.SIGKILL)
-    proc.communicate()
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def run_claude(prompt, cmd, timeout):
@@ -54,9 +66,10 @@ def run_claude(prompt, cmd, timeout):
     group = {} if os.name == "nt" else {"start_new_session": True}
     try:
         proc = subprocess.Popen(
-            [*cmd, "-p", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED],
+            [*cmd, "-p", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED,
+             "--disallowedTools", *DENIED],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            cwd=ROOT, text=True, encoding="utf-8", **group)
+            cwd=ROOT, text=True, encoding="utf-8", errors="replace", **group)
     except OSError as err:
         raise FuseError(f"claude could not start: {err}") from None
     try:
@@ -64,6 +77,9 @@ def run_claude(prompt, cmd, timeout):
     except subprocess.TimeoutExpired:
         _kill(proc)
         raise FuseError(f"claude timed out after {timeout} s") from None
+    except BaseException:  # e.g. Ctrl-C: do not leave Claude running
+        _kill(proc)
+        raise
     if proc.returncode != 0:
         raise FuseError(f"claude exited {proc.returncode}: {err.strip()[-500:]}")
     return out

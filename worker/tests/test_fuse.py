@@ -142,3 +142,22 @@ def test_every_prompt_command_is_allowed():
             m = re.match(r"\s*(?:\d+\.\s*)?(python\s.+)", line)
             if m:
                 assert any(m.group(1).startswith(p + " ") for p in prefixes), line
+
+
+ECHO_ARGV = "import json, sys; print(json.dumps(sys.argv[1:]))"
+
+
+def test_command_denies_code_edits_and_secret_reads():
+    import json
+    argv = json.loads(fuse.run_claude("hi", [sys.executable, "-c", ECHO_ARGV, "--"], 30))
+    i = argv.index("--disallowedTools")
+    assert argv[i + 1:i + 1 + len(fuse.DENIED)] == fuse.DENIED
+    assert argv.index("--allowedTools") < i
+    for rule in ("Edit(/.claude/**)", "Edit(/worker/**)", "Edit(/web/**)", "Edit(/docs/**)",
+                 "Read(~/.humanizer/**)"):
+        assert rule in fuse.DENIED
+
+
+def test_every_denied_rule_is_well_formed():
+    for rule in fuse.DENIED:
+        assert re.fullmatch(r"(Edit|Read)\((/|//|~/)[\w.\-/*]+\)", rule), rule
