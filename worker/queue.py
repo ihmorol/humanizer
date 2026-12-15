@@ -134,7 +134,6 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
                 if n < MAX_ATTEMPTS:
                     log(f"{order['id']}: network error, try {n} of {MAX_ATTEMPTS}, again next pass: {err}")
                     continue
-                (job / "attempts.txt").unlink(missing_ok=True)  # an admin retry starts afresh
                 reason = f"gave up after {MAX_ATTEMPTS} attempts: {(str(err) or type(err).__name__)[:200]}"
             elif isinstance(err, (ValueError, SupaError)):
                 reason = str(err) or type(err).__name__
@@ -145,6 +144,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
                 except OSError:
                     pass
             _fail(db, order, reason, log)
+            (job / "attempts.txt").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
             log(f"{order['id']}: failed: {type(err).__name__}")
             continue
         (job / "stopped_since").unlink(missing_ok=True)

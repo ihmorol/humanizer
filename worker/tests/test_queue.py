@@ -281,6 +281,24 @@ def test_the_fifth_network_failure_fails_the_order(tmp_path):
     assert "503" in db.rows["o1"]["fail_reason"]
 
 
+def test_the_attempt_count_survives_a_failed_fail(tmp_path):
+    """If marking the order failed hits the network too, the count must not reset to 0."""
+    class DownEverywhere(DownFor):
+        def update_order(self, oid, expect, values):
+            if values.get("status") == "failed":
+                raise SupaError("PATCH /orders -> 503: down", status=503)
+            return super().update_order(oid, expect, values)
+
+    db = DownEverywhere([order(1)])
+    job = tmp_path / "jobs" / "o1"
+    job.mkdir(parents=True)
+    (job / "attempts.txt").write_text("4", encoding="utf-8")
+    with pytest.raises(SupaError):
+        queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None)
+    assert db.rows["o1"]["status"] == "processing"
+    assert (job / "attempts.txt").read_text(encoding="utf-8") == "5"
+
+
 def test_a_download_cut_short_leaves_no_input_behind(tmp_path, monkeypatch):
     """A half-written input would pass as the real file on the next pass."""
     import pathlib
