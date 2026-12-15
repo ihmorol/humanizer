@@ -69,8 +69,10 @@ def handle(db, order, job, make_sw, fuse, cfg):
         raise ValueError("the files were deleted after 14 days")
     job.mkdir(parents=True, exist_ok=True)
     src = job / f"input.{EXT[order['kind']]}"
-    if not src.exists():
-        src.write_bytes(db.download("inputs", order["input_path"]))
+    if not src.exists():  # via .tmp: a torn write must not pass as the input next pass
+        tmp = src.with_name(src.name + ".tmp")
+        tmp.write_bytes(db.download("inputs", order["input_path"]))
+        tmp.replace(src)
     pipeline.prepare(job, src, cfg)
     words = pipeline.source_words(job)
     if words > order["words"] * WORD_SLACK + 20:
@@ -128,7 +130,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
     return done
 
 
-def sweep(db, jobs_dir, days, now=None):
+def sweep(db, jobs_dir, days, now=None, log=print):
     """Delete customer files `days` after the order: storage objects, the local job
     folder, and uploads that never became an order. Returns how many orders were cleaned.
     Every step is idempotent and files_deleted_at is set last, so a crash just means the
@@ -140,7 +142,11 @@ def sweep(db, jobs_dir, days, now=None):
         db.remove("inputs", [o["input_path"]])
         if o.get("output_path"):
             db.remove("outputs", [o["output_path"]])
-        shutil.rmtree(Path(jobs_dir) / o["id"], ignore_errors=True)
+        job = Path(jobs_dir) / o["id"]
+        shutil.rmtree(job, ignore_errors=True)
+        if job.exists():  # a file held open (Word, an editor): the next pass tries again
+            log(f"{o['id']}: job folder not fully deleted, retried next pass")
+            continue
         db.set_files_deleted(o["id"], now.isoformat())
     used = db.input_paths()
     for folder in db.list("inputs"):

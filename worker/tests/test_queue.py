@@ -233,6 +233,22 @@ def test_the_fifth_network_failure_fails_the_order(tmp_path):
     assert "503" in db.rows["o1"]["fail_reason"]
 
 
+def test_a_download_cut_short_leaves_no_input_behind(tmp_path, monkeypatch):
+    """A half-written input would pass as the real file on the next pass."""
+    import pathlib
+
+    def torn_write(self, data):
+        with open(self, "wb") as f:
+            f.write(data[:10])
+        raise OSError("disk full")
+
+    db = FakeDB([order(1, status="processing")], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    monkeypatch.setattr(pathlib.Path, "write_bytes", torn_write)
+    with pytest.raises(OSError):
+        queue.handle(db, db.rows["o1"], tmp_path / "jobs" / "o1", no_sw, fake_fuse, CFG)
+    assert not (tmp_path / "jobs" / "o1" / "input.docx").exists()
+
+
 def test_a_file_error_fails_only_that_order(tmp_path):
     class Perm(FakeDB):
         def download(self, bucket, path):
@@ -315,6 +331,22 @@ def test_sweep_deletes_old_orders_files_and_job_folders(tmp_path):
     assert (tmp_path / "jobs" / "o2").exists()
 
 
+def test_sweep_keeps_the_mark_off_while_the_job_folder_survives(tmp_path, monkeypatch):
+    """rmtree ignores errors (a file open in Word): mark the order only once the folder is gone."""
+    old = order(1, status="delivered", created_at="2026-12-10T00:00:00+00:00")
+    db = StoreDB([old], {"inputs/u1/in1.docx": "2026-12-10T00:00:00Z"})
+    (tmp_path / "jobs" / "o1").mkdir(parents=True)
+    real_rmtree = queue.shutil.rmtree
+    monkeypatch.setattr(queue.shutil, "rmtree", lambda *a, **k: None)
+    logs = []
+    queue.sweep(db, tmp_path / "jobs", 14, now=NOW, log=logs.append)
+    assert not db.rows["o1"]["files_deleted_at"]
+    assert any("o1" in m for m in logs)
+    monkeypatch.setattr(queue.shutil, "rmtree", real_rmtree)
+    assert queue.sweep(db, tmp_path / "jobs", 14, now=NOW) == 1
+    assert db.rows["o1"]["files_deleted_at"] == NOW.isoformat()
+
+
 def test_sweep_deletes_old_abandoned_uploads_only(tmp_path):
     db = StoreDB([], {"inputs/u9/old.docx": "2026-12-01T00:00:00Z", "inputs/u9/fresh.docx": "2026-12-29T23:00:00Z"})
     queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
@@ -373,7 +405,8 @@ def test_a_second_worker_exits_quietly(tmp_path, monkeypatch, capsys):
     cfg.write_text('supabase_url = "https://x.supabase.co"\n', encoding="utf-8")
     monkeypatch.setattr(queue, "Supabase", lambda *a: pytest.fail("connected while another worker runs"))
     held = socket.socket()
-    held.bind(("127.0.0.1", queue.LOCK_PORT))
+    held.bind(("127.0.0.1", 0))  # a free port: a worker running on this PC must not break the test
+    monkeypatch.setattr(queue, "LOCK_PORT", held.getsockname()[1])
     try:
         assert queue.main(["--config", str(cfg)]) == 0
     finally:
@@ -391,3 +424,9 @@ def test_schedule_script_parses():
     cmd = ("$e=$null; [System.Management.Automation.Language.Parser]::ParseFile("
            f"'{script}', [ref]$null, [ref]$e) | Out-Null; if ($e) {{ $e; exit 1 }}")
     assert subprocess.run([ps, "-NoProfile", "-Command", cmd], capture_output=True).returncode == 0
+
+
+def test_schedule_runs_python_in_utf8_mode():
+    # stdout redirected to the log file is cp1252 on Windows without -X utf8
+    script = (queue.ROOT / "worker" / "schedule.ps1").read_text(encoding="utf-8")
+    assert "-X utf8 -m worker.queue" in script

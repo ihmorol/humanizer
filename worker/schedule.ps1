@@ -11,7 +11,8 @@ $python = (Get-Command python -ErrorAction Stop).Source
 $log = Join-Path $HOME ".humanizer\worker.log"
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 
-$run = "`"$python`" -m worker.queue >> `"$log`" 2>&1"
+# -X utf8: stdout redirected to a file is cp1252 on Windows otherwise
+$run = "`"$python`" -X utf8 -m worker.queue >> `"$log`" 2>&1"
 $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$run`"" -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
