@@ -38,9 +38,10 @@ def read_fused(path, expected):
     return paras
 
 
-# Deny beats allow. Edit covers Write. Without these, injected text could rewrite the
+# Deny beats allow. Edit covers Write. Plain paths count from cwd (ROOT); a leading / would mean
+# "relative to the settings file", which a CLI flag does not have. Without these, injected text could rewrite the
 # skill's scripts (then run them) or read the worker's private folder.
-DENIED = ["Edit(/.claude/**)", "Edit(/worker/**)", "Edit(/web/**)", "Edit(/docs/**)",
+DENIED = ["Edit(.claude/**)", "Edit(worker/**)", "Edit(web/**)", "Edit(docs/**)",
           "Read(~/.humanizer/**)"]
 
 

@@ -153,11 +153,11 @@ def test_command_denies_code_edits_and_secret_reads():
     i = argv.index("--disallowedTools")
     assert argv[i + 1:i + 1 + len(fuse.DENIED)] == fuse.DENIED
     assert argv.index("--allowedTools") < i
-    for rule in ("Edit(/.claude/**)", "Edit(/worker/**)", "Edit(/web/**)", "Edit(/docs/**)",
+    for rule in ("Edit(.claude/**)", "Edit(worker/**)", "Edit(web/**)", "Edit(docs/**)",
                  "Read(~/.humanizer/**)"):
         assert rule in fuse.DENIED
 
 
 def test_every_denied_rule_is_well_formed():
     for rule in fuse.DENIED:
-        assert re.fullmatch(r"(Edit|Read)\((/|//|~/)[\w.\-/*]+\)", rule), rule
+        assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
