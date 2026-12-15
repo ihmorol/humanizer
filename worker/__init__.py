@@ -27,7 +27,7 @@ DEFAULTS = {
     "claude_timeout_s": 1800,
     "supabase_url": "",
     "secret_key_file": str(Path.home() / ".humanizer" / "supabase_secret_key"),
-    "jobs_dir": str(ROOT / "jobs"),
+    "jobs_dir": str(Path.home() / "humanizer-jobs"),  # outside the project: Claude may not write there
     "retention_days": 14,
 }
 

@@ -400,6 +400,16 @@ def test_a_sweep_failure_is_logged_and_orders_still_run(tmp_path, monkeypatch, c
     assert "Traceback" in out and "boom" in out
 
 
+def test_main_refuses_a_jobs_dir_inside_the_project(tmp_path, monkeypatch):
+    """Fusion could not write there (the project is Edit-denied): stop before any StealthWriter scan."""
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('supabase_url = "https://x.supabase.co"\njobs_dir = "%s"\n'
+                   % (queue.ROOT / "jobs").as_posix(), encoding="utf-8")
+    monkeypatch.setattr(queue, "Supabase", lambda *a: pytest.fail("connected"))
+    with pytest.raises(SystemExit, match="outside the project folder"):
+        queue.main(["--config", str(cfg)])
+
+
 def test_a_second_worker_exits_quietly(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "c.toml"
     cfg.write_text('supabase_url = "https://x.supabase.co"\n', encoding="utf-8")

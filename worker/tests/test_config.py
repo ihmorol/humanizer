@@ -1,3 +1,4 @@
+from pathlib import Path
 import pytest
 
 from worker import ROOT, load_config, read_secret
@@ -26,7 +27,10 @@ def test_new_settings_have_defaults(tmp_path):
     cfg = load_config(tmp_path / "none.toml")
     assert cfg["supabase_url"] == ""
     assert cfg["retention_days"] == 14
-    assert cfg["jobs_dir"] == str(ROOT / "jobs")
+    # Outside the project: Claude may write only in the job folder, never in the project.
+    jobs = Path(cfg["jobs_dir"]).resolve()
+    assert not jobs.is_relative_to(ROOT)
+    assert not jobs.is_relative_to(Path.home() / ".humanizer")  # Read-denied to Claude
     assert cfg["secret_key_file"].endswith("supabase_secret_key")
 
 

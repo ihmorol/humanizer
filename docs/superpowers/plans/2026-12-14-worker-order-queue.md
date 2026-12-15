@@ -12,7 +12,7 @@
 
 - Business professionals only: never add student, academic or Turnitin features or copy (CLAUDE.md).
 - StealthWriter: one account, within its daily limits; on a login page, a CAPTCHA or a limit the worker stops and the operator takes over. Never solve a CAPTCHA, never type a password.
-- Customer text never goes in git: `jobs/` stays git-ignored.
+- Customer text never goes in git: job folders live outside the project (`jobs_dir`, default `~/humanizer-jobs`), and `jobs/` stays git-ignored for old local runs. During fusion Claude may not write anywhere in the project folder.
 - The Supabase secret key lives only on the worker PC, in a file **outside** the project folder (default `~/.humanizer/supabase_secret_key`), and never in an environment variable: Claude Code runs in the project folder during fusion and inherits the environment.
 - Worker settings live in `worker/config.toml`; no machine paths in code.
 - Worker contract with the web app (from `docs/superpowers/plans/2026-12-14-web-orders-app.md`, "Interfaces for Plan 3"):

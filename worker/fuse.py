@@ -38,19 +38,28 @@ def read_fused(path, expected):
     return paras
 
 
-# Deny beats allow. Edit covers Write. Plain paths count from cwd (ROOT); a leading / would mean
-# "relative to the settings file", which a CLI flag does not have. Without these, injected text could rewrite the
-# skill's scripts (then run them) or read the worker's private folder.
-DENIED = ["Edit(.claude/**)", "Edit(worker/**)", "Edit(web/**)", "Edit(docs/**)",
-          "Read(~/.humanizer/**)"]
-
-
 def rule_path(path):
     """A path in Claude Code's absolute rule form: //c/Users/x on Windows, //home/x elsewhere."""
     p = Path(path).expanduser().resolve().as_posix()
     if re.match(r"[A-Za-z]:/", p):
         p = "/" + p[0].lower() + p[2:]
     return "/" + p
+
+
+# Deny beats allow. Edit covers Write. Nothing in the project folder is writable: injected
+# text could otherwise rewrite the skill's scripts (then run them), or plant tomllib.py,
+# conftest.py or a .git hook that the next worker run imports with the key in reach.
+# Claude writes only in the job folder, which lives outside the project (--add-dir).
+DENIED = [f"Edit({rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"]
+
+
+def check_job(job):
+    """The resolved job folder, or FuseError when it is inside the project folder,
+    where Claude may not write."""
+    job = Path(job).resolve()
+    if job.is_relative_to(ROOT):
+        raise FuseError("the job folder must be outside the project folder")
+    return job
 
 
 def denied(cfg):
@@ -108,7 +117,7 @@ def run_claude(prompt, cmd, timeout, env=None, deny=DENIED, add_dirs=()):
 def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout, deny=DENIED):
     """Write round `round_no` of a chunk and return its paragraphs. scores: {round: % human}.
     deny: the --disallowedTools rules, normally denied(cfg)."""
-    job = Path(job).resolve()  # Claude's Bash is Git Bash: it needs absolute POSIX paths
+    job = check_job(job)  # resolved: Claude's Bash is Git Bash, it needs absolute POSIX paths
     folder = job / chunk
     out = folder / f"round-{round_no}.txt"
     values = dict(original=(job / "chunks" / f"{chunk}.txt").as_posix(), n_paras=n_paras,
@@ -125,7 +134,7 @@ def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout, deny=DENIED):
     # at the secret key or the worker's code. Claude cannot change this: every allowed
     # command must start with `python .claude/...`.
     run_claude(prompt, cmd, timeout, env={**os.environ, "STEALTH_JAIL": str(job)}, deny=deny,
-               add_dirs=() if job.is_relative_to(ROOT) else [job])
+               add_dirs=[job])
     try:
         return read_fused(out, n_paras)
     except FuseError:

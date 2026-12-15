@@ -153,8 +153,9 @@ def test_command_denies_code_edits_and_secret_reads():
     i = argv.index("--disallowedTools")
     assert argv[i + 1:i + 1 + len(fuse.DENIED)] == fuse.DENIED
     assert argv.index("--allowedTools") < i
-    for rule in ("Edit(.claude/**)", "Edit(worker/**)", "Edit(web/**)", "Edit(docs/**)",
-                 "Read(~/.humanizer/**)"):
+    # The whole project folder: no planted tomllib.py, conftest.py or .git/hooks/*.
+    from worker import ROOT
+    for rule in (f"Edit({fuse.rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"):
         assert rule in fuse.DENIED
 
 
@@ -234,10 +235,12 @@ def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tm
     assert argv[j + 1] == str((tmp_path / "job").resolve())
 
 
-def test_a_job_folder_inside_the_project_needs_no_add_dir(tmp_path):
-    import tempfile
+def test_fuse_refuses_a_job_folder_inside_the_project():
     from worker import ROOT
-    (ROOT / "jobs").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / "jobs") as d:
-        argv = _argv(Path(d) / "job", fuse.denied(_cfg(tmp_path)))
-    assert "--add-dir" not in argv
+    with pytest.raises(fuse.FuseError, match="outside the project folder"):
+        fuse.fuse(ROOT / "jobs" / "x", "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
+
+
+def test_denied_blocks_edits_anywhere_in_the_project(tmp_path):
+    from worker import ROOT
+    assert f"Edit({fuse.rule_path(ROOT)}/**)" in fuse.denied(_cfg(tmp_path))

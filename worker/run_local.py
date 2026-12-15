@@ -1,6 +1,6 @@
 """Humanize one document end to end on this machine.
 
-    python -m worker.run_local input.docx --job jobs/test-1
+    python -m worker.run_local input.docx --job ~/humanizer-jobs/test-1
 
 Needs worker/config.toml (copy config.example.toml), a StealthWriter login
 (python -m worker.sw_driver --login) and Claude Code. Run the same command
@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 
 from worker import load_config
-from worker.fuse import denied, fuse
+from worker.fuse import FuseError, check_job, denied, fuse
 from worker.pipeline import process
 from worker.sw_driver import StealthWriter
 
@@ -24,6 +24,10 @@ def main():
     ap.add_argument("--config", type=Path)
     args = ap.parse_args()
     cfg = load_config(args.config) if args.config else load_config()
+    try:
+        check_job(args.job)  # before any StealthWriter scan is spent
+    except FuseError as err:
+        ap.error(f"--job: {err}")
     fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
     with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
         report = process(args.job, args.input, sw, fuse_fn, cfg)

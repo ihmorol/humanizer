@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
-from worker.fuse import denied, fuse
+from worker.fuse import FuseError, check_job, denied, fuse
 from worker.supa import Supabase, SupaError
 from worker.sw_driver import StealthWriter, SWStop
 
@@ -169,6 +169,10 @@ def main(argv=None):
     cfg = load_config(args.config) if args.config else load_config()
     if not cfg["supabase_url"]:
         sys.exit("set supabase_url in worker/config.toml")
+    try:
+        check_job(cfg["jobs_dir"])
+    except FuseError as err:
+        sys.exit(f"jobs_dir: {err}")
     lock = socket.socket()
     try:
         lock.bind(("127.0.0.1", LOCK_PORT))
