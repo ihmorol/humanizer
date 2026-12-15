@@ -63,6 +63,20 @@ def _attempt(job):
     return n
 
 
+STOP_LIMIT = timedelta(hours=36)  # longer than the daily-limit reset: the order itself is the problem
+
+
+def _stopped_since(job, now):
+    """When StealthWriter first stopped on this order; records `now` on the first stop."""
+    f = Path(job) / "stopped_since"
+    try:
+        return datetime.fromisoformat(f.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(now.isoformat(), encoding="utf-8")
+        return now
+
+
 def handle(db, order, job, make_sw, fuse, cfg):
     """One claimed order (status processing): humanize it and send it to review."""
     if order.get("files_deleted_at"):
@@ -90,10 +104,12 @@ def handle(db, order, job, make_sw, fuse, cfg):
         raise RuntimeError("the order left processing meanwhile")
 
 
-def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
+def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     """Resume processing orders, then claim paid ones, oldest first. Returns how many
     reached review. Stops at the first SWStop: StealthWriter needs the operator (a login,
-    a check, the daily limit); that order resumes on a later pass."""
+    a check, the daily limit); that order resumes on a later pass. An order that keeps
+    stopping for STOP_LIMIT (over the word limit, no score) fails and the queue goes on.
+    now: the clock, for tests."""
     done = 0
     for order in db.orders(status="processing") + db.orders(status="paid"):
         if order["status"] == "paid":
@@ -103,9 +119,15 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
         job = Path(jobs_dir) / order["id"]
         try:
             handle(db, order, job, make_sw, fuse, cfg)
-        except SWStop as err:  # not the order's fault: it stays processing and resumes next pass
-            log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
-            break
+        except SWStop as err:  # usually the account's: the order stays processing, resumes next pass
+            t = now or datetime.now(timezone.utc)
+            if t - _stopped_since(job, t) < STOP_LIMIT:
+                log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
+                break
+            _fail(db, order, f"StealthWriter kept stopping for 36 hours: {err}", log)
+            (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
+            log(f"{order['id']}: failed: StealthWriter kept stopping")
+            continue
         except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
             if _transient(err):  # network: the order stays processing; the next one goes on
                 n = _attempt(job)
@@ -125,6 +147,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print):
             _fail(db, order, reason, log)
             log(f"{order['id']}: failed: {type(err).__name__}")
             continue
+        (job / "stopped_since").unlink(missing_ok=True)
         done += 1
         log(f"{order['id']}: ready for review")
     return done

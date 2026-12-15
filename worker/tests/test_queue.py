@@ -1,7 +1,7 @@
 import json
 import socket
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -119,6 +119,54 @@ def test_swstop_keeps_the_order_and_ends_the_pass(tmp_path):
     assert not db.rows["o1"].get("fail_reason")
     assert db.rows["o2"]["status"] == "paid"
     assert any("needs a login" in m for m in logs)
+
+
+T0 = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
+
+
+def stops_for(bad_id):
+    """StealthWriter stops on one order only (e.g. over its word limit); the rest run."""
+    @contextmanager
+    def make(job):
+        if job.name == bad_id:
+            raise SWStop("no button (over the word limit?)")
+        yield FakeSW(job, [95] * 10)
+    return make
+
+
+def test_the_first_stop_pauses_and_records_when(tmp_path):
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db = FakeDB([order(1), order(2)], files)
+    queue.run_orders(db, tmp_path / "jobs", stops_for("o1"), fake_fuse, CFG, log=lambda m: None, now=T0)
+    assert db.rows["o1"]["status"] == "processing"
+    assert db.rows["o2"]["status"] == "paid"
+    assert (tmp_path / "jobs" / "o1" / "stopped_since").read_text(encoding="utf-8") == T0.isoformat()
+    # a later stop keeps the first time
+    queue.run_orders(db, tmp_path / "jobs", stops_for("o1"), fake_fuse, CFG, log=lambda m: None,
+                     now=T0 + timedelta(hours=5))
+    assert (tmp_path / "jobs" / "o1" / "stopped_since").read_text(encoding="utf-8") == T0.isoformat()
+
+
+def test_an_order_stopping_for_36_hours_fails_and_the_queue_goes_on(tmp_path):
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db = FakeDB([order(1, status="processing"), order(2)], files)
+    job = tmp_path / "jobs" / "o1"
+    job.mkdir(parents=True)
+    (job / "stopped_since").write_text(T0.isoformat(), encoding="utf-8")
+    done = queue.run_orders(db, tmp_path / "jobs", stops_for("o1"), fake_fuse, CFG, log=lambda m: None,
+                            now=T0 + timedelta(hours=37))
+    assert db.rows["o1"]["status"] == "failed"
+    assert db.rows["o1"]["fail_reason"] == "StealthWriter kept stopping for 36 hours: no button (over the word limit?)"
+    assert done == 1 and db.rows["o2"]["status"] == "review"
+
+
+def test_reaching_review_clears_the_stop_time(tmp_path):
+    db = FakeDB([order(1, status="processing")], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    job = tmp_path / "jobs" / "o1"
+    job.mkdir(parents=True)
+    (job / "stopped_since").write_text(T0.isoformat(), encoding="utf-8")
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None) == 1
+    assert not (job / "stopped_since").exists()
 
 
 def test_other_errors_fail_only_that_order(tmp_path):
