@@ -19,7 +19,7 @@
   - Claim: `update orders set status = 'processing' where id = $1 and status = 'paid'`.
   - Input: `orders.input_path` in bucket `inputs`, `<user_id>/<uuid>.docx|.pdf|.txt` (`orders.kind` is `docx`, `pdf` or `text`).
   - Success: upload `result.docx` to bucket `outputs` at `<user_id>/<order_id>.docx`, then set `status = 'review'`, `output_path`, `score`, `report` = `report.json` with each chunk also carrying `checks` (the "Things to check" text from that chunk's `log.md`).
-  - Failure: `status = 'failed'`, `fail_reason` (login needed, StealthWriter limit, CAPTCHA, fusion error ...).
+  - Failure: `status = 'failed'`, `fail_reason` (fusion error, a bad or mispriced file, deleted files ...). A login page, the daily limit or a CAPTCHA does not fail the order: it pauses in `processing` and the pass ends, with the reason in the worker log. It fails only after 36 hours of StealthWriter stops (`StealthWriter kept stopping for 36 hours: ...`) or 5 network failures (`gave up after 5 attempts: ...`).
   - Retention: delete both files 14 days after `created_at`, set `files_deleted_at`; also delete `inputs/` objects older than 14 days that no order points to.
   - Stuck orders: on start the worker resumes its own `processing` orders.
   - The worker fails an order whose own word count is materially higher than `orders.words`.
