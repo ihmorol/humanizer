@@ -50,7 +50,7 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
       )}
       <dl className="card grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
         <Item label="Status">
-          <span className="first-letter:uppercase">{order.status.replaceAll("_", " ")}</span>
+          <span className="inline-block first-letter:uppercase">{order.status.replaceAll("_", " ")}</span>
         </Item>
         <Item label="Words">
           <span className="figure">{num(order.words)}</span>

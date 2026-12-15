@@ -14,7 +14,7 @@ export default function Home() {
       <section className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-16 lg:py-8">
         <div className="space-y-7">
           <h1 className="text-[38px] leading-[1.06] tracking-[-0.025em] sm:text-[52px]">
-            Reads like a person wrote it
+            Reads like a person wrote it{" "}
             <span className="block text-fg-3">Every figure stays the same</span>
           </h1>
           <p className="max-w-[34rem] text-lg leading-8 text-fg-2">
@@ -156,7 +156,7 @@ function ExampleDocument() {
 
 function Step({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
-    <div className="grid gap-6 py-8 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-center md:gap-16">
+    <div className="grid gap-6 py-8 md:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] md:items-center md:gap-16">
       <div className="space-y-2">
         <h3 className="text-lg">{title}</h3>
         <p className="max-w-[34rem] text-fg-2">{text}</p>

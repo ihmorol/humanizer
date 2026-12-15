@@ -78,49 +78,61 @@ export function StatusBadge({ order }: { order: Pick<Order, "status" | "trx_id" 
   );
 }
 
-/** Placed → Paid → Processing → In review → Delivered. Renders nothing for refunded orders. */
+/** Placed → Paid → Processing → In review → Delivered: a row when there is room, a list when narrow.
+ *  Renders nothing for refunded orders. */
 export function StatusTrack({ status }: { status: Order["status"] }) {
   const done = trackDone(status);
   if (done === null) return null;
   return (
-    <ol className="grid grid-cols-5" aria-label="Order progress">
-      {TRACK.map((step, i) => {
-        const state = i < done ? "done" : i === done ? "current" : "next";
-        const last = i === TRACK.length - 1;
-        return (
-          <li key={step} aria-current={state === "current" ? "step" : undefined} className="min-w-0">
-            <div className="flex items-center">
-              {last && state === "done" ? (
-                <BadgeCheck width={20} height={20} className="shrink-0 text-accent" />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className={`flex size-5 shrink-0 items-center justify-center rounded-full ${
-                    state === "done"
-                      ? "border border-line-strong bg-raised text-fg-2"
-                      : state === "current"
-                        ? "border-[1.5px] border-accent"
-                        : "border border-line-strong"
-                  }`}
-                >
-                  {state === "done" && <Check width={12} height={12} />}
-                  {state === "current" && <span className="size-1.5 rounded-full bg-accent" />}
-                </span>
-              )}
-              {!last && <span aria-hidden="true" className={`h-px flex-1 ${i < done ? "bg-fg-3" : "bg-line-strong"}`} />}
-            </div>
-            <p
-              className={`mt-2 pr-2 text-xs leading-4 ${
-                state === "current" ? "text-accent" : state === "done" ? "text-fg-2" : "text-fg-3"
-              }`}
+    <div className="@container">
+      <ol className="grid gap-3 @sm:grid-cols-5 @sm:gap-0" aria-label="Order progress">
+        {TRACK.map((step, i) => {
+          const state = i < done ? "done" : i === done ? "current" : "next";
+          const last = i === TRACK.length - 1;
+          return (
+            <li
+              key={step}
+              aria-current={state === "current" ? "step" : undefined}
+              className="flex min-w-0 items-center gap-3 @sm:block"
             >
-              {step}
-              <span className="sr-only">{state === "done" ? ", done" : state === "current" ? ", in progress" : ""}</span>
-            </p>
-          </li>
-        );
-      })}
-    </ol>
+              <div className="flex items-center">
+                {last && state === "done" ? (
+                  <BadgeCheck width={20} height={20} className="shrink-0 text-accent" />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-5 shrink-0 items-center justify-center rounded-full ${
+                      state === "done"
+                        ? "border border-line-strong bg-raised text-fg-2"
+                        : state === "current"
+                          ? "border-[1.5px] border-accent"
+                          : "border border-line-strong"
+                    }`}
+                  >
+                    {state === "done" && <Check width={12} height={12} />}
+                    {state === "current" && <span className="size-1.5 rounded-full bg-accent" />}
+                  </span>
+                )}
+                {!last && (
+                  <span
+                    aria-hidden="true"
+                    className={`hidden h-px flex-1 @sm:block ${i < done ? "bg-fg-3" : "bg-line-strong"}`}
+                  />
+                )}
+              </div>
+              <p
+                className={`text-xs leading-4 @sm:mt-2 @sm:pr-1 ${
+                  state === "current" ? "text-accent" : state === "done" ? "text-fg-2" : "text-fg-3"
+                }`}
+              >
+                {step}
+                <span className="sr-only">{state === "done" ? ", done" : state === "current" ? ", in progress" : ""}</span>
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 

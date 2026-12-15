@@ -85,7 +85,7 @@
     @apply text-fg underline decoration-line-strong transition-colors duration-150 hover:decoration-fg;
   }
   .input {
-    @apply h-10 w-full rounded-(--radius-control) border border-line bg-sunken px-3 text-sm text-fg transition-colors duration-150 outline-none placeholder:text-fg-3 hover:border-line-strong focus:border-accent;
+    @apply h-10 w-full rounded-(--radius-control) border border-line bg-sunken px-3 text-sm text-fg transition-colors duration-150 outline-none placeholder:text-fg-3 hover:border-line-strong focus:border-accent focus:ring-1 focus:ring-accent;
   }
   textarea.input {
     @apply h-auto py-3 leading-6;
