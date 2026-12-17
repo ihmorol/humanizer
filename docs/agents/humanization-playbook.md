@@ -111,4 +111,5 @@ Deliver, refund part of the order, or send it back for another round. Never deli
 
 - **StealthWriter's daily limit, a login page or a CAPTCHA:** the order pauses and resumes on a later pass (G5.2).
 - **An engine's usage, rate or token limit:** the order pauses or moves to the next cleared engine. It never fails for this, and it never drops quality (G8.1 to G8.3).
+- **An engine that cannot be reached** (a dropped connection, a server error): it is skipped until the next pass, and with no other engine the order waits, the same as a network error.
 - **The order's own budget runs out:** it pauses with the reason, and the operator decides (G8.5).

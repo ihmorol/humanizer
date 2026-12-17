@@ -3,8 +3,8 @@
 Only engines that meet the contract C1 to C7 are here (G4.2). Codex and OpenCode are
 candidates, not built until Plan 4, Task 0 clears them.
 """
-from worker.engines.base import (Engine, EngineError, EngineLimit, EnginesPaused, FuseError,
-                                 Usage)
+from worker.engines.base import (Engine, EngineError, EngineLimit, EnginesPaused, EngineUnavailable,
+                                 FuseError, Usage)
 
 NAMES = ("claude",)
 SETTINGS = ("cmd", "timeout_s", "model")
@@ -45,5 +45,5 @@ def get(name, cfg):
     raise ValueError(f"unknown fusion engine: {name!r} (known: {', '.join(NAMES)})")
 
 
-__all__ = ["NAMES", "SETTINGS", "Engine", "EngineError", "EngineLimit", "EnginesPaused", "FuseError",
+__all__ = ["NAMES", "SETTINGS", "Engine", "EngineError", "EngineLimit", "EnginesPaused", "EngineUnavailable", "FuseError",
            "Usage", "get", "settings", "validate"]

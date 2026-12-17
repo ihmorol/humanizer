@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
-from worker.engines.base import EngineLimit, EnginesPaused
+from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.fuse import FuseError, check_job, fuser
 from worker.supa import Supabase, SupaError
 from worker.sw_driver import StealthWriter, SWStop
@@ -131,7 +131,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     reached review. Stops at the first SWStop: StealthWriter needs the operator (a login,
     a check, the daily limit); that order resumes on a later pass. An order that keeps
     stopping for STOP_LIMIT (over the word limit, no score) fails and the queue goes on.
-    EnginesPaused (every fusion engine is limited) also ends the pass with the order still
+    EnginesPaused (every fusion engine is limited or unreachable) also ends the pass with the order still
     processing; it fails only after STOP_LIMIT without a new gated round (G8.1).
     now: the clock, for tests."""
     done = 0
@@ -152,10 +152,10 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
             log(f"{order['id']}: failed: StealthWriter kept stopping")
             continue
-        except (EnginesPaused, EngineLimit) as err:  # G8.1: a limit pauses, it never fails the order
+        except (EnginesPaused, EngineLimit, EngineUnavailable) as err:  # G8.1: pause, never fail early
             t = now or datetime.now(timezone.utc)
             if t - _paused_since(job, t) < STOP_LIMIT:
-                log(f"{order['id']}: every fusion engine is limited, the order waits: {err}")
+                log(f"{order['id']}: no fusion engine can run now, the order waits: {err}")
                 break
             _fail(db, order, f"every fusion engine stayed limited for 36 hours: {err}", log)
             (job / "paused_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh

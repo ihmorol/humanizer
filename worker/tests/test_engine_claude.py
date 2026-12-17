@@ -9,7 +9,7 @@ import pytest
 
 from worker import ROOT, engines, fuse
 from worker.engines import claude
-from worker.engines.base import EngineError, EngineLimit, FuseError, Usage
+from worker.engines.base import EngineError, EngineLimit, EngineUnavailable, FuseError, Usage
 
 ECHO_ARGV = "import json, sys; print(json.dumps(sys.argv[1:]))"
 
@@ -203,7 +203,7 @@ def failing(stdout="", stderr="", code=1):
     (json.dumps({"type": "result", "is_error": True, "result": "Credit balance is too low"}), ""),
     (json.dumps({"type": "result", "is_error": True, "result": "5-hour limit reached ∙ resets 3pm"}), ""),
     ("", "You've hit your limit"),
-    ("", "Error: status 429 Too Many Requests"),
+    ("", "API Error: 429 Too Many Requests"),
 ])
 def test_claude_usage_limit_raises_engine_limit(tmp_path, stdout, stderr):
     with pytest.raises(EngineLimit) as err:
@@ -236,3 +236,45 @@ def test_a_reported_error_fails_even_with_exit_zero(tmp_path):
 def test_limit_words_in_a_successful_run_are_not_a_limit(tmp_path):
     out = json.dumps({"type": "result", "is_error": False, "result": "the rate limit clause is kept"})
     assert claude.Claude(failing(out, code=0)).run("hi", tmp_path, 60).engine == "claude"
+
+
+
+# Review fixes. Only the CLI's own words count: a failed run's stdout can quote the
+# customer's text, for example in a denied tool call (G2.2, C7).
+def test_limit_words_quoted_from_the_document_are_not_a_limit(tmp_path):
+    out = json.dumps({"type": "result", "is_error": True, "result": "something broke",
+                      "permission_denials": [{"tool_name": "Write", "tool_input": {
+                          "content": "Our error rate of 429 per day hit the usage limit. The team is overloaded."}}]})
+    with pytest.raises(EngineError) as err:
+        claude.Claude(failing(out)).run("hi", tmp_path, 60)
+    assert not isinstance(err.value, (EngineLimit, EngineUnavailable))
+
+
+def test_plain_stdout_of_a_failed_run_is_not_scanned(tmp_path):
+    with pytest.raises(EngineError) as err:
+        claude.Claude(failing("rate limit clause, usage limit, overloaded")).run("hi", tmp_path, 60)
+    assert not isinstance(err.value, EngineLimit)
+
+
+@pytest.mark.parametrize("stderr", ["the error rate of 429 orders", "status 429", "HTTP 529 pages"])
+def test_status_codes_count_only_in_the_clis_own_wording(tmp_path, stderr):
+    with pytest.raises(EngineError) as err:
+        claude.Claude(failing(stderr=stderr)).run("hi", tmp_path, 60)
+    assert not isinstance(err.value, (EngineLimit, EngineUnavailable))
+
+
+@pytest.mark.parametrize("stderr", ["API Error: Connection error.", "API Error: 503 Service Unavailable",
+                                    "API Error: 500 Internal server error", "API Error: Request timed out."])
+def test_a_dropped_connection_or_a_server_error_is_unavailable(tmp_path, stderr):
+    # Like a Supabase network error: the order waits for a later pass, it does not fail.
+    with pytest.raises(EngineUnavailable) as err:
+        claude.Claude(failing(stderr=stderr)).run("hi", tmp_path, 60)
+    assert not isinstance(err.value, EngineLimit)
+
+
+def test_overloaded_529_stays_a_limit_and_a_400_stays_an_error(tmp_path):
+    with pytest.raises(EngineLimit):
+        claude.Claude(failing(stderr="API Error: 529 Overloaded")).run("hi", tmp_path, 60)
+    with pytest.raises(EngineError) as err:
+        claude.Claude(failing(stderr="API Error: 400 invalid request")).run("hi", tmp_path, 60)
+    assert not isinstance(err.value, (EngineLimit, EngineUnavailable))

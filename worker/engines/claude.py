@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from worker import ROOT
-from worker.engines.base import EngineError, EngineLimit, Usage, run_cli
+from worker.engines.base import EngineError, EngineLimit, EngineUnavailable, Usage, run_cli
 
 SCRIPTS = ".claude/skills/stealth-humanizer/scripts"
 # Only the skill's two scripts. Fusion reads untrusted customer text, and the worker
@@ -46,21 +46,36 @@ def denied(cfg):
 
 
 # C7: what Claude Code says when a usage, rate or token limit stops it. One list: add a
-# new wording here. They count only when the run failed, never in a successful run's text.
+# new wording here. They are looked for only in a failed run's stderr and in the result
+# JSON's own result and error fields, never in the rest of stdout: that can quote the
+# customer's text (a denied tool call carries its input).
 LIMIT_MARKERS = ["usage limit", "rate limit", "rate_limit_error", "overloaded",
                  "credit balance is too low", "limit reached", "hit your limit"]
-LIMIT_CODES = re.compile(r"(?:error|status|http)[^0-9\n]{0,12}\b(429|529)\b", re.I)
+LIMIT_CODES = re.compile(r"API Error:\s*(429|529)\b", re.I)
 RESET_AT = re.compile(r"limit reached\|(\d{9,11})", re.I)
+# Not a limit: the API could not be reached. The order waits for a later pass.
+UNAVAILABLE = re.compile(r"API Error:\s*(?:(500|502|503|504)\b|Connection error|Request timed out)", re.I)
 
 
 def limit_marker(text):
-    """The limit marker in a failed run's output, or None."""
+    """The limit marker in a failed run's own error text, or None."""
     low = text.lower()
     for marker in LIMIT_MARKERS:
         if marker in low:
             return marker
     m = LIMIT_CODES.search(text)
-    return f"HTTP {m.group(1)}" if m else None
+    return f"API Error: {m.group(1)}" if m else None
+
+
+def unavailable_marker(text):
+    m = UNAVAILABLE.search(text)
+    return " ".join(m.group(0).split()) if m else None
+
+
+def _error_text(err, data):
+    """A failed run's own words: stderr, and the result JSON's result and error fields."""
+    fields = [data.get(k) for k in ("result", "error")]
+    return "\n".join([err, *(f for f in fields if isinstance(f, str))])
 
 
 def _reset_at(text):
@@ -84,10 +99,13 @@ def run_claude(prompt, cmd, timeout, env=None, deny=DENIED, add_dirs=(), model="
     data = _result(out)
     if code == 0 and data.get("is_error") is not True:
         return out
-    text = f"{err}\n{out}"
+    text = _error_text(err, data)
     marker = limit_marker(text)
     if marker:  # the marker only: the output may quote the customer's text
         raise EngineLimit(f"claude hit a usage, rate or token limit ({marker})", _reset_at(text))
+    marker = unavailable_marker(text)
+    if marker:
+        raise EngineUnavailable(f"claude could not be reached ({marker})")
     if code != 0:
         raise EngineError(f"claude exited {code}: {err.strip()[-500:]}")
     raise EngineError(f"claude reported an error: {data.get('subtype') or 'is_error'}")

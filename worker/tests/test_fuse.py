@@ -9,7 +9,7 @@ import pytest
 
 from worker import fuse
 from worker.engines import claude
-from worker.engines.base import EngineError, EngineLimit, EnginesPaused, Usage
+from worker.engines.base import EngineError, EngineLimit, EnginesPaused, EngineUnavailable, Usage
 
 FAKE_CLAUDE = r'''
 import re, sys
@@ -448,3 +448,22 @@ def test_this_chunks_own_freeze_terms_count_even_if_the_engine_never_saves_them(
     fused = GOOD.replace("with Northwind", "with the partner")
     with pytest.raises(fuse.FuseError, match="Northwind is missing"):
         run_chain(job, FakeEngine("first", fused, fused))
+
+
+
+def test_an_unreachable_engine_pauses_and_is_tried_again_next_pass(tmp_path):
+    job, state = gated_job(tmp_path), tmp_path / "engine_state.json"
+    with pytest.raises(EnginesPaused, match="first"):
+        run_chain(job, FakeEngine("first", EngineUnavailable("claude could not be reached (API Error: 503)")),
+                  state=state)
+    assert not state.exists()  # no cooldown: the next pass tries it again
+    again = FakeEngine("first", GOOD)
+    run_chain(job, again, state=state, now=NOW + timedelta(minutes=15))
+    assert len(again.prompts) == 1 and meta(job)["engine"] == "first"
+
+
+def test_an_unreachable_engine_moves_on_to_the_next(tmp_path):
+    job = gated_job(tmp_path)
+    run_chain(job, FakeEngine("first", EngineUnavailable("claude could not be reached (API Error: Connection error)")),
+              FakeEngine("second", GOOD))
+    assert meta(job)["engine"] == "second"

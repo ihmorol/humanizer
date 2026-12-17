@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from worker import ROOT, engines as engine_registry, gate
-from worker.engines.base import EngineError, EngineLimit, EnginesPaused, FuseError
+from worker.engines.base import EngineError, EngineLimit, EnginesPaused, EngineUnavailable, FuseError
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 
@@ -201,8 +201,9 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
 
     Each engine gets the same prompt (C6) and its draft goes through the gate. A gate fail
     retries once on the same engine with the findings, then the next engine. A limit rests
-    that engine and moves on. When every engine left is resting, EnginesPaused (the order
-    waits); when every engine failed, FuseError with each engine's findings. The round's
+    that engine and moves on; an unreachable engine is skipped until the next pass. When
+    every engine left is resting or unreachable, EnginesPaused (the order waits); when
+    every engine failed, FuseError with each engine's findings. The round's
     tries are kept in round-N.meta.json, so a paused round never spends an engine twice."""
     job = check_job(job)  # resolved: an engine's shell may be Git Bash, it needs absolute POSIX paths
     clock = (lambda: now) if now else (lambda: datetime.now(timezone.utc))
@@ -251,6 +252,11 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
                 tried.update(result="limit", detail=str(err))
                 _save(meta_path, meta)
                 break
+            except EngineUnavailable as err:  # not reached: no cooldown, a later pass tries again
+                resting.append(f"{engine.name} unreachable")
+                tried.update(result="unavailable", detail=str(err))
+                _save(meta_path, meta)
+                break
             except EngineError as err:  # a crash or timeout: no retry, the next engine
                 tried.update(result="error", detail=str(err))
                 _save(meta_path, meta)
@@ -270,7 +276,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
             _save(meta_path, meta)
             return paras
     if resting:  # a later pass can try the resting engines (G8.1)
-        raise EnginesPaused("every fusion engine is limited: " + ", ".join(resting)) from last_limit
+        raise EnginesPaused("every fusion engine is limited or unreachable: " + ", ".join(resting)) from last_limit
     failed = _failure(round_no, meta["tries"])
     if meta_path.exists():  # an admin retry of the order starts this round afresh
         meta_path.replace(folder / f"round-{round_no}.failed.meta.json")

@@ -30,8 +30,14 @@ class EngineLimit(EngineError):
         self.retry_after = retry_after
 
 
+class EngineUnavailable(EngineError):
+    """The engine could not be reached: a dropped connection or a server error (not a
+    limit). Like a Supabase network error, the order waits for a later pass, it does
+    not fail."""
+
+
 class EnginesPaused(FuseError):
-    """Every engine is limited: the order pauses in processing (G8.1)."""
+    """Every engine is limited or unreachable: the order pauses in processing (G8.1)."""
 
 
 @dataclass

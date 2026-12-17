@@ -7,7 +7,7 @@ import pytest
 
 from worker import queue
 from worker.supa import SupaError
-from worker.engines.base import EngineLimit, EnginesPaused
+from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.sw_driver import SWStop
 from worker.tests.sample import make_docx
 from worker.tests.test_pipeline import FakeSW, fake_fuse
@@ -193,6 +193,15 @@ def test_an_engine_limit_that_escapes_also_pauses(tmp_path):
 
     db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
     queue.run_orders(db, tmp_path / "jobs", fake_sw(), limited, CFG, log=lambda m: None, now=T0)
+    assert db.rows["o1"]["status"] == "processing"
+
+
+def test_an_unreachable_engine_that_escapes_also_pauses(tmp_path):
+    def unreachable(*a):
+        raise EngineUnavailable("claude could not be reached (API Error: Connection error)")
+
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), unreachable, CFG, log=lambda m: None, now=T0)
     assert db.rows["o1"]["status"] == "processing"
 
 
