@@ -12,7 +12,8 @@ from functools import partial
 from pathlib import Path
 
 from worker import load_config
-from worker.fuse import FuseError, check_job, denied, fuse
+from worker.engines.claude import denied
+from worker.fuse import FuseError, check_job, fuse
 from worker.pipeline import process
 from worker.sw_driver import StealthWriter
 

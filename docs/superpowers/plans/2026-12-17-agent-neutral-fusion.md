@@ -144,11 +144,11 @@ class Engine(Protocol):
 
 The Claude adapter adds `--output-format json` and reads the usage from it. It never passes `--fallback-model` (G8.3).
 
-- [ ] **Step 1: Write the failing tests** (move the Claude tests from `test_fuse.py`, then add): `test_claude_reports_usage_from_json` (a fake `claude` script prints the JSON), `test_claude_never_passes_fallback_model`, `test_claude_version_is_read`, `test_claude_keeps_the_allow_and_deny_lists`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** Behavior stays the same for Claude: the existing fusion tests pass unchanged.
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `refactor: the Claude fusion engine behind one engine interface`
+- [x] **Step 1: Write the failing tests** (move the Claude tests from `test_fuse.py`, then add): `test_claude_reports_usage_from_json` (a fake `claude` script prints the JSON), `test_claude_never_passes_fallback_model`, `test_claude_version_is_read`, `test_claude_keeps_the_allow_and_deny_lists`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** Behavior stays the same for Claude: the existing fusion tests pass unchanged.
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `refactor: the Claude fusion engine behind one engine interface`
 
 ### Task 4: A limit pauses the order (C7, G8.1)
 

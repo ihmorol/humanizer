@@ -17,7 +17,8 @@ from functools import partial
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
-from worker.fuse import FuseError, check_job, denied, fuse
+from worker.engines.claude import denied
+from worker.fuse import FuseError, check_job, fuse
 from worker.supa import Supabase, SupaError
 from worker.sw_driver import StealthWriter, SWStop
 

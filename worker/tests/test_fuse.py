@@ -1,13 +1,12 @@
 import json
-import re
 import sys
-import time
 from functools import partial
 from pathlib import Path
 
 import pytest
 
 from worker import fuse
+from worker.engines import claude
 
 FAKE_CLAUDE = r'''
 import re, sys
@@ -62,11 +61,6 @@ def test_fuse_runs_claude_and_returns_paragraphs(tmp_path):
     assert (tmp_path / "chunk_01" / "round-1.txt").exists()
 
 
-def test_claude_failure_raises(tmp_path):
-    with pytest.raises(fuse.FuseError, match="exited 3"):
-        fuse.run_claude("hi", [sys.executable, "-c", "import sys; sys.exit(3)"], 60)
-
-
 def test_revise_prompt_carries_the_scores():
     text = fuse.render("revise", original="o", n_paras=2, copies="c", log="l", out="x",
                        round=3, prev=2, prev_score=80, best=1, best_score=85)
@@ -79,16 +73,6 @@ def test_a_stale_round_file_is_not_accepted(tmp_path):
     write(tmp_path / "chunk_01" / "round-1.txt", "Old.\n\nText.\n")
     with pytest.raises(fuse.FuseError, match="was not written"):
         fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
-
-
-def test_claude_timeout_raises_fuse_error():
-    with pytest.raises(fuse.FuseError, match="timed out"):
-        fuse.run_claude("hi", [sys.executable, "-c", "import time; time.sleep(10)"], 1)
-
-
-def test_missing_claude_binary_raises_fuse_error():
-    with pytest.raises(fuse.FuseError, match="could not start"):
-        fuse.run_claude("hi", ["no-such-claude-binary-xyz"], 10)
 
 
 def test_round_two_prompt_carries_previous_and_best_scores(tmp_path):
@@ -124,58 +108,6 @@ def test_fuse_prompt_quotes_paths_so_spaces_survive():
     assert '"/a b/ch"/v*.json' in text
 
 
-LAUNCHER = r'''
-import subprocess, sys, time
-subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-time.sleep(60)
-'''
-
-
-def test_timeout_kills_the_whole_process_tree():
-    # On Windows `claude` is a .cmd launcher that starts node. If only the launcher
-    # dies, node keeps the output pipes open and the worker hangs for good.
-    start = time.monotonic()
-    with pytest.raises(fuse.FuseError, match="timed out"):
-        fuse.run_claude("hi", [sys.executable, "-c", LAUNCHER], 2)
-    assert time.monotonic() - start < 20
-
-
-def test_allowlist_has_no_open_python():
-    assert "Bash(python:*)" not in fuse.ALLOWED
-    bash = [a for a in fuse.ALLOWED if a.startswith("Bash(")]
-    assert bash and all(".claude/skills/stealth-humanizer/scripts/" in a for a in bash)
-
-
-def test_every_prompt_command_is_allowed():
-    prefixes = [a[len("Bash("):-len(":*)")] for a in fuse.ALLOWED if a.startswith("Bash(")]
-    for name in ("fuse", "revise"):
-        text = (fuse.PROMPTS / f"{name}.md").read_text(encoding="utf-8")
-        for line in text.splitlines():
-            m = re.match(r"\s*(?:\d+\.\s*)?(python\s.+)", line)
-            if m:
-                assert any(m.group(1).startswith(p + " ") for p in prefixes), line
-
-
-ECHO_ARGV = "import json, sys; print(json.dumps(sys.argv[1:]))"
-
-
-def test_command_denies_code_edits_and_secret_reads():
-    import json
-    argv = json.loads(fuse.run_claude("hi", [sys.executable, "-c", ECHO_ARGV, "--"], 30))
-    i = argv.index("--disallowedTools")
-    assert argv[i + 1:i + 1 + len(fuse.DENIED)] == fuse.DENIED
-    assert argv.index("--allowedTools") < i
-    # The whole project folder: no planted tomllib.py, conftest.py or .git/hooks/*.
-    from worker import ROOT
-    for rule in (f"Edit({fuse.rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"):
-        assert rule in fuse.DENIED
-
-
-def test_every_denied_rule_is_well_formed():
-    for rule in fuse.DENIED:
-        assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
-
-
 FAKE_ENV_CLAUDE = r'''
 import json, os, re, sys
 prompt = sys.stdin.read()
@@ -199,29 +131,6 @@ def _cfg(tmp_path):
             "browser_profile": str(tmp_path / "sw-profile")}
 
 
-def test_denied_adds_the_worker_secrets_from_the_config(tmp_path):
-    rules = fuse.denied(_cfg(tmp_path))
-    key = fuse.rule_path(tmp_path / "keys" / "supabase_secret_key")
-    assert rules[:len(fuse.DENIED)] == fuse.DENIED
-    for tool in ("Read", "Edit"):
-        assert f"{tool}({key})" in rules
-        assert f"{tool}({fuse.rule_path(tmp_path / 'sw-profile')}/**)" in rules
-        assert f"{tool}(~/.claude/**)" in rules
-        assert f"{tool}(~/.ssh/**)" in rules
-    for rule in rules:
-        assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="drive letters")
-def test_rule_path_uses_claude_codes_absolute_form_on_windows():
-    assert fuse.rule_path(r"C:\Users\x") == "//c/Users/x"
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths")
-def test_rule_path_uses_claude_codes_absolute_form_on_posix():
-    assert fuse.rule_path("/home/x") == "//home/x"
-
-
 FAKE_ARGV_CLAUDE = r'''
 import json, os, re, sys
 prompt = sys.stdin.read()
@@ -239,7 +148,7 @@ def _argv(job, deny):
 
 
 def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tmp_path):
-    deny = fuse.denied(_cfg(tmp_path))
+    deny = claude.denied(_cfg(tmp_path))
     argv = _argv(tmp_path / "job", deny)
     i = argv.index("--disallowedTools")
     assert argv[i + 1:i + 1 + len(deny)] == deny
@@ -251,11 +160,6 @@ def test_fuse_refuses_a_job_folder_inside_the_project():
     from worker import ROOT
     with pytest.raises(fuse.FuseError, match="outside the project folder"):
         fuse.fuse(ROOT / "jobs" / "x", "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
-
-
-def test_denied_blocks_edits_anywhere_in_the_project(tmp_path):
-    from worker import ROOT
-    assert f"Edit({fuse.rule_path(ROOT)}/**)" in fuse.denied(_cfg(tmp_path))
 
 
 # The gate (G5.4, G7.2). Synthetic business text (G2.2).
