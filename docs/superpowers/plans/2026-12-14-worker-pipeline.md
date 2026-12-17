@@ -12,7 +12,7 @@
 
 - Spec: `docs/SPEC.md`. Product is for business professionals only: no student, assignment or Turnitin features or copy.
 - Branch: `feat/worker-docx-pipeline` (global naming rule: `<type>/<kebab-description>`, max 60 chars).
-- Chunks: close at 900 words, never over 1,000; a tail under 150 words merges back when the merged chunk is at most 1,150.
+- Chunks: close at 900 words, never over 1,000; a tail under 150 words merges back only when the merged chunk stays at most 1,000.
 - Quality loop: 5 copies per chunk, stop at ≥ 90% human (StealthWriter V2 "Check for AI"), at most 3 rounds, keep the best round.
 - Humanize only DOCX body paragraphs with ≥ 8 words, no Heading/Title/Subtitle/Caption/TOC style, no hyperlinks. Never touch tables.
 - StealthWriter: one account, its daily limits, the helper's pauses. On login page, CAPTCHA or limit: stop with `SWStop`. Never solve a CAPTCHA, never type a password.

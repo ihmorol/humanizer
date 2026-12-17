@@ -1,0 +1,35 @@
+"""Humanize one document end to end on this machine.
+
+    python -m worker.run_local input.docx --job jobs/test-1
+
+Needs worker/config.toml (copy config.example.toml), a StealthWriter login
+(python -m worker.sw_driver --login) and Claude Code. Run the same command
+again after a stop: finished steps are skipped.
+"""
+import argparse
+import json
+from functools import partial
+from pathlib import Path
+
+from worker import load_config
+from worker.fuse import fuse
+from worker.pipeline import process
+from worker.sw_driver import StealthWriter
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("input", type=Path)
+    ap.add_argument("--job", type=Path, required=True)
+    ap.add_argument("--config", type=Path)
+    args = ap.parse_args()
+    cfg = load_config(args.config) if args.config else load_config()
+    fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"])
+    with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
+        report = process(args.job, args.input, sw, fuse_fn, cfg)
+    print(json.dumps(report, indent=1))
+    print(f"-> {args.job / 'result.docx'}")
+
+
+if __name__ == "__main__":
+    main()

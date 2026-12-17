@@ -24,7 +24,7 @@ python -m worker.run_local input.docx --job jobs/test-1                 # one do
 
 ## GitHub
 
-- Repo: https://github.com/ihmorol/humanizer (private). `main` is protected: changes land only through a pull request with the **CI / test** check green (`.github/workflows/ci.yml`: skill tests + worker tests on Python 3.13). Squash-merge.
+- Repo: https://github.com/ihmorol/humanizer (public). `main` is protected: changes land only through a pull request with the **CI / test** check green (`.github/workflows/ci.yml`: skill tests + worker tests on Python 3.13). Squash-merge.
 - One branch and one PR per plan. Open the PR as a draft early so CI runs on every push. Write PR bodies with the `pr` skill.
 - `/ship` (review, push, watch the PR) and `/steward` (watch an open PR) are typed by the user, never started by Claude. Claude never merges.
 - Dependabot opens monthly PRs for GitHub Actions and the worker's pip packages.
