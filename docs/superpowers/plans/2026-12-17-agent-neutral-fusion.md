@@ -108,16 +108,16 @@ def check(original: list[str], fused: list[str], copies: list[dict], terms: list
 
 The prompts stop relying on an agent's own skill loading. They name the files to read (`.claude/skills/stealth-humanizer/SKILL.md`, `.claude/skills/stealth-humanizer/references/fusion-rules.md`, and for revise `.claude/skills/stealth-humanizer/references/feedback-loop.md`) and carry the short rules from `worker/prompts/rules.md` (the 12 rules in `docs/agents/humanization-playbook.md`). A rerun after a gate fail adds `{gate_findings}`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `test_prompts_name_files_that_exist`
   - `test_prompts_carry_the_shared_rules` (the rendered text contains `rules.md` word for word)
   - `test_prompts_name_no_engine` (no "Claude", "Codex", "OpenCode", "skill tool")
   - `test_every_placeholder_is_filled` (render with test values, no `{` left)
   - `test_a_retry_prompt_carries_the_gate_findings`
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `feat: one fusion prompt for every engine, rules in one file`
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `feat: one fusion prompt for every engine, rules in one file`
 
 ### Task 3: Engine interface and the Claude adapter
 

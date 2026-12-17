@@ -30,8 +30,17 @@ class GateError(FuseError):
         super().__init__(f"round {round_no} failed the gate:\n{lines}")
 
 
-def render(name, **values):
-    return (PROMPTS / f"{name}.md").read_text(encoding="utf-8").format(**values)
+def _prompt(name):
+    return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+
+
+def render(name, gate_findings=None, **values):
+    """One prompt for every engine (C6): the round's template with the shared rules in it.
+    gate_findings: the gate's report of a rejected try, for the one retry (G8.8)."""
+    text = _prompt(name).format(rules=_prompt("rules").strip(), **values)
+    if gate_findings:
+        text = text.rstrip() + "\n" + _prompt("retry").format(gate_findings=gate_findings)
+    return text
 
 
 def paragraphs(text):
