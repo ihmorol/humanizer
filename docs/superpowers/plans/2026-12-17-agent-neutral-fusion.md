@@ -86,7 +86,7 @@ def check(original: list[str], fused: list[str], copies: list[dict], terms: list
 
 `copies` are the loaded `v*.json` files: `text`, and `sentences[]` with `shown` and `alternatives`. Sentences come from `textparts.sentences()` in plain mode. Numbers are compared after removing thousands separators ("5,000" equals "5000"). A paragraph identical to its original passes with a `not_humanized` warning. `fuse()` writes `round-N.gate.json` and, on errors, moves the output to `round-N.rejected.txt` and raises `GateError` (a `FuseError`).
 
-- [ ] **Step 1: Write the failing tests** in `worker/tests/test_gate.py`:
+- [x] **Step 1: Write the failing tests** in `worker/tests/test_gate.py`:
   - `test_a_fusion_copied_from_the_copies_passes`
   - `test_a_lost_number_is_an_error` ("$5M" or "12%" missing from the fused paragraph)
   - `test_thousands_separators_do_not_count_as_a_change`
@@ -97,10 +97,10 @@ def check(original: list[str], fused: list[str], copies: list[dict], terms: list
   - `test_a_two_word_fix_passes`
   - `test_an_unchanged_original_paragraph_passes_with_a_warning`
   - in `test_fuse.py`: `test_a_gate_failure_is_never_scored` (a fake StealthWriter counts scans: zero after a gate fail, and the rejected file is kept)
-- [ ] **Step 2: Run them and see them fail:** `python -m pytest worker/tests/test_gate.py worker/tests/test_fuse.py -q`
-- [ ] **Step 3: Implement** `worker/gate.py`, and call it from `fuse()` before returning the paragraphs.
-- [ ] **Step 4: Run all worker tests and the skill tests.** All green.
-- [ ] **Step 5: Commit.** `feat: a deterministic gate checks every fusion before a scan`
+- [x] **Step 2: Run them and see them fail:** `python -m pytest worker/tests/test_gate.py worker/tests/test_fuse.py -q`
+- [x] **Step 3: Implement** `worker/gate.py`, and call it from `fuse()` before returning the paragraphs.
+- [x] **Step 4: Run all worker tests and the skill tests.** All green.
+- [x] **Step 5: Commit.** `feat: a deterministic gate checks every fusion before a scan`
 
 ### Task 2: One prompt for every engine
 

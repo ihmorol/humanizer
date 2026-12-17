@@ -1,6 +1,8 @@
+import json
 import re
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -15,10 +17,10 @@ open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
 FAKE_RECORDING_CLAUDE = r'''
-import re, sys
+import os, re, sys
 prompt = sys.stdin.read()
 out = re.search(r"Output file: (.+)", prompt).group(1).strip()
-open(out + ".prompt", "w", encoding="utf-8").write(prompt)
+open(os.path.join(os.path.dirname(out), "seen.prompt"), "w", encoding="utf-8").write(prompt)
 open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
@@ -27,6 +29,15 @@ def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def make_job(job, original="One.\n\nTwo.\n", copies=()):
+    """A job folder with chunk_01's original text and its StealthWriter copies."""
+    write(job / "chunks" / "chunk_01.txt", original)
+    (job / "chunk_01").mkdir(parents=True, exist_ok=True)
+    for k, copy in enumerate(copies, 1):
+        write(job / "chunk_01" / f"v{k:02d}.json", json.dumps(copy))
+    return job
 
 
 def test_read_fused_accepts_the_right_shape(tmp_path):
@@ -45,7 +56,7 @@ def test_read_fused_rejects_a_missing_file(tmp_path):
 
 
 def test_fuse_runs_claude_and_returns_paragraphs(tmp_path):
-    (tmp_path / "chunk_01").mkdir()
+    make_job(tmp_path)
     paras = fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_CLAUDE], timeout=60)
     assert paras == ["One.", "Two."]
     assert (tmp_path / "chunk_01" / "round-1.txt").exists()
@@ -64,6 +75,7 @@ def test_revise_prompt_carries_the_scores():
 
 
 def test_a_stale_round_file_is_not_accepted(tmp_path):
+    make_job(tmp_path)
     write(tmp_path / "chunk_01" / "round-1.txt", "Old.\n\nText.\n")
     with pytest.raises(fuse.FuseError, match="was not written"):
         fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
@@ -80,15 +92,15 @@ def test_missing_claude_binary_raises_fuse_error():
 
 
 def test_round_two_prompt_carries_previous_and_best_scores(tmp_path):
-    (tmp_path / "chunk_01").mkdir()
+    make_job(tmp_path)
     fuse.fuse(tmp_path, "chunk_01", 2, 2, {1: 80}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
-    prompt = (tmp_path / "chunk_01" / "round-2.txt.prompt").read_text(encoding="utf-8")
+    prompt = (tmp_path / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "scored 80% human" in prompt
     assert "round 1 at 80%" in prompt
 
 
 def test_a_rejected_round_file_is_moved_aside(tmp_path):
-    (tmp_path / "chunk_01").mkdir()
+    make_job(tmp_path)
     three = "import re,sys\nout=re.search(r'Output file: (.+)', sys.stdin.read()).group(1).strip()\nopen(out,'w').write('A.\\n\\nB.\\n\\nC.')"
     with pytest.raises(fuse.FuseError):
         fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", three], timeout=60)
@@ -98,9 +110,9 @@ def test_a_rejected_round_file_is_moved_aside(tmp_path):
 
 def test_prompt_paths_are_absolute_posix_even_for_a_relative_job(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "job" / "chunk_01").mkdir(parents=True)
+    make_job(tmp_path / "job")
     fuse.fuse(Path("job"), "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
-    prompt = (tmp_path / "job" / "chunk_01" / "round-1.txt.prompt").read_text(encoding="utf-8")
+    prompt = (tmp_path / "job" / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "\\" not in prompt
     assert (tmp_path / "job" / "chunks" / "chunk_01.txt").resolve().as_posix() in prompt
 
@@ -168,16 +180,16 @@ FAKE_ENV_CLAUDE = r'''
 import json, os, re, sys
 prompt = sys.stdin.read()
 out = re.search(r"Output file: (.+)", prompt).group(1).strip()
-open(out + ".env", "w", encoding="utf-8").write(json.dumps(dict(os.environ)))
+open(os.path.join(os.path.dirname(out), "seen.env"), "w", encoding="utf-8").write(json.dumps(dict(os.environ)))
 open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
 
 def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
     import json
-    (tmp_path / "chunk_01").mkdir()
+    make_job(tmp_path)
     fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)
-    env = json.loads((tmp_path / "chunk_01" / "round-1.txt.env").read_text(encoding="utf-8"))
+    env = json.loads((tmp_path / "chunk_01" / "seen.env").read_text(encoding="utf-8"))
     assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
     assert env.get("PATH")  # the rest of the environment is kept
 
@@ -211,19 +223,19 @@ def test_rule_path_uses_claude_codes_absolute_form_on_posix():
 
 
 FAKE_ARGV_CLAUDE = r'''
-import json, re, sys
+import json, os, re, sys
 prompt = sys.stdin.read()
 out = re.search(r"Output file: (.+)", prompt).group(1).strip()
-open(out + ".argv", "w", encoding="utf-8").write(json.dumps(sys.argv[1:]))
+open(os.path.join(os.path.dirname(out), "seen.argv"), "w", encoding="utf-8").write(json.dumps(sys.argv[1:]))
 open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
 
 def _argv(job, deny):
-    (job / "chunk_01").mkdir(parents=True)
+    make_job(job)
     fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ARGV_CLAUDE], timeout=60, deny=deny)
     import json
-    return json.loads((job / "chunk_01" / "round-1.txt.argv").read_text(encoding="utf-8"))
+    return json.loads((job / "chunk_01" / "seen.argv").read_text(encoding="utf-8"))
 
 
 def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tmp_path):
@@ -244,3 +256,65 @@ def test_fuse_refuses_a_job_folder_inside_the_project():
 def test_denied_blocks_edits_anywhere_in_the_project(tmp_path):
     from worker import ROOT
     assert f"Edit({fuse.rule_path(ROOT)}/**)" in fuse.denied(_cfg(tmp_path))
+
+
+# The gate (G5.4, G7.2). Synthetic business text (G2.2).
+GATE_ORIGINAL = ("Revenue grew 12% to $5M in the third quarter.\n\n"
+                 "The board approved the deal with Northwind for two years.\n")
+GATE_COPY = {"text": "Revenue rose 12% to $5M in the third quarter.\n"
+                     "The board signed off on the deal with Northwind for two years.", "sentences": []}
+GOOD = ("Revenue rose 12% to $5M in the third quarter.\n\n"
+        "The board signed off on the deal with Northwind for two years.\n")
+BAD = GOOD.replace("Northwind", "Contoso")  # a name in neither the original nor a copy
+
+
+def engine_writing(text):
+    """A fake engine that writes `text` to the prompt's output file."""
+    script = ("import re, sys\n"
+              "out = re.search(r'Output file: (.+)', sys.stdin.read()).group(1).strip()\n"
+              f"open(out, 'w', encoding='utf-8').write({text!r})\n")
+    return [sys.executable, "-c", script]
+
+
+def test_a_gate_failure_is_never_scored(tmp_path):
+    from worker import pipeline
+    from worker.tests.test_pipeline import FakeSW
+    job = make_job(tmp_path, GATE_ORIGINAL, [GATE_COPY])
+    sw = FakeSW(job, [95])
+    fuse_fn = partial(fuse.fuse, cmd=engine_writing(BAD), timeout=60)
+    with pytest.raises(fuse.GateError):
+        pipeline._rounds(job, "chunk_01", 2, sw, fuse_fn, dict(max_rounds=3, target_human=90))
+    assert [c for c in sw.calls if c[0] == "check"] == []
+    folder = job / "chunk_01"
+    assert (folder / "round-1.rejected.txt").read_text(encoding="utf-8") == BAD
+    assert not (folder / "round-1.txt").exists()
+    report = json.loads((folder / "round-1.gate.json").read_text(encoding="utf-8"))
+    assert report["ok"] is False
+    assert [e["rule"] for e in report["errors"]] == ["new_name"]
+
+
+def test_a_gate_error_is_a_fuse_error_and_names_no_sentence(tmp_path):
+    job = make_job(tmp_path, GATE_ORIGINAL, [GATE_COPY])
+    with pytest.raises(fuse.FuseError) as err:
+        fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=engine_writing(BAD), timeout=60)
+    assert "new_name" in str(err.value)
+    assert "signed off" not in str(err.value)
+
+
+def test_a_passing_round_is_kept_with_its_gate_report(tmp_path):
+    job = make_job(tmp_path, GATE_ORIGINAL, [GATE_COPY])
+    paras = fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=engine_writing(GOOD), timeout=60)
+    assert paras == GOOD.strip().split("\n\n")
+    folder = job / "chunk_01"
+    assert fuse.read_fused(folder / "round-1.txt", 2) == paras
+    assert not (folder / "round-1.draft.txt").exists()
+    assert json.loads((folder / "round-1.gate.json").read_text(encoding="utf-8"))["ok"] is True
+
+
+def test_only_gated_text_becomes_the_round_file(tmp_path):
+    # The engine writes a draft. A crash before the gate leaves no round-N.txt, so the
+    # pipeline fuses again instead of scanning unchecked text.
+    job = make_job(tmp_path)
+    fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
+    prompt = (job / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
+    assert "Output file: " + (job / "chunk_01" / "round-1.draft.txt").resolve().as_posix() in prompt
