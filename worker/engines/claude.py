@@ -8,10 +8,11 @@ import os
 import re
 import subprocess
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from worker import ROOT
-from worker.engines.base import EngineError, Usage, run_cli
+from worker.engines.base import EngineError, EngineLimit, Usage, run_cli
 
 SCRIPTS = ".claude/skills/stealth-humanizer/scripts"
 # Only the skill's two scripts. Fusion reads untrusted customer text, and the worker
@@ -44,10 +45,34 @@ def denied(cfg):
     return DENIED + [f"{tool}({p})" for p in paths for tool in ("Read", "Edit")]
 
 
+# C7: what Claude Code says when a usage, rate or token limit stops it. One list: add a
+# new wording here. They count only when the run failed, never in a successful run's text.
+LIMIT_MARKERS = ["usage limit", "rate limit", "rate_limit_error", "overloaded",
+                 "credit balance is too low", "limit reached", "hit your limit"]
+LIMIT_CODES = re.compile(r"(?:error|status|http)[^0-9\n]{0,12}\b(429|529)\b", re.I)
+RESET_AT = re.compile(r"limit reached\|(\d{9,11})", re.I)
+
+
+def limit_marker(text):
+    """The limit marker in a failed run's output, or None."""
+    low = text.lower()
+    for marker in LIMIT_MARKERS:
+        if marker in low:
+            return marker
+    m = LIMIT_CODES.search(text)
+    return f"HTTP {m.group(1)}" if m else None
+
+
+def _reset_at(text):
+    m = RESET_AT.search(text)
+    return datetime.fromtimestamp(int(m.group(1)), timezone.utc) if m else None
+
+
 def run_claude(prompt, cmd, timeout, env=None, deny=DENIED, add_dirs=(), model=""):
     """Claude Code headless in the project folder, so the skill's files are in reach.
     env: the whole environment for Claude (None: this process's). add_dirs: more folders
-    where acceptEdits may write (it only covers the working directories). Returns stdout."""
+    where acceptEdits may write (it only covers the working directories). Returns stdout.
+    A limit raises EngineLimit (C7); any other failure raises EngineError."""
     extra = ["--add-dir", *map(str, add_dirs)] if add_dirs else []
     if model:
         extra += ["--model", model]
@@ -56,9 +81,16 @@ def run_claude(prompt, cmd, timeout, env=None, deny=DENIED, add_dirs=(), model="
         [*cmd, "-p", "--output-format", "json", "--permission-mode", "acceptEdits", *extra,
          "--allowedTools", *ALLOWED, "--disallowedTools", *deny],
         prompt, timeout, cwd=ROOT, env=env)
+    data = _result(out)
+    if code == 0 and data.get("is_error") is not True:
+        return out
+    text = f"{err}\n{out}"
+    marker = limit_marker(text)
+    if marker:  # the marker only: the output may quote the customer's text
+        raise EngineLimit(f"claude hit a usage, rate or token limit ({marker})", _reset_at(text))
     if code != 0:
         raise EngineError(f"claude exited {code}: {err.strip()[-500:]}")
-    return out
+    raise EngineError(f"claude reported an error: {data.get('subtype') or 'is_error'}")
 
 
 def _result(out):

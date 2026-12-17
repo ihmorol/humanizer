@@ -7,6 +7,7 @@ import pytest
 
 from worker import queue
 from worker.supa import SupaError
+from worker.engines.base import EngineLimit, EnginesPaused
 from worker.sw_driver import SWStop
 from worker.tests.sample import make_docx
 from worker.tests.test_pipeline import FakeSW, fake_fuse
@@ -167,6 +168,77 @@ def test_reaching_review_clears_the_stop_time(tmp_path):
     (job / "stopped_since").write_text(T0.isoformat(), encoding="utf-8")
     assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None) == 1
     assert not (job / "stopped_since").exists()
+
+
+# G8.1: an engine limit pauses the order, like a StealthWriter stop. It never fails it early.
+def paused_fuse(job, chunk, n_paras, round_no, scores):
+    raise EnginesPaused("claude hit a usage, rate or token limit (usage limit)")
+
+
+def test_a_paused_order_stays_processing(tmp_path):
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db = FakeDB([order(1), order(2)], files)
+    logs = []
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=logs.append, now=T0) == 0
+    assert db.rows["o1"]["status"] == "processing"
+    assert not db.rows["o1"].get("fail_reason")
+    assert db.rows["o2"]["status"] == "paid"  # every engine is limited: the pass ends
+    assert any("usage limit" in m for m in logs)
+    assert (tmp_path / "jobs" / "o1" / "paused_since").exists()
+
+
+def test_an_engine_limit_that_escapes_also_pauses(tmp_path):
+    def limited(*a):
+        raise EngineLimit("claude hit a usage, rate or token limit (429)")
+
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), limited, CFG, log=lambda m: None, now=T0)
+    assert db.rows["o1"]["status"] == "processing"
+
+
+def test_a_paused_order_fails_after_36_hours(tmp_path):
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path)}
+    db = FakeDB([order(1)], files)
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None, now=T0)
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None,
+                     now=T0 + timedelta(hours=35))
+    assert db.rows["o1"]["status"] == "processing"
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None,
+                     now=T0 + timedelta(hours=37))
+    assert db.rows["o1"]["status"] == "failed"
+    assert db.rows["o1"]["fail_reason"].startswith("every fusion engine stayed limited for 36 hours")
+    assert not (tmp_path / "jobs" / "o1" / "paused_since").exists()  # an admin retry starts afresh
+
+
+def test_a_paused_order_that_made_progress_keeps_waiting(tmp_path):
+    # 36 hours without progress fail the order, not 36 hours of a long order that moves on.
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None, now=T0)
+    folder = tmp_path / "jobs" / "o1" / "chunk_01"
+    (folder / "round-1.txt").write_text("A round that passed the gate.", encoding="utf-8")
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None,
+                     now=T0 + timedelta(hours=30))
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None,
+                     now=T0 + timedelta(hours=40))
+    assert db.rows["o1"]["status"] == "processing"
+
+
+def test_a_pause_does_not_count_as_a_network_attempt(tmp_path):
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    for h in range(3):
+        queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None,
+                         now=T0 + timedelta(hours=h))
+    assert not (tmp_path / "jobs" / "o1" / "attempts.txt").exists()
+    assert db.rows["o1"]["status"] == "processing"
+
+
+def test_reaching_review_clears_the_pause_time(tmp_path):
+    db = FakeDB([order(1, status="processing")], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    job = tmp_path / "jobs" / "o1"
+    job.mkdir(parents=True)
+    (job / "paused_since").write_text(json.dumps({"since": T0.isoformat(), "rounds": 0}), encoding="utf-8")
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None) == 1
+    assert not (job / "paused_since").exists()
 
 
 def test_other_errors_fail_only_that_order(tmp_path):

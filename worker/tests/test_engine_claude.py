@@ -3,12 +3,13 @@ import json
 import re
 import sys
 import time
+from datetime import datetime, timezone
 
 import pytest
 
 from worker import ROOT, engines, fuse
 from worker.engines import claude
-from worker.engines.base import EngineError, FuseError, Usage
+from worker.engines.base import EngineError, EngineLimit, FuseError, Usage
 
 ECHO_ARGV = "import json, sys; print(json.dumps(sys.argv[1:]))"
 
@@ -187,3 +188,51 @@ def test_get_builds_claude_from_the_config(tmp_path):
     assert engine.deny == claude.denied(cfg)
     with pytest.raises(ValueError, match="unknown fusion engine"):
         engines.get("gpt-free", cfg)
+
+
+# C7: a usage, rate or token limit is told apart from other errors.
+def failing(stdout="", stderr="", code=1):
+    return fake(f"import sys; sys.stdin.read(); print({stdout!r}); "
+                f"print({stderr!r}, file=sys.stderr); sys.exit({code})")
+
+
+@pytest.mark.parametrize("stdout, stderr", [
+    (json.dumps({"type": "result", "is_error": True, "result": "Claude AI usage limit reached|1767225600"}), ""),
+    ("", 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}'),
+    ("", 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'),
+    (json.dumps({"type": "result", "is_error": True, "result": "Credit balance is too low"}), ""),
+    (json.dumps({"type": "result", "is_error": True, "result": "5-hour limit reached ∙ resets 3pm"}), ""),
+    ("", "You've hit your limit"),
+    ("", "Error: status 429 Too Many Requests"),
+])
+def test_claude_usage_limit_raises_engine_limit(tmp_path, stdout, stderr):
+    with pytest.raises(EngineLimit) as err:
+        claude.Claude(failing(stdout, stderr)).run("hi", tmp_path, 60)
+    assert "limit" in str(err.value)
+    assert "slow down" not in str(err.value)  # the marker only, never the engine's words
+
+
+def test_a_limit_with_a_reset_time_carries_it(tmp_path):
+    out = json.dumps({"type": "result", "is_error": True, "result": "Claude AI usage limit reached|1767225600"})
+    with pytest.raises(EngineLimit) as err:
+        claude.Claude(failing(out)).run("hi", tmp_path, 60)
+    assert err.value.retry_after == datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def test_claude_other_errors_stay_engine_errors(tmp_path):
+    for stdout, stderr in [("", "boom"), ("", "Invalid API key"),
+                           (json.dumps({"type": "result", "is_error": True, "result": "something broke"}), "")]:
+        with pytest.raises(EngineError) as err:
+            claude.Claude(failing(stdout, stderr)).run("hi", tmp_path, 60)
+        assert not isinstance(err.value, EngineLimit), (stdout, stderr)
+
+
+def test_a_reported_error_fails_even_with_exit_zero(tmp_path):
+    out = json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": "x"})
+    with pytest.raises(EngineError, match="error_during_execution"):
+        claude.Claude(failing(out, code=0)).run("hi", tmp_path, 60)
+
+
+def test_limit_words_in_a_successful_run_are_not_a_limit(tmp_path):
+    out = json.dumps({"type": "result", "is_error": False, "result": "the rate limit clause is kept"})
+    assert claude.Claude(failing(out, code=0)).run("hi", tmp_path, 60).engine == "claude"

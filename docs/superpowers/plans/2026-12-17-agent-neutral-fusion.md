@@ -156,11 +156,11 @@ The Claude adapter adds `--output-format json` and reads the usage from it. It n
 
 The adapter raises `EngineLimit` when the exit is non-zero and the output carries a limit marker. Keep the markers in one list in the adapter: "usage limit", "rate limit", "rate_limit_error", "overloaded", "credit balance is too low", HTTP 429 and 529. Every other failure stays an `EngineError`. In `run_orders()`, `EnginesPaused` is handled like `SWStop`: the order stays `processing`, the pass ends with the reason in the log, and the order fails only after 36 hours of pauses (its own `paused_since` file).
 
-- [ ] **Step 1: Write the failing tests:** `test_claude_usage_limit_raises_engine_limit`, `test_claude_other_errors_stay_engine_errors`, `test_a_paused_order_stays_processing`, `test_a_paused_order_fails_after_36_hours`, `test_a_pause_does_not_count_as_a_network_attempt`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `fix: an engine usage limit pauses the order instead of failing it`
+- [x] **Step 1: Write the failing tests:** `test_claude_usage_limit_raises_engine_limit`, `test_claude_other_errors_stay_engine_errors`, `test_a_paused_order_stays_processing`, `test_a_paused_order_fails_after_36_hours`, `test_a_pause_does_not_count_as_a_network_attempt`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `fix: an engine usage limit pauses the order instead of failing it`
 
 ### Task 5: The engine chain, cooldowns and bounded retries (G8.2, G8.8)
 

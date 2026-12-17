@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from worker import ROOT, gate
-from worker.engines.base import FuseError
+from worker.engines.base import EngineLimit, EnginesPaused, FuseError
 from worker.engines.claude import DENIED, Claude
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
@@ -124,5 +124,8 @@ def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout, deny=DENIED):
     # Files left by an earlier try must not pass as new output.
     out.unlink(missing_ok=True)
     draft.unlink(missing_ok=True)
-    Claude(cmd, timeout, deny).run(prompt, job, timeout)
+    try:
+        Claude(cmd, timeout, deny).run(prompt, job, timeout)
+    except EngineLimit as err:  # the only engine is limited: the order pauses (G8.1)
+        raise EnginesPaused(f"every fusion engine is limited: {err}") from err
     return check_round(job, chunk, round_no, n_paras)

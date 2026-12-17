@@ -222,3 +222,13 @@ def test_only_gated_text_becomes_the_round_file(tmp_path):
     fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
     prompt = (job / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "Output file: " + (job / "chunk_01" / "round-1.draft.txt").resolve().as_posix() in prompt
+
+
+def test_a_limit_of_the_only_engine_pauses(tmp_path):
+    from worker.engines.base import EngineLimit, EnginesPaused
+    make_job(tmp_path)
+    limited = [sys.executable, "-c", "import sys; sys.stdin.read(); print('API Error: 429 rate_limit_error', "
+                                     "file=sys.stderr); sys.exit(1)"]
+    with pytest.raises(EnginesPaused) as err:
+        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=limited, timeout=60)
+    assert isinstance(err.value.__cause__, EngineLimit)
