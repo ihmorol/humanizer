@@ -15,7 +15,7 @@ from http.server import HTTPServer
 from pathlib import Path
 
 from worker import SKILL_DIR, load_config  # sets sys.path for the skill scripts
-from playwright.sync_api import sync_playwright  # noqa: E402
+from playwright.sync_api import Error as PlaywrightError, sync_playwright  # noqa: E402
 from sw_receiver import make_handler  # noqa: E402
 
 URL = "https://stealthwriter.ai/dashboard/humanizer"
@@ -42,7 +42,10 @@ class StealthWriter:
 
     def __enter__(self):
         self.job.mkdir(parents=True, exist_ok=True)
-        self.server = HTTPServer(("127.0.0.1", self.port), make_handler(self.job.resolve()))
+        try:
+            self.server = HTTPServer(("127.0.0.1", self.port), make_handler(self.job.resolve()))
+        except OSError as err:  # another receiver holds the port: the operator must look
+            raise SWStop(f"the receiver could not use port {self.port} ({err})") from None
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.pw = self.ctx = None
         try:
@@ -54,8 +57,10 @@ class StealthWriter:
             self.page.goto(URL, wait_until="domcontentloaded")
             self.page.wait_for_timeout(3000)
             self._guard()
-        except BaseException:
+        except BaseException as err:
             self.__exit__(None, None, None)  # __exit__ does not run when __enter__ raises
+            if isinstance(err, PlaywrightError):  # no Chrome, profile in use, page timeout
+                raise SWStop(f"the browser did not start ({err})") from None
             raise
         return self
 
@@ -82,24 +87,31 @@ class StealthWriter:
             self.page.evaluate(HELPER)
 
     def copies(self, chunk, n, start=1):
-        self._helper()
-        self.page.evaluate("([c, n, s]) => { sw.runChunk(c, {copies: n, startCopy: s}); return 'started'; }",
-                           [chunk, n, start])
-        deadline = time.time() + self.timeout_s
-        while time.time() < deadline:
-            self.page.wait_for_timeout(self.poll_s * 1000)
-            self._guard()
-            status = self.page.evaluate("() => sw.status")
-            state = outcome(status)
-            if state == "done":
-                return status
-            if state == "stopped":
-                raise SWStop(status)
+        try:
+            self._helper()
+            self.page.evaluate("([c, n, s]) => { sw.runChunk(c, {copies: n, startCopy: s}); return 'started'; }",
+                               [chunk, n, start])
+            deadline = time.time() + self.timeout_s
+            while time.time() < deadline:
+                self.page.wait_for_timeout(self.poll_s * 1000)
+                self._guard()
+                status = self.page.evaluate("() => sw.status")
+                state = outcome(status)
+                if state == "done":
+                    return status
+                if state == "stopped":
+                    raise SWStop(status)
+        except PlaywrightError as err:
+            raise SWStop(f"{chunk}: the browser failed ({err})") from None
         raise SWStop(f"{chunk}: no result after {self.timeout_s} s")
 
     def check(self, name):
-        self._helper()
-        s = self.page.evaluate("(n) => sw.checkFile(n)", name)
+        try:
+            self._guard()
+            self._helper()
+            s = self.page.evaluate("(n) => sw.checkFile(n)", name)
+        except PlaywrightError as err:
+            raise SWStop(f"{name}: the browser failed ({err})") from None
         if s.get("pct") is None:  # daily scan limit, timeout, or a disabled button
             raise SWStop(f"{name}: no score ({s.get('by')})")
         return s["pct"]

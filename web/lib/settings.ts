@@ -4,11 +4,17 @@ export type Settings = { price_per_1000_bdt: number; max_words: number; bkash_nu
 
 export const SETTING_KEYS = ["price_per_1000_bdt", "max_words", "bkash_number"] as const;
 
+/** A stored number, or 0 (closed) when it is missing or malformed. */
+function count(value: unknown): number {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function toSettings(rows: { key: string; value: unknown }[]): Settings {
   const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
-    price_per_1000_bdt: Number(v.price_per_1000_bdt ?? 0),
-    max_words: Number(v.max_words ?? 0),
+    price_per_1000_bdt: count(v.price_per_1000_bdt),
+    max_words: count(v.max_words),
     bkash_number: String(v.bkash_number ?? ""),
   };
 }
@@ -19,9 +25,9 @@ export async function getSettings(db: SupabaseClient): Promise<Settings> {
   return toSettings(data);
 }
 
-/** Orders open once an admin has set a price and a bKash number. */
+/** Orders open once an admin has set a price, a word limit and a bKash number. */
 export function isOpen(s: Settings): boolean {
-  return s.price_per_1000_bdt > 0 && s.bkash_number !== "";
+  return s.price_per_1000_bdt > 0 && s.max_words > 0 && s.bkash_number !== "";
 }
 
 /** A value from the admin form, as it is stored, or null when it isn't valid. */

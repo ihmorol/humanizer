@@ -1,4 +1,7 @@
-from worker import load_config
+from pathlib import Path
+import pytest
+
+from worker import ROOT, load_config, read_secret
 
 
 def test_config_file_overrides_defaults(tmp_path):
@@ -11,3 +14,40 @@ def test_config_file_overrides_defaults(tmp_path):
 
 def test_missing_config_uses_defaults(tmp_path):
     assert load_config(tmp_path / "none.toml")["copies"] == 5
+
+
+def test_unknown_setting_is_an_error(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text('supabase_ulr = "https://x.supabase.co"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="supabase_ulr"):
+        load_config(f)
+
+
+def test_new_settings_have_defaults(tmp_path):
+    cfg = load_config(tmp_path / "none.toml")
+    assert cfg["supabase_url"] == ""
+    assert cfg["retention_days"] == 14
+    # Outside the project: Claude may write only in the job folder, never in the project.
+    jobs = Path(cfg["jobs_dir"]).resolve()
+    assert not jobs.is_relative_to(ROOT)
+    assert not jobs.is_relative_to(Path.home() / ".humanizer")  # Read-denied to Claude
+    assert cfg["secret_key_file"].endswith("supabase_secret_key")
+
+
+def test_secret_is_read_and_stripped(tmp_path):
+    f = tmp_path / "key"
+    f.write_text("sb_secret_abc\n", encoding="utf-8")
+    assert read_secret({"secret_key_file": str(f)}) == "sb_secret_abc"
+
+
+def test_secret_inside_the_project_is_refused():
+    with pytest.raises(ValueError, match="inside the project folder"):
+        read_secret({"secret_key_file": str(ROOT / "worker" / "key.txt")})
+
+
+def test_missing_or_empty_secret(tmp_path):
+    with pytest.raises(ValueError, match="no Supabase secret key"):
+        read_secret({"secret_key_file": str(tmp_path / "nope")})
+    (tmp_path / "empty").write_text("\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="is empty"):
+        read_secret({"secret_key_file": str(tmp_path / "empty")})

@@ -1,4 +1,6 @@
+import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -108,3 +110,137 @@ def test_fuse_prompt_quotes_paths_so_spaces_survive():
                        log="/a b/ch/log.md", out="/a b/ch/round-1.txt", terms="/a b/terms.txt")
     assert '"/a b/c.txt"' in text
     assert '"/a b/ch"/v*.json' in text
+
+
+LAUNCHER = r'''
+import subprocess, sys, time
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+time.sleep(60)
+'''
+
+
+def test_timeout_kills_the_whole_process_tree():
+    # On Windows `claude` is a .cmd launcher that starts node. If only the launcher
+    # dies, node keeps the output pipes open and the worker hangs for good.
+    start = time.monotonic()
+    with pytest.raises(fuse.FuseError, match="timed out"):
+        fuse.run_claude("hi", [sys.executable, "-c", LAUNCHER], 2)
+    assert time.monotonic() - start < 20
+
+
+def test_allowlist_has_no_open_python():
+    assert "Bash(python:*)" not in fuse.ALLOWED
+    bash = [a for a in fuse.ALLOWED if a.startswith("Bash(")]
+    assert bash and all(".claude/skills/stealth-humanizer/scripts/" in a for a in bash)
+
+
+def test_every_prompt_command_is_allowed():
+    prefixes = [a[len("Bash("):-len(":*)")] for a in fuse.ALLOWED if a.startswith("Bash(")]
+    for name in ("fuse", "revise"):
+        text = (fuse.PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+        for line in text.splitlines():
+            m = re.match(r"\s*(?:\d+\.\s*)?(python\s.+)", line)
+            if m:
+                assert any(m.group(1).startswith(p + " ") for p in prefixes), line
+
+
+ECHO_ARGV = "import json, sys; print(json.dumps(sys.argv[1:]))"
+
+
+def test_command_denies_code_edits_and_secret_reads():
+    import json
+    argv = json.loads(fuse.run_claude("hi", [sys.executable, "-c", ECHO_ARGV, "--"], 30))
+    i = argv.index("--disallowedTools")
+    assert argv[i + 1:i + 1 + len(fuse.DENIED)] == fuse.DENIED
+    assert argv.index("--allowedTools") < i
+    # The whole project folder: no planted tomllib.py, conftest.py or .git/hooks/*.
+    from worker import ROOT
+    for rule in (f"Edit({fuse.rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"):
+        assert rule in fuse.DENIED
+
+
+def test_every_denied_rule_is_well_formed():
+    for rule in fuse.DENIED:
+        assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
+
+
+FAKE_ENV_CLAUDE = r'''
+import json, os, re, sys
+prompt = sys.stdin.read()
+out = re.search(r"Output file: (.+)", prompt).group(1).strip()
+open(out + ".env", "w", encoding="utf-8").write(json.dumps(dict(os.environ)))
+open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
+'''
+
+
+def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
+    import json
+    (tmp_path / "chunk_01").mkdir()
+    fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)
+    env = json.loads((tmp_path / "chunk_01" / "round-1.txt.env").read_text(encoding="utf-8"))
+    assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
+    assert env.get("PATH")  # the rest of the environment is kept
+
+
+def _cfg(tmp_path):
+    return {"secret_key_file": str(tmp_path / "keys" / "supabase_secret_key"),
+            "browser_profile": str(tmp_path / "sw-profile")}
+
+
+def test_denied_adds_the_worker_secrets_from_the_config(tmp_path):
+    rules = fuse.denied(_cfg(tmp_path))
+    key = fuse.rule_path(tmp_path / "keys" / "supabase_secret_key")
+    assert rules[:len(fuse.DENIED)] == fuse.DENIED
+    for tool in ("Read", "Edit"):
+        assert f"{tool}({key})" in rules
+        assert f"{tool}({fuse.rule_path(tmp_path / 'sw-profile')}/**)" in rules
+        assert f"{tool}(~/.claude/**)" in rules
+        assert f"{tool}(~/.ssh/**)" in rules
+    for rule in rules:
+        assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="drive letters")
+def test_rule_path_uses_claude_codes_absolute_form_on_windows():
+    assert fuse.rule_path(r"C:\Users\x") == "//c/Users/x"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths")
+def test_rule_path_uses_claude_codes_absolute_form_on_posix():
+    assert fuse.rule_path("/home/x") == "//home/x"
+
+
+FAKE_ARGV_CLAUDE = r'''
+import json, re, sys
+prompt = sys.stdin.read()
+out = re.search(r"Output file: (.+)", prompt).group(1).strip()
+open(out + ".argv", "w", encoding="utf-8").write(json.dumps(sys.argv[1:]))
+open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
+'''
+
+
+def _argv(job, deny):
+    (job / "chunk_01").mkdir(parents=True)
+    fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ARGV_CLAUDE], timeout=60, deny=deny)
+    import json
+    return json.loads((job / "chunk_01" / "round-1.txt.argv").read_text(encoding="utf-8"))
+
+
+def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tmp_path):
+    deny = fuse.denied(_cfg(tmp_path))
+    argv = _argv(tmp_path / "job", deny)
+    i = argv.index("--disallowedTools")
+    assert argv[i + 1:i + 1 + len(deny)] == deny
+    j = argv.index("--add-dir")
+    assert argv[j + 1] == str((tmp_path / "job").resolve())
+
+
+def test_fuse_refuses_a_job_folder_inside_the_project():
+    from worker import ROOT
+    with pytest.raises(fuse.FuseError, match="outside the project folder"):
+        fuse.fuse(ROOT / "jobs" / "x", "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
+
+
+def test_denied_blocks_edits_anywhere_in_the_project(tmp_path):
+    from worker import ROOT
+    assert f"Edit({fuse.rule_path(ROOT)}/**)" in fuse.denied(_cfg(tmp_path))

@@ -1,3 +1,5 @@
+import json
+
 import docx
 import pytest
 
@@ -105,3 +107,19 @@ def test_copies_resume_from_the_next_copy(tmp_path):
     sw = FakeSW(job, [95])
     pipeline.process(job, src, sw, fake_fuse, CFG)
     assert sw.calls[0] == ("copies", "chunk_01", 5, 4)
+
+
+def test_save_leaves_no_temp_file(tmp_path):
+    pipeline._save(tmp_path / "a.json", {"x": 1})
+    assert json.loads((tmp_path / "a.json").read_text(encoding="utf-8")) == {"x": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
+
+
+def test_source_words_counts_every_paragraph(tmp_path):
+    src = make_docx(tmp_path / "in.docx")
+    job = tmp_path / "job"
+    job.mkdir()
+    pipeline.prepare(job, src, CFG)
+    blocks = json.loads((job / "blocks.json").read_text(encoding="utf-8"))
+    assert pipeline.source_words(job) == sum(len(b["text"].split()) for b in blocks)
+    assert pipeline.source_words(job) >= len(LONG.split()) + len(LONG2.split())

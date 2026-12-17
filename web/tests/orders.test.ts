@@ -10,6 +10,9 @@ import {
   priceBdt,
   quote,
   statusLabel,
+  statusTone,
+  TRACK,
+  trackDone,
   taka,
   type Order,
   type Status,
@@ -63,6 +66,7 @@ describe("display", () => {
 
   test("dates are shown in Dhaka time, amounts in taka", () => {
     expect(formatDate("2026-12-14T20:00:00Z")).toBe("15 Dec 2026");
+    expect(formatDate("2026-09-05T06:00:00Z")).toBe("5 Sep 2026");
     expect(taka(12500)).toBe("৳12,500");
   });
 });
@@ -105,5 +109,30 @@ describe("download", () => {
     expect(downloadName("Q3 report.docx")).toBe("Q3 report (humanized).docx");
     expect(downloadName("Proposal.PDF")).toBe("Proposal (humanized).docx");
     expect(downloadName("Pasted text")).toBe("Pasted text (humanized).docx");
+  });
+});
+
+describe("status display", () => {
+  test("each status has one tone", () => {
+    expect(statusTone({ status: "awaiting_payment", trx_id: null })).toBe("wait");
+    expect(statusTone({ status: "awaiting_payment", trx_id: "8N7A6D5E4C" })).toBe("check");
+    for (const s of ["paid", "processing", "failed", "review"] as const) {
+      expect(statusTone({ status: s, trx_id: "8N7A6D5E4C" })).toBe("work");
+    }
+    expect(statusTone({ status: "delivered", trx_id: "8N7A6D5E4C" })).toBe("done");
+    expect(statusTone({ status: "refunded", trx_id: "8N7A6D5E4C" })).toBe("closed");
+    expect(statusTone({ status: "partially_refunded", trx_id: "8N7A6D5E4C" })).toBe("closed");
+  });
+
+  test("the track counts finished steps of Placed, Paid, Processing, In review, Delivered", () => {
+    expect(TRACK).toEqual(["Placed", "Paid", "Processing", "In review", "Delivered"]);
+    expect(trackDone("awaiting_payment")).toBe(1);
+    expect(trackDone("paid")).toBe(2);
+    expect(trackDone("processing")).toBe(2);
+    expect(trackDone("failed")).toBe(2);
+    expect(trackDone("review")).toBe(3);
+    expect(trackDone("delivered")).toBe(5);
+    expect(trackDone("refunded")).toBeNull();
+    expect(trackDone("partially_refunded")).toBeNull();
   });
 });

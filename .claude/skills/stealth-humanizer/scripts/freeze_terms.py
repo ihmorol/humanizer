@@ -33,7 +33,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from textparts import prose_paragraphs
+from textparts import jailed, prose_paragraphs
 
 STOP = set("""a an the of to in on at by for with from and or but if then so as is are was were be been being
 it its this that these those we our they their there here which who whom what when where why how than
@@ -225,6 +225,8 @@ def main():
     ap.add_argument("--out", type=Path, help="write the table here instead of printing it")
     ap.add_argument("--save-project", type=Path, help="add this chunk's frozen terms to a project list")
     args = ap.parse_args()
+    args.chunk, args.project_terms, args.context, args.out, args.save_project = jailed(
+        args.chunk, args.project_terms, args.context, args.out, args.save_project)
     raw = args.chunk.read_text(encoding="utf-8")
     context = args.context.read_text(encoding="utf-8") if args.context else None
     rows = freeze_list(raw, read_terms(args.project_terms), args.max, context)
