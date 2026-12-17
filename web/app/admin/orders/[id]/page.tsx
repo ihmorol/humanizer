@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { deliver, markPaid, refund, rejectPayment, retry } from "@/app/admin/actions";
+import { SubmitButton } from "@/app/client-ui";
+import { BadgeCheck, Download } from "@/app/icons";
+import { ActionButton, Item, PageHead } from "@/app/ui";
 import { canDownload, errorMessage, formatDate, num, orderCode, taka, type Order, type Report } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/server";
-import { deliver, markPaid, refund, rejectPayment, retry } from "@/app/admin/actions";
-import { ActionButton, Item } from "@/app/ui";
 
 export default function AdminOrderPage(props: PageProps<"/admin/orders/[id]">) {
   return (
-    <Suspense fallback={<p className="text-zinc-600">Loading…</p>}>
+    <Suspense fallback={<p className="text-fg-3">Loading…</p>}>
       <AdminOrder {...props} />
     </Suspense>
   );
@@ -24,32 +26,50 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
   const dash = "–";
 
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-sm text-zinc-600">
-          <Link href="/admin">Queues</Link> / <span className="font-mono">{orderCode(order.id)}</span>
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold break-words">{order.filename}</h1>
-        <p className="text-sm text-zinc-600">{order.email}</p>
-      </div>
+    <div className="space-y-8">
+      <PageHead
+        trail={
+          <>
+            <Link href="/admin" className="transition-colors duration-150 hover:text-fg">
+              Queues
+            </Link>{" "}
+            / <span className="figure">{orderCode(order.id)}</span> · {order.email}
+          </>
+        }
+        title={order.filename}
+      />
       {message && (
         <p role="alert" className="error">
           {message}
         </p>
       )}
-      <dl className="card grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Item label="Status">{order.status}</Item>
-        <Item label="Words">{num(order.words)}</Item>
-        <Item label="Price">{taka(order.price_bdt)}</Item>
+      {order.fail_reason && (
+        <p role="status" className="error">
+          Failed: {order.fail_reason}
+        </p>
+      )}
+      <dl className="card grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+        <Item label="Status">
+          <span className="inline-block first-letter:uppercase">{order.status.replaceAll("_", " ")}</span>
+        </Item>
+        <Item label="Words">
+          <span className="figure">{num(order.words)}</span>
+        </Item>
+        <Item label="Price">
+          <span className="figure">{taka(order.price_bdt)}</span>
+        </Item>
         <Item label="TrxID">
-          <span className="font-mono">{order.trx_id ?? dash}</span>
+          <span className="figure">{order.trx_id ?? dash}</span>
         </Item>
         <Item label="Placed">{formatDate(order.created_at)}</Item>
         <Item label="Paid">{order.paid_at ? formatDate(order.paid_at) : dash}</Item>
-        <Item label="Score">{order.score !== null ? `${Number(order.score)}%` : dash}</Item>
-        <Item label="Refunded">{order.refund_bdt ? taka(order.refund_bdt) : dash}</Item>
+        <Item label="Score">
+          <span className="figure">{order.score !== null ? `${Number(order.score)}%` : dash}</span>
+        </Item>
+        <Item label="Refunded">
+          <span className="figure">{order.refund_bdt ? taka(order.refund_bdt) : dash}</span>
+        </Item>
       </dl>
-      {order.fail_reason && <p className="error">Failed: {order.fail_reason}</p>}
       <Actions order={order} />
       {order.report && <ReportView report={order.report} />}
     </div>
@@ -60,103 +80,133 @@ function Actions({ order }: { order: Order }) {
   const back = `/admin/orders/${order.id}`;
   const s = order.status;
   const refundable = s === "paid" || s === "review" || s === "failed";
+  const anything =
+    (s === "awaiting_payment" && order.trx_id) || canDownload(order, true) || s === "review" || s === "failed" || refundable;
   return (
-    <section className="card space-y-4" aria-labelledby="actions">
-      <h2 id="actions" className="text-lg font-semibold">
+    <section className="card space-y-5" aria-labelledby="actions">
+      <h2 id="actions" className="text-lg">
         Actions
       </h2>
-      <div className="flex flex-wrap items-end gap-3">
-        {s === "awaiting_payment" && order.trx_id && (
-          <>
-            <ActionButton action={markPaid} id={order.id} back={back} trx={order.trx_id ?? ""}>
-              Mark paid
+      {anything && (
+        <div className="flex flex-wrap items-end gap-3">
+          {s === "awaiting_payment" && order.trx_id && (
+            <>
+              <ActionButton action={markPaid} id={order.id} back={back} trx={order.trx_id ?? ""}>
+                Mark paid
+              </ActionButton>
+              <ActionButton action={rejectPayment} id={order.id} back={back} trx={order.trx_id ?? ""} quiet>
+                Reject TrxID
+              </ActionButton>
+            </>
+          )}
+          {canDownload(order, true) && (
+            <a href={`/orders/${order.id}/download`} className="btn-quiet">
+              <Download />
+              Download result
+            </a>
+          )}
+          {s === "review" && (
+            <ActionButton action={deliver} id={order.id} back={back}>
+              <BadgeCheck />
+              Approve and deliver
             </ActionButton>
-            <ActionButton action={rejectPayment} id={order.id} back={back} trx={order.trx_id ?? ""} quiet>
-              Reject TrxID
+          )}
+          {s === "failed" && (
+            <ActionButton action={retry} id={order.id} back={back}>
+              Retry
             </ActionButton>
-          </>
-        )}
-        {canDownload(order, true) && (
-          <a href={`/orders/${order.id}/download`} className="btn-quiet">
-            Download result
-          </a>
-        )}
-        {s === "review" && (
-          <ActionButton action={deliver} id={order.id} back={back}>
-            Deliver
-          </ActionButton>
-        )}
-        {s === "failed" && (
-          <ActionButton action={retry} id={order.id} back={back}>
-            Retry
-          </ActionButton>
-        )}
-        {refundable && (
-          <form action={refund} className="flex items-end gap-2">
-            <input type="hidden" name="id" value={order.id} />
-            <input type="hidden" name="back" value={back} />
-            <div>
-              <label htmlFor="amount" className="block text-xs text-zinc-600">
-                Refund, ৳ (full: {order.price_bdt})
-              </label>
-              <input
-                id="amount"
-                name="amount"
-                type="number"
-                min={1}
-                max={order.price_bdt}
-                step={1}
-                defaultValue={order.price_bdt}
-                required
-                className="input w-32"
-              />
-            </div>
-            <button type="submit" className="btn-quiet">
-              Record refund
-            </button>
-          </form>
-        )}
-      </div>
-      {s === "awaiting_payment" && !order.trx_id && (
-        <p className="text-sm text-zinc-600">Waiting for the customer’s TrxID.</p>
+          )}
+        </div>
       )}
       {refundable && (
-        <p className="text-sm text-zinc-600">
-          Send the money back by bKash first, then record it here. The full price closes the order as refunded, a
-          smaller amount as partly refunded. Neither gives the customer a download.
-        </p>
+        <form action={refund} className="space-y-2 border-t border-line pt-5">
+          <input type="hidden" name="id" value={order.id} />
+          <input type="hidden" name="back" value={back} />
+          <label htmlFor="amount" className="block text-sm text-fg">
+            Refund amount, ৳ <span className="text-fg-3">(full price {num(order.price_bdt)})</span>
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <input
+              id="amount"
+              name="amount"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={order.price_bdt}
+              step={1}
+              defaultValue={order.price_bdt}
+              required
+              className="input figure w-36"
+              aria-describedby="refund-note"
+            />
+            <SubmitButton quiet pending="Saving…">
+              Record refund
+            </SubmitButton>
+          </div>
+          <p id="refund-note" className="text-sm leading-6 text-fg-3">
+            Send the money back by bKash first, then record it here. The full price closes the order as refunded, a
+            smaller amount as partly refunded. Neither gives the customer a download.
+          </p>
+        </form>
       )}
+      {s === "awaiting_payment" && !order.trx_id && (
+        <p className="text-sm text-fg-3">Waiting for the customer’s TrxID.</p>
+      )}
+      {!anything && s !== "awaiting_payment" && <p className="text-sm text-fg-3">No actions for this order.</p>}
     </section>
   );
 }
 
 function ReportView({ report }: { report: Report }) {
-  const th = "px-4 py-3 font-medium";
-  const td = "px-4 py-3";
+  const th = "px-5 py-3 font-normal";
+  const td = "px-5 py-3";
   return (
-    <section className="space-y-3" aria-labelledby="report">
-      <h2 id="report" className="text-lg font-semibold">
-        Report: {Number(report.score)}% human overall
+    <section className="space-y-4" aria-labelledby="report">
+      <h2 id="report" className="flex flex-wrap items-baseline gap-3 text-lg">
+        Report
+        <span className="text-sm text-fg-3">
+          <span className="figure text-fg">{Number(report.score)}%</span> human overall
+        </span>
       </h2>
-      <div className="card overflow-x-auto p-0">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-zinc-600">
+      <div className="overflow-x-auto rounded-(--radius-card) border border-line bg-surface">
+        <table className="w-full min-w-[34rem] text-left text-sm">
+          <thead className="border-b border-line text-xs text-fg-3">
             <tr>
-              <th scope="col" className={th}>Chunk</th>
-              <th scope="col" className={th}>Words</th>
-              <th scope="col" className={th}>Best round</th>
-              <th scope="col" className={th}>Score</th>
-              <th scope="col" className={th}>Target</th>
+              <th scope="col" className={th}>
+                Chunk
+              </th>
+              <th scope="col" className={`${th} text-right`}>
+                Words
+              </th>
+              <th scope="col" className={`${th} text-right`}>
+                Best round
+              </th>
+              <th scope="col" className={th}>
+                Score
+              </th>
+              <th scope="col" className={th}>
+                Target
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-100">
+          <tbody className="divide-y divide-line">
             {report.chunks.map((c) => (
-              <tr key={c.chunk} className={c.below_target ? "bg-amber-50" : undefined}>
-                <td className={`${td} font-mono`}>{c.chunk}</td>
-                <td className={td}>{num(c.words)}</td>
-                <td className={td}>{c.best_round}</td>
-                <td className={td}>{c.score}%</td>
-                <td className={td}>{c.below_target ? <strong className="text-amber-800">Below target</strong> : "Met"}</td>
+              <tr key={c.chunk}>
+                <td className={`${td} figure text-fg-2`}>{c.chunk}</td>
+                <td className={`${td} figure text-right text-fg-2`}>{num(c.words)}</td>
+                <td className={`${td} figure text-right text-fg-2`}>{c.best_round}</td>
+                <td className={td}>
+                  <span className="flex items-center gap-3">
+                    <span className="figure w-12 text-fg">{c.score}%</span>
+                    <span aria-hidden="true" className="h-1 w-24 rounded-full bg-line-strong">
+                      <span
+                        className={`block h-1 rounded-full ${c.below_target ? "bg-warn" : "bg-fg-3"}`}
+                        style={{ width: `${Math.max(0, Math.min(100, c.score))}%` }}
+                      />
+                    </span>
+                  </span>
+                </td>
+                <td className={td}>{c.below_target ? <span className="text-warn">Below target</span> : <span className="text-fg-3">Met</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -165,9 +215,11 @@ function ReportView({ report }: { report: Report }) {
       {report.chunks
         .filter((c) => c.checks)
         .map((c) => (
-          <details key={c.chunk} className="card" open={c.below_target}>
-            <summary className="cursor-pointer font-medium">Things to check: {c.chunk}</summary>
-            <pre className="mt-3 font-sans text-sm whitespace-pre-wrap text-zinc-700">{c.checks}</pre>
+          <details key={c.chunk} className="card group" open={c.below_target}>
+            <summary className="cursor-pointer text-fg marker:text-fg-3">
+              Things to check: <span className="figure">{c.chunk}</span>
+            </summary>
+            <pre className="mt-4 font-sans text-sm leading-6 whitespace-pre-wrap text-fg-2">{c.checks}</pre>
           </details>
         ))}
     </section>

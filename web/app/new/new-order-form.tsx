@@ -2,8 +2,10 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
-import { kindOf, MAX_FILE_MB, MIME } from "@/lib/files";
+import { countWords, kindOf, MAX_FILE_MB, MIME } from "@/lib/files";
+import { num, priceBdt, taka } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/browser";
+import { FileUp, TextLines } from "../icons";
 import { orderText, orderUpload, startUpload } from "./actions";
 
 type Result = { error: string } | undefined;
@@ -22,8 +24,15 @@ async function uploadAndOrder(file: File | null): Promise<Result> {
   return orderUpload(slot.path, file.name);
 }
 
-export function NewOrderForm() {
+const MODES = [
+  { id: "file", label: "Upload a file", Icon: FileUp },
+  { id: "text", label: "Paste text", Icon: TextLines },
+] as const;
+
+export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords: number }) {
   const [mode, setMode] = useState<"file" | "text">("file");
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [words, setWords] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -47,34 +56,56 @@ export function NewOrderForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="card max-w-2xl space-y-5">
-      <fieldset className="flex gap-2">
+    <form onSubmit={onSubmit} className="card space-y-6 p-5 sm:p-7" aria-busy={pending}>
+      <fieldset>
         <legend className="sr-only">What are you sending?</legend>
-        {(["file", "text"] as const).map((m) => (
-          <label
-            key={m}
-            className={`cursor-pointer rounded-md border px-3 py-1.5 text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-zinc-900 ${
-              mode === m ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 bg-white"
-            }`}
-          >
-            <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="sr-only" />
-            {m === "file" ? "Upload a file" : "Paste text"}
-          </label>
-        ))}
+        <div className="inline-flex rounded-(--radius-control) border border-line bg-sunken p-1">
+          {MODES.map(({ id, label, Icon }) => (
+            <label
+              key={id}
+              className={`flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-sm transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-accent ${
+                mode === id ? "bg-raised text-fg" : "text-fg-2 hover:text-fg"
+              }`}
+            >
+              <input
+                type="radio"
+                name="mode"
+                value={id}
+                checked={mode === id}
+                onChange={() => setMode(id)}
+                className="sr-only"
+              />
+              <Icon className={mode === id ? "text-fg-2" : "text-fg-3"} />
+              {label}
+            </label>
+          ))}
+        </div>
       </fieldset>
+
       {mode === "file" ? (
         <div className="space-y-2">
-          <label htmlFor="file" className="block text-sm font-medium">
-            Document (.docx or .pdf, up to {MAX_FILE_MB} MB)
-          </label>
-          <input id="file" name="file" type="file" accept=".docx,.pdf" required className="block w-full text-sm" />
-          <p className="text-sm text-zinc-600">
-            A DOCX comes back with its headings, tables and styles. A PDF comes back as a plain DOCX.
-          </p>
+          <div className="relative flex min-h-44 flex-col items-center justify-center gap-3 rounded-(--radius-control) border border-dashed border-line-strong bg-sunken px-6 py-10 text-center transition-colors duration-150 hover:border-fg-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+            <FileUp width={20} height={20} className="text-fg-3" />
+            <p className="text-sm text-fg">{fileName ?? "Choose a file or drop it here"}</p>
+            <p className="text-xs text-fg-3">.docx or .pdf, up to {MAX_FILE_MB} MB</p>
+            <label htmlFor="file" className="sr-only">
+              Document, .docx or .pdf, up to {MAX_FILE_MB} MB
+            </label>
+            <input
+              id="file"
+              name="file"
+              type="file"
+              accept=".docx,.pdf"
+              required
+              onChange={(e) => setFileName(e.currentTarget.files?.[0]?.name ?? null)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            />
+          </div>
+          <p className="text-xs text-fg-3">We count the words after the upload and show the price before you pay.</p>
         </div>
       ) : (
         <div className="space-y-2">
-          <label htmlFor="text" className="block text-sm font-medium">
+          <label htmlFor="text" className="block text-sm text-fg">
             Your text
           </label>
           <textarea
@@ -82,19 +113,40 @@ export function NewOrderForm() {
             name="text"
             rows={12}
             required
+            onChange={(e) => setWords(countWords(e.currentTarget.value))}
             className="input"
             placeholder="Paste a report, proposal or email. Leave a blank line between paragraphs."
+            aria-describedby="word-count"
           />
+          <p id="word-count" aria-live="polite" className="text-xs text-fg-3">
+            {words === 0 ? (
+              "We count every word."
+            ) : words > maxWords ? (
+              <span className="text-bad-text">
+                {num(words)} words, over the {num(maxWords)}-word limit
+              </span>
+            ) : (
+              <>
+                <span className="figure text-fg-2">{num(words)}</span> words, about{" "}
+                <span className="figure text-fg-2">{taka(priceBdt(words, per1000))}</span>
+              </>
+            )}
+          </p>
         </div>
       )}
+
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      <button type="submit" className="btn" disabled={pending}>
-        {pending ? "Counting words…" : "Continue to price"}
-      </button>
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-5">
+        <button type="submit" className="btn" disabled={pending}>
+          {pending ? "Counting words…" : "Continue to price"}
+        </button>
+        <p className="text-sm text-fg-3">Nothing is charged until you pay by bKash.</p>
+      </div>
     </form>
   );
 }

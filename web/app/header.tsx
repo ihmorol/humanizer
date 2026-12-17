@@ -1,24 +1,25 @@
 import Link from "next/link";
 import { getUser, isAdmin } from "@/lib/auth";
 import { signOut } from "./actions";
+import { NavLink } from "./client-ui";
 
 export async function Header() {
   const user = await getUser();
   if (!user) {
     return (
-      <Link href="/login" className="text-sm font-medium">
+      <Link href="/login" className="text-sm text-fg-2 transition-colors duration-150 hover:text-fg">
         Sign in
       </Link>
     );
   }
   const admin = await isAdmin();
   return (
-    <nav aria-label="Account" className="flex flex-wrap items-center gap-4 text-sm">
-      <Link href="/new">New order</Link>
-      <Link href="/orders">My orders</Link>
-      {admin && <Link href="/admin">Admin</Link>}
+    <nav aria-label="Account" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+      <NavLink href="/new">New order</NavLink>
+      <NavLink href="/orders">My orders</NavLink>
+      {admin && <NavLink href="/admin">Admin</NavLink>}
       <form action={signOut}>
-        <button type="submit" className="text-zinc-600 hover:text-zinc-900">
+        <button type="submit" className="text-fg-3 transition-colors duration-150 hover:text-fg">
           Sign out
         </button>
       </form>
