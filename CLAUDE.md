@@ -6,5 +6,5 @@
 
 - The skill names in `docs/agents/skills.md` are Claude Code names (for example `superpowers:test-driven-development`). Use them when they are installed. When one is not, follow the rule text in that file. Never skip the step.
 - `/ship` (review, push, watch the PR) and `/steward` (watch an open PR) are typed by the user, never started by Claude (G10.4).
-- The fusion engine today is Claude Code itself: `claude -p` in `worker/fuse.py`. Its allow and deny lists there are the reference for the engine contract (C1 to C7 in `docs/agents/guardrails.md`).
+- The fusion engine today is Claude Code itself: `claude -p` in `worker/engines/claude.py`. Its allow and deny lists there are the reference for the engine contract (C1 to C7 in `docs/agents/guardrails.md`).
 - Not for this project: `humanizer` and `humanlike-writing` (they rewrite in the model's own words, G6.6), and the academic-research (ARS) plugin (G1.1).

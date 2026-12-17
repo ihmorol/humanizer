@@ -13,11 +13,11 @@ import socket
 import sys
 import traceback
 from datetime import datetime, timedelta, timezone
-from functools import partial
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
-from worker.fuse import FuseError, check_job, denied, fuse
+from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
+from worker.fuse import FuseError, check_job, fuser
 from worker.supa import Supabase, SupaError
 from worker.sw_driver import StealthWriter, SWStop
 
@@ -77,6 +77,28 @@ def _stopped_since(job, now):
         return now
 
 
+def _rounds_done(job):
+    """Gated rounds on disk: the order's progress."""
+    return sum(1 for p in Path(job).glob("chunk_*/round-*.txt") if re.fullmatch(r"round-\d+\.txt", p.name))
+
+
+def _paused_since(job, now):
+    """When the fusion engines last stopped this order with no progress since; records
+    `now` on the first pause and again after any round that passed the gate."""
+    f = Path(job) / "paused_since"
+    done = _rounds_done(job)
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+        since, rounds = datetime.fromisoformat(data["since"]), int(data["rounds"])
+    except (OSError, ValueError, KeyError, TypeError):
+        since, rounds = None, -1
+    if since is None or done > rounds:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"since": now.isoformat(), "rounds": done}), encoding="utf-8")
+        return now
+    return since
+
+
 def handle(db, order, job, make_sw, fuse, cfg):
     """One claimed order (status processing): humanize it and send it to review."""
     if order.get("files_deleted_at"):
@@ -109,6 +131,8 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     reached review. Stops at the first SWStop: StealthWriter needs the operator (a login,
     a check, the daily limit); that order resumes on a later pass. An order that keeps
     stopping for STOP_LIMIT (over the word limit, no score) fails and the queue goes on.
+    EnginesPaused (every fusion engine is limited or unreachable) also ends the pass with the order still
+    processing; it fails only after STOP_LIMIT without a new gated round (G8.1).
     now: the clock, for tests."""
     done = 0
     for order in db.orders(status="processing") + db.orders(status="paid"):
@@ -127,6 +151,15 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             _fail(db, order, f"StealthWriter kept stopping for 36 hours: {err}", log)
             (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
             log(f"{order['id']}: failed: StealthWriter kept stopping")
+            continue
+        except (EnginesPaused, EngineLimit, EngineUnavailable) as err:  # G8.1: pause, never fail early
+            t = now or datetime.now(timezone.utc)
+            if t - _paused_since(job, t) < STOP_LIMIT:
+                log(f"{order['id']}: no fusion engine can run now, the order waits: {err}")
+                break
+            _fail(db, order, f"every fusion engine stayed limited for 36 hours: {err}", log)
+            (job / "paused_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
+            log(f"{order['id']}: failed: the fusion engines stayed limited")
             continue
         except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
             if _transient(err):  # network: the order stays processing; the next one goes on
@@ -148,6 +181,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             log(f"{order['id']}: failed: {type(err).__name__}")
             continue
         (job / "stopped_since").unlink(missing_ok=True)
+        (job / "paused_since").unlink(missing_ok=True)
         done += 1
         log(f"{order['id']}: ready for review")
     return done
@@ -209,7 +243,7 @@ def main(argv=None):
         except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
             print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
             cleaned = 0
-        fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
+        fuse_fn = fuser(cfg)
 
         def make_sw(job):
             return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])

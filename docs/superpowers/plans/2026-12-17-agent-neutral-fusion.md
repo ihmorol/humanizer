@@ -86,7 +86,7 @@ def check(original: list[str], fused: list[str], copies: list[dict], terms: list
 
 `copies` are the loaded `v*.json` files: `text`, and `sentences[]` with `shown` and `alternatives`. Sentences come from `textparts.sentences()` in plain mode. Numbers are compared after removing thousands separators ("5,000" equals "5000"). A paragraph identical to its original passes with a `not_humanized` warning. `fuse()` writes `round-N.gate.json` and, on errors, moves the output to `round-N.rejected.txt` and raises `GateError` (a `FuseError`).
 
-- [ ] **Step 1: Write the failing tests** in `worker/tests/test_gate.py`:
+- [x] **Step 1: Write the failing tests** in `worker/tests/test_gate.py`:
   - `test_a_fusion_copied_from_the_copies_passes`
   - `test_a_lost_number_is_an_error` ("$5M" or "12%" missing from the fused paragraph)
   - `test_thousands_separators_do_not_count_as_a_change`
@@ -97,10 +97,10 @@ def check(original: list[str], fused: list[str], copies: list[dict], terms: list
   - `test_a_two_word_fix_passes`
   - `test_an_unchanged_original_paragraph_passes_with_a_warning`
   - in `test_fuse.py`: `test_a_gate_failure_is_never_scored` (a fake StealthWriter counts scans: zero after a gate fail, and the rejected file is kept)
-- [ ] **Step 2: Run them and see them fail:** `python -m pytest worker/tests/test_gate.py worker/tests/test_fuse.py -q`
-- [ ] **Step 3: Implement** `worker/gate.py`, and call it from `fuse()` before returning the paragraphs.
-- [ ] **Step 4: Run all worker tests and the skill tests.** All green.
-- [ ] **Step 5: Commit.** `feat: a deterministic gate checks every fusion before a scan`
+- [x] **Step 2: Run them and see them fail:** `python -m pytest worker/tests/test_gate.py worker/tests/test_fuse.py -q`
+- [x] **Step 3: Implement** `worker/gate.py`, and call it from `fuse()` before returning the paragraphs.
+- [x] **Step 4: Run all worker tests and the skill tests.** All green.
+- [x] **Step 5: Commit.** `feat: a deterministic gate checks every fusion before a scan`
 
 ### Task 2: One prompt for every engine
 
@@ -108,16 +108,16 @@ def check(original: list[str], fused: list[str], copies: list[dict], terms: list
 
 The prompts stop relying on an agent's own skill loading. They name the files to read (`.claude/skills/stealth-humanizer/SKILL.md`, `.claude/skills/stealth-humanizer/references/fusion-rules.md`, and for revise `.claude/skills/stealth-humanizer/references/feedback-loop.md`) and carry the short rules from `worker/prompts/rules.md` (the 12 rules in `docs/agents/humanization-playbook.md`). A rerun after a gate fail adds `{gate_findings}`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `test_prompts_name_files_that_exist`
   - `test_prompts_carry_the_shared_rules` (the rendered text contains `rules.md` word for word)
   - `test_prompts_name_no_engine` (no "Claude", "Codex", "OpenCode", "skill tool")
   - `test_every_placeholder_is_filled` (render with test values, no `{` left)
   - `test_a_retry_prompt_carries_the_gate_findings`
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `feat: one fusion prompt for every engine, rules in one file`
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `feat: one fusion prompt for every engine, rules in one file`
 
 ### Task 3: Engine interface and the Claude adapter
 
@@ -144,11 +144,11 @@ class Engine(Protocol):
 
 The Claude adapter adds `--output-format json` and reads the usage from it. It never passes `--fallback-model` (G8.3).
 
-- [ ] **Step 1: Write the failing tests** (move the Claude tests from `test_fuse.py`, then add): `test_claude_reports_usage_from_json` (a fake `claude` script prints the JSON), `test_claude_never_passes_fallback_model`, `test_claude_version_is_read`, `test_claude_keeps_the_allow_and_deny_lists`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** Behavior stays the same for Claude: the existing fusion tests pass unchanged.
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `refactor: the Claude fusion engine behind one engine interface`
+- [x] **Step 1: Write the failing tests** (move the Claude tests from `test_fuse.py`, then add): `test_claude_reports_usage_from_json` (a fake `claude` script prints the JSON), `test_claude_never_passes_fallback_model`, `test_claude_version_is_read`, `test_claude_keeps_the_allow_and_deny_lists`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** Behavior stays the same for Claude: the existing fusion tests pass unchanged.
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `refactor: the Claude fusion engine behind one engine interface`
 
 ### Task 4: A limit pauses the order (C7, G8.1)
 
@@ -156,11 +156,11 @@ The Claude adapter adds `--output-format json` and reads the usage from it. It n
 
 The adapter raises `EngineLimit` when the exit is non-zero and the output carries a limit marker. Keep the markers in one list in the adapter: "usage limit", "rate limit", "rate_limit_error", "overloaded", "credit balance is too low", HTTP 429 and 529. Every other failure stays an `EngineError`. In `run_orders()`, `EnginesPaused` is handled like `SWStop`: the order stays `processing`, the pass ends with the reason in the log, and the order fails only after 36 hours of pauses (its own `paused_since` file).
 
-- [ ] **Step 1: Write the failing tests:** `test_claude_usage_limit_raises_engine_limit`, `test_claude_other_errors_stay_engine_errors`, `test_a_paused_order_stays_processing`, `test_a_paused_order_fails_after_36_hours`, `test_a_pause_does_not_count_as_a_network_attempt`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `fix: an engine usage limit pauses the order instead of failing it`
+- [x] **Step 1: Write the failing tests:** `test_claude_usage_limit_raises_engine_limit`, `test_claude_other_errors_stay_engine_errors`, `test_a_paused_order_stays_processing`, `test_a_paused_order_fails_after_36_hours`, `test_a_pause_does_not_count_as_a_network_attempt`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `fix: an engine usage limit pauses the order instead of failing it`
 
 ### Task 5: The engine chain, cooldowns and bounded retries (G8.2, G8.8)
 
@@ -168,11 +168,11 @@ The adapter raises `EngineLimit` when the exit is non-zero and the output carrie
 
 Settings: `fusion_engines = ["claude"]` (the order to try), `engine_cooldown_minutes = 60`, and one table per engine (`[engines.claude]`: `cmd`, `timeout_s`, `model`). The cooldowns live in `<jobs_dir>/engine_state.json`. For each round: try engines in order, skipping any in cooldown. An `EngineLimit` puts that engine in cooldown (until `retry_after` when known) and moves on. A gate fail retries once on the same engine with the findings, then moves on. When every engine is in cooldown, raise `EnginesPaused`. When every engine failed the gate, raise `FuseError` with each engine's findings. Each round writes `round-N.meta.json`: engine, model, version, usage, gate result, tries.
 
-- [ ] **Step 1: Write the failing tests:** `test_a_limit_moves_to_the_next_engine`, `test_every_engine_limited_pauses`, `test_an_engine_in_cooldown_is_skipped_until_its_time`, `test_a_gate_fail_retries_once_then_moves_on`, `test_a_gate_fail_on_every_engine_fails_with_the_findings`, `test_round_meta_records_engine_model_and_usage`, `test_unknown_engine_names_are_refused`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `feat: fusion moves to the next engine on a limit and retries a gate fail once`
+- [x] **Step 1: Write the failing tests:** `test_a_limit_moves_to_the_next_engine`, `test_every_engine_limited_pauses`, `test_an_engine_in_cooldown_is_skipped_until_its_time`, `test_a_gate_fail_retries_once_then_moves_on`, `test_a_gate_fail_on_every_engine_fails_with_the_findings`, `test_round_meta_records_engine_model_and_usage`, `test_unknown_engine_names_are_refused`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `feat: fusion moves to the next engine on a limit and retries a gate fail once`
 
 ### Task 6: The parity eval (G9.1, G9.2, G2.4)
 
