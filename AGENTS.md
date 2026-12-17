@@ -104,7 +104,7 @@ For you, the coding agent:
 
 | Agent | Rules it reads | Skills it finds | Notes |
 |---|---|---|---|
-| Claude Code | `CLAUDE.md`, which loads this file | `.claude/skills/` | The current fusion engine (`claude -p` in `worker/fuse.py`) |
+| Claude Code | `CLAUDE.md`, which loads this file | `.claude/skills/` | The current fusion engine (`claude -p` in `worker/engines/claude.py`) |
 | Codex | `AGENTS.md` | `.agents/skills/` (the link) | `codex exec` is a candidate fusion engine: not cleared yet (G9.1) |
 | OpenCode | `AGENTS.md` (wins over `CLAUDE.md`) | `.claude/skills/` and `.agents/skills/` | `opencode run` is a candidate fusion engine: not cleared yet (G9.1) |
 | Any other | Point its rules file at this file | Read `SKILL.md` by path | Same rules, same checks |

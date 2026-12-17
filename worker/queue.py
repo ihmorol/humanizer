@@ -13,13 +13,11 @@ import socket
 import sys
 import traceback
 from datetime import datetime, timedelta, timezone
-from functools import partial
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
 from worker.engines.base import EngineLimit, EnginesPaused
-from worker.engines.claude import denied
-from worker.fuse import FuseError, check_job, fuse
+from worker.fuse import FuseError, check_job, fuser
 from worker.supa import Supabase, SupaError
 from worker.sw_driver import StealthWriter, SWStop
 
@@ -245,7 +243,7 @@ def main(argv=None):
         except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
             print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
             cleaned = 0
-        fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
+        fuse_fn = fuser(cfg)
 
         def make_sw(job):
             return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])

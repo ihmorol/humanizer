@@ -8,12 +8,10 @@ again after a stop: finished steps are skipped.
 """
 import argparse
 import json
-from functools import partial
 from pathlib import Path
 
 from worker import load_config
-from worker.engines.claude import denied
-from worker.fuse import FuseError, check_job, fuse
+from worker.fuse import FuseError, check_job, fuser
 from worker.pipeline import process
 from worker.sw_driver import StealthWriter
 
@@ -29,7 +27,7 @@ def main():
         check_job(args.job)  # before any StealthWriter scan is spent
     except FuseError as err:
         ap.error(f"--job: {err}")
-    fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
+    fuse_fn = fuser(cfg)
     with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
         report = process(args.job, args.input, sw, fuse_fn, cfg)
     print(json.dumps(report, indent=1))

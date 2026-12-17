@@ -1,5 +1,7 @@
 import json
+import re
 import sys
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 
@@ -7,6 +9,7 @@ import pytest
 
 from worker import fuse
 from worker.engines import claude
+from worker.engines.base import EngineError, EngineLimit, EnginesPaused, Usage
 
 FAKE_CLAUDE = r'''
 import re, sys
@@ -56,7 +59,7 @@ def test_read_fused_rejects_a_missing_file(tmp_path):
 
 def test_fuse_runs_claude_and_returns_paragraphs(tmp_path):
     make_job(tmp_path)
-    paras = fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_CLAUDE], timeout=60)
+    paras = fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_CLAUDE], timeout=60)])
     assert paras == ["One.", "Two."]
     assert (tmp_path / "chunk_01" / "round-1.txt").exists()
 
@@ -72,12 +75,12 @@ def test_a_stale_round_file_is_not_accepted(tmp_path):
     make_job(tmp_path)
     write(tmp_path / "chunk_01" / "round-1.txt", "Old.\n\nText.\n")
     with pytest.raises(fuse.FuseError, match="was not written"):
-        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
+        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", "pass"], timeout=60)])
 
 
 def test_round_two_prompt_carries_previous_and_best_scores(tmp_path):
     make_job(tmp_path)
-    fuse.fuse(tmp_path, "chunk_01", 2, 2, {1: 80}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
+    fuse.fuse(tmp_path, "chunk_01", 2, 2, {1: 80}, engines=[claude.Claude([sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)])
     prompt = (tmp_path / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "scored 80% human" in prompt
     assert "round 1 at 80%" in prompt
@@ -87,7 +90,7 @@ def test_a_rejected_round_file_is_moved_aside(tmp_path):
     make_job(tmp_path)
     three = "import re,sys\nout=re.search(r'Output file: (.+)', sys.stdin.read()).group(1).strip()\nopen(out,'w').write('A.\\n\\nB.\\n\\nC.')"
     with pytest.raises(fuse.FuseError):
-        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", three], timeout=60)
+        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", three], timeout=60)])
     assert (tmp_path / "chunk_01" / "round-1.rejected.txt").exists()
     assert not (tmp_path / "chunk_01" / "round-1.txt").exists()
 
@@ -95,7 +98,7 @@ def test_a_rejected_round_file_is_moved_aside(tmp_path):
 def test_prompt_paths_are_absolute_posix_even_for_a_relative_job(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     make_job(tmp_path / "job")
-    fuse.fuse(Path("job"), "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
+    fuse.fuse(Path("job"), "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)])
     prompt = (tmp_path / "job" / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "\\" not in prompt
     assert (tmp_path / "job" / "chunks" / "chunk_01.txt").resolve().as_posix() in prompt
@@ -120,7 +123,7 @@ open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
     import json
     make_job(tmp_path)
-    fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)
+    fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)])
     env = json.loads((tmp_path / "chunk_01" / "seen.env").read_text(encoding="utf-8"))
     assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
     assert env.get("PATH")  # the rest of the environment is kept
@@ -142,7 +145,7 @@ open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 
 def _argv(job, deny):
     make_job(job)
-    fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_ARGV_CLAUDE], timeout=60, deny=deny)
+    fuse.fuse(job, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_ARGV_CLAUDE], timeout=60, deny=deny)])
     import json
     return json.loads((job / "chunk_01" / "seen.argv").read_text(encoding="utf-8"))
 
@@ -159,7 +162,7 @@ def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tm
 def test_fuse_refuses_a_job_folder_inside_the_project():
     from worker import ROOT
     with pytest.raises(fuse.FuseError, match="outside the project folder"):
-        fuse.fuse(ROOT / "jobs" / "x", "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", "pass"], timeout=60)
+        fuse.fuse(ROOT / "jobs" / "x", "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", "pass"], timeout=60)])
 
 
 # The gate (G5.4, G7.2). Synthetic business text (G2.2).
@@ -185,8 +188,8 @@ def test_a_gate_failure_is_never_scored(tmp_path):
     from worker.tests.test_pipeline import FakeSW
     job = make_job(tmp_path, GATE_ORIGINAL, [GATE_COPY])
     sw = FakeSW(job, [95])
-    fuse_fn = partial(fuse.fuse, cmd=engine_writing(BAD), timeout=60)
-    with pytest.raises(fuse.GateError):
+    fuse_fn = partial(fuse.fuse, engines=[claude.Claude(engine_writing(BAD), timeout=60)])
+    with pytest.raises(fuse.FuseError):
         pipeline._rounds(job, "chunk_01", 2, sw, fuse_fn, dict(max_rounds=3, target_human=90))
     assert [c for c in sw.calls if c[0] == "check"] == []
     folder = job / "chunk_01"
@@ -200,14 +203,14 @@ def test_a_gate_failure_is_never_scored(tmp_path):
 def test_a_gate_error_is_a_fuse_error_and_names_no_sentence(tmp_path):
     job = make_job(tmp_path, GATE_ORIGINAL, [GATE_COPY])
     with pytest.raises(fuse.FuseError) as err:
-        fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=engine_writing(BAD), timeout=60)
+        fuse.fuse(job, "chunk_01", 2, 1, {}, engines=[claude.Claude(engine_writing(BAD), timeout=60)])
     assert "new_name" in str(err.value)
     assert "signed off" not in str(err.value)
 
 
 def test_a_passing_round_is_kept_with_its_gate_report(tmp_path):
     job = make_job(tmp_path, GATE_ORIGINAL, [GATE_COPY])
-    paras = fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=engine_writing(GOOD), timeout=60)
+    paras = fuse.fuse(job, "chunk_01", 2, 1, {}, engines=[claude.Claude(engine_writing(GOOD), timeout=60)])
     assert paras == GOOD.strip().split("\n\n")
     folder = job / "chunk_01"
     assert fuse.read_fused(folder / "round-1.txt", 2) == paras
@@ -219,7 +222,7 @@ def test_only_gated_text_becomes_the_round_file(tmp_path):
     # The engine writes a draft. A crash before the gate leaves no round-N.txt, so the
     # pipeline fuses again instead of scanning unchecked text.
     job = make_job(tmp_path)
-    fuse.fuse(job, "chunk_01", 2, 1, {}, cmd=[sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)
+    fuse.fuse(job, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)])
     prompt = (job / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "Output file: " + (job / "chunk_01" / "round-1.draft.txt").resolve().as_posix() in prompt
 
@@ -230,5 +233,169 @@ def test_a_limit_of_the_only_engine_pauses(tmp_path):
     limited = [sys.executable, "-c", "import sys; sys.stdin.read(); print('API Error: 429 rate_limit_error', "
                                      "file=sys.stderr); sys.exit(1)"]
     with pytest.raises(EnginesPaused) as err:
-        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, cmd=limited, timeout=60)
+        fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude(limited, timeout=60)])
     assert isinstance(err.value.__cause__, EngineLimit)
+
+
+# The engine chain (G8.2, G8.8): plain fake engines, no subprocess.
+NOW = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+
+
+class FakeEngine:
+    """Each run takes the next item: text to write as the draft, or an exception to raise."""
+
+    def __init__(self, name, *items):
+        self.name, self.timeout, self.items, self.prompts = name, 60, list(items), []
+
+    def version(self):
+        return "9.9.9"
+
+    def run(self, prompt, job, timeout):
+        self.prompts.append(prompt)
+        item = self.items.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        out = re.search(r"Output file: (.+)", prompt).group(1).strip()
+        Path(out).write_text(item, encoding="utf-8")
+        return Usage(self.name, f"{self.name}-model", "9.9.9", 1.5, 100, 20, 0.01)
+
+
+def gated_job(tmp_path):
+    return make_job(tmp_path / "job", GATE_ORIGINAL, [GATE_COPY])
+
+
+def run_chain(job, *engines, state=None, now=NOW, round_no=1):
+    scores = {r: 80 for r in range(1, round_no)}  # a revise round needs the earlier scores
+    return fuse.fuse(job, "chunk_01", 2, round_no, scores, engines=list(engines), state=state,
+                     cooldown_minutes=60, now=now)
+
+
+def meta(job, round_no=1):
+    return json.loads((job / "chunk_01" / f"round-{round_no}.meta.json").read_text(encoding="utf-8"))
+
+
+def test_a_limit_moves_to_the_next_engine(tmp_path):
+    job, state = gated_job(tmp_path), tmp_path / "engine_state.json"
+    first = FakeEngine("first", EngineLimit("first hit a usage, rate or token limit (usage limit)"))
+    second = FakeEngine("second", GOOD)
+    assert run_chain(job, first, second, state=state) == GOOD.strip().split("\n\n")
+    assert meta(job)["engine"] == "second"
+    until = json.loads(state.read_text(encoding="utf-8"))["first"]["until"]
+    assert datetime.fromisoformat(until) == NOW + timedelta(minutes=60)
+
+
+def test_a_limit_with_a_reset_time_cools_down_until_then(tmp_path):
+    job, state = gated_job(tmp_path), tmp_path / "engine_state.json"
+    reset = NOW + timedelta(hours=3)
+    run_chain(job, FakeEngine("first", EngineLimit("limit", retry_after=reset)), FakeEngine("second", GOOD),
+              state=state)
+    assert datetime.fromisoformat(json.loads(state.read_text(encoding="utf-8"))["first"]["until"]) == reset
+
+
+def test_every_engine_limited_pauses(tmp_path):
+    job = gated_job(tmp_path)
+    with pytest.raises(EnginesPaused) as err:
+        run_chain(job, FakeEngine("first", EngineLimit("limit")), FakeEngine("second", EngineLimit("limit")),
+                  state=tmp_path / "engine_state.json")
+    assert "first" in str(err.value) and "second" in str(err.value)
+    assert not (job / "chunk_01" / "round-1.txt").exists()
+
+
+def test_an_engine_in_cooldown_is_skipped_until_its_time(tmp_path):
+    job, state = gated_job(tmp_path), tmp_path / "engine_state.json"
+    state.write_text(json.dumps({"first": {"until": (NOW + timedelta(minutes=30)).isoformat()}}), encoding="utf-8")
+    first, second = FakeEngine("first", GOOD), FakeEngine("second", GOOD)
+    run_chain(job, first, second, state=state)
+    assert (len(first.prompts), len(second.prompts)) == (0, 1)
+    first, second = FakeEngine("first", GOOD), FakeEngine("second", GOOD)
+    run_chain(job, first, second, state=state, now=NOW + timedelta(minutes=31), round_no=2)
+    assert (len(first.prompts), len(second.prompts)) == (1, 0)
+
+
+def test_a_gate_fail_retries_once_then_moves_on(tmp_path):
+    job = gated_job(tmp_path)
+    first, second = FakeEngine("first", BAD, BAD), FakeEngine("second", GOOD)
+    assert run_chain(job, first, second) == GOOD.strip().split("\n\n")
+    assert len(first.prompts) == 2 and len(second.prompts) == 1
+    assert "new_name" not in first.prompts[0]
+    assert "new_name: S1: Contoso" in first.prompts[1]  # the retry carries the gate's findings
+    assert "new_name" not in second.prompts[0]  # the next engine starts clean
+    assert [t["result"] for t in meta(job)["tries"]] == ["gate_fail", "gate_fail", "pass"]
+    folder = job / "chunk_01"
+    assert (folder / "round-1.rejected.txt").read_text(encoding="utf-8") == BAD
+    assert (folder / "round-1.rejected-2.txt").read_text(encoding="utf-8") == BAD
+
+
+def test_a_retry_that_passes_stays_on_the_same_engine(tmp_path):
+    job = gated_job(tmp_path)
+    first, second = FakeEngine("first", BAD, GOOD), FakeEngine("second")
+    run_chain(job, first, second)
+    assert len(first.prompts) == 2 and second.prompts == []
+    assert meta(job)["engine"] == "first"
+
+
+def test_a_gate_fail_on_every_engine_fails_with_the_findings(tmp_path):
+    job = gated_job(tmp_path)
+    with pytest.raises(fuse.FuseError) as err:
+        run_chain(job, FakeEngine("first", BAD, BAD), FakeEngine("second", BAD, BAD))
+    assert not isinstance(err.value, EnginesPaused)
+    text = str(err.value)
+    assert "first" in text and "second" in text and "new_name" in text
+    assert "signed off" not in text  # findings name tokens, never sentences
+
+
+def test_an_engine_error_moves_on_without_a_retry(tmp_path):
+    job = gated_job(tmp_path)
+    first, second = FakeEngine("first", EngineError("first timed out after 60 s")), FakeEngine("second", GOOD)
+    run_chain(job, first, second)
+    assert len(first.prompts) == 1 and meta(job)["engine"] == "second"
+    with pytest.raises(fuse.FuseError, match="timed out"):
+        run_chain(gated_job(tmp_path / "b"), FakeEngine("first", EngineError("first timed out after 60 s")))
+
+
+def test_spent_engines_stay_spent_until_the_limited_one_is_back(tmp_path):
+    # One engine failed the gate twice, the other is limited: the order pauses. The next
+    # pass does not spend the failed engine again (G8.8).
+    job, state = gated_job(tmp_path), tmp_path / "engine_state.json"
+    first = FakeEngine("first", BAD, BAD)
+    with pytest.raises(EnginesPaused):
+        run_chain(job, first, FakeEngine("second", EngineLimit("limit")), state=state)
+    again = FakeEngine("first", GOOD)
+    with pytest.raises(EnginesPaused):
+        run_chain(job, again, FakeEngine("second", GOOD), state=state, now=NOW + timedelta(minutes=15))
+    assert again.prompts == []
+    second = FakeEngine("second", GOOD)
+    run_chain(job, FakeEngine("first"), second, state=state, now=NOW + timedelta(minutes=61))
+    assert meta(job)["engine"] == "second"
+
+
+def test_round_meta_records_engine_model_and_usage(tmp_path):
+    job = gated_job(tmp_path)
+    run_chain(job, FakeEngine("first", GOOD))
+    m = meta(job)
+    assert (m["engine"], m["model"], m["version"]) == ("first", "first-model", "9.9.9")
+    assert m["usage"]["input_tokens"] == 100 and m["usage"]["cost_usd"] == 0.01
+    assert m["gate"]["ok"] is True
+    assert m["tries"][0]["engine"] == "first" and m["tries"][0]["at"] == NOW.isoformat()
+
+
+def test_fuser_builds_the_chain_from_the_config(tmp_path):
+    from worker import load_config
+    f = tmp_path / "c.toml"
+    f.write_text(f'jobs_dir = "{(tmp_path / "jobs").as_posix()}"\nengine_cooldown_minutes = 30\n'
+                 '[engines.claude]\ncmd = ["my-claude"]\ntimeout_s = 99\nmodel = "claude-opus-5-5"\n',
+                 encoding="utf-8")
+    fn = fuse.fuser(load_config(f))
+    (engine,) = fn.keywords["engines"]
+    assert (engine.name, engine.cmd, engine.timeout, engine.model) == ("claude", ["my-claude"], 99, "claude-opus-5-5")
+    assert fn.keywords["state"] == tmp_path / "jobs" / "engine_state.json"
+    assert fn.keywords["cooldown_minutes"] == 30
+
+
+def test_a_retry_after_a_pause_still_carries_the_findings(tmp_path):
+    job, state = gated_job(tmp_path), tmp_path / "engine_state.json"
+    with pytest.raises(EnginesPaused):
+        run_chain(job, FakeEngine("first", BAD, EngineLimit("limit")), state=state)
+    back = FakeEngine("first", GOOD)
+    run_chain(job, back, state=state, now=NOW + timedelta(minutes=61))
+    assert "new_name: S1: Contoso" in back.prompts[0]

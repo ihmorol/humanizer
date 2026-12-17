@@ -1,11 +1,14 @@
-"""The engine-neutral fusion driver: render one prompt, run an engine, gate its output."""
+"""The engine-neutral fusion driver: render one prompt, run the first available engine,
+gate its output, retry once, move to the next engine, or pause (G8.1, G8.2, G8.8)."""
 import json
 import re
+from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
-from worker import ROOT, gate
-from worker.engines.base import EngineLimit, EnginesPaused, FuseError
-from worker.engines.claude import DENIED, Claude
+from worker import ROOT, engines as engine_registry, gate
+from worker.engines.base import EngineError, EngineLimit, EnginesPaused, FuseError
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 
@@ -82,10 +85,11 @@ def load_terms(path):
             if ln.strip() and not ln.startswith("#")]
 
 
-def check_round(job, chunk, round_no, n_paras):
+def check_round(job, chunk, round_no, n_paras, try_no=1):
     """Gate the engine's draft of a round. A pass becomes round-N.txt; a fail is kept as
-    round-N.rejected.txt and raises GateError. Either way round-N.gate.json holds the
-    report. Only this function writes round-N.txt, so nothing unchecked is ever scored."""
+    round-N.rejected.txt (round-N.rejected-2.txt for a later try) and raises GateError.
+    Either way round-N.gate.json holds the report. Only this function writes round-N.txt,
+    so nothing unchecked is ever scored."""
     folder = job / chunk
     draft = folder / f"round-{round_no}.draft.txt"
     try:
@@ -99,16 +103,79 @@ def check_round(job, chunk, round_no, n_paras):
                                                         encoding="utf-8")
     if not report.ok:
         if draft.exists():  # kept for the operator, never scored or delivered (G7.2)
-            draft.replace(folder / f"round-{round_no}.rejected.txt")
+            suffix = "" if try_no == 1 else f"-{try_no}"
+            draft.replace(folder / f"round-{round_no}.rejected{suffix}.txt")
         raise GateError(round_no, report)
     draft.replace(folder / f"round-{round_no}.txt")
-    return paras
+    return paras, report
 
 
-def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout, deny=DENIED):
+def _save(path, data):
+    """Through a temporary file: a crash mid-write must not leave broken JSON behind."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _load(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+class Cooldowns:
+    """Which engines rest until when, kept in <jobs_dir>/engine_state.json (or in memory
+    when path is None). A limited engine rests until its reset time, else for the cooldown."""
+
+    def __init__(self, path):
+        self.path = Path(path) if path else None
+        self.data = (_load(self.path) if self.path else None) or {}
+
+    def until(self, name):
+        try:
+            return datetime.fromisoformat(self.data[name]["until"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def rest(self, name, until):
+        self.data[name] = {"until": until.isoformat()}
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            _save(self.path, self.data)
+
+
+MAX_TRIES = 2  # per engine and round: one try, then one retry with the gate's findings (G8.8)
+
+
+def _spent(tries):
+    """An engine is done with a round after two gate fails or one crash, timeout or bad exit."""
+    results = [t.get("result") for t in tries]
+    return results.count("gate_fail") >= MAX_TRIES or "error" in results
+
+
+def _failure(round_no, tries):
+    """Why every engine failed: per engine its last try, with the gate's findings (tokens only)."""
+    lines = [f"round {round_no}: every fusion engine failed"]
+    for name in dict.fromkeys(t["engine"] for t in tries):
+        last = [t for t in tries if t["engine"] == name][-1]
+        lines.append(f"{name}: {last.get('result')}")
+        lines.append(last.get("findings") or last.get("detail") or "")
+    return "\n".join(ln for ln in lines if ln)
+
+
+def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_minutes=60, now=None):
     """Write round `round_no` of a chunk and return its paragraphs. scores: {round: % human}.
-    deny: the --disallowedTools rules, normally engines.claude.denied(cfg)."""
+    engines: the chain, in the order to try (fusion_engines). state: engine_state.json.
+
+    Each engine gets the same prompt (C6) and its draft goes through the gate. A gate fail
+    retries once on the same engine with the findings, then the next engine. A limit rests
+    that engine and moves on. When every engine left is resting, EnginesPaused (the order
+    waits); when every engine failed, FuseError with each engine's findings. The round's
+    tries are kept in round-N.meta.json, so a paused round never spends an engine twice."""
     job = check_job(job)  # resolved: an engine's shell may be Git Bash, it needs absolute POSIX paths
+    clock = (lambda: now) if now else (lambda: datetime.now(timezone.utc))
     folder = job / chunk
     out = folder / f"round-{round_no}.txt"
     draft = folder / f"round-{round_no}.draft.txt"  # the engine writes here; the gate decides
@@ -116,16 +183,71 @@ def fuse(job, chunk, n_paras, round_no, scores, cmd, timeout, deny=DENIED):
                   copies=folder.as_posix(), log=(folder / "log.md").as_posix(), out=draft.as_posix(),
                   terms=(job / "terms.txt").as_posix())
     if round_no == 1:
-        prompt = render("fuse", **values)
+        name = "fuse"
     else:
+        name = "revise"
         best = max(scores, key=lambda r: (scores[r], -r))
-        prompt = render("revise", **values, round=round_no, prev=round_no - 1,
-                        prev_score=scores[round_no - 1], best=best, best_score=scores[best])
-    # Files left by an earlier try must not pass as new output.
-    out.unlink(missing_ok=True)
-    draft.unlink(missing_ok=True)
-    try:
-        Claude(cmd, timeout, deny).run(prompt, job, timeout)
-    except EngineLimit as err:  # the only engine is limited: the order pauses (G8.1)
-        raise EnginesPaused(f"every fusion engine is limited: {err}") from err
-    return check_round(job, chunk, round_no, n_paras)
+        values.update(round=round_no, prev=round_no - 1, prev_score=scores[round_no - 1],
+                      best=best, best_score=scores[best])
+    meta_path = folder / f"round-{round_no}.meta.json"
+    meta = _load(meta_path) or {"round": round_no, "tries": []}
+    cooldowns = Cooldowns(state)
+    resting, last_limit = [], None
+    for engine in engines:
+        until = cooldowns.until(engine.name)
+        if until and until > clock():
+            resting.append(f"{engine.name} until {until:%Y-%m-%d %H:%M} UTC")
+            continue
+        mine = [t for t in meta["tries"] if t["engine"] == engine.name]
+        while not _spent(mine):
+            fails = [t for t in mine if t.get("result") == "gate_fail"]
+            findings = fails[-1].get("findings") if fails else None  # for the one retry
+            # Files left by an earlier try must not pass as new output.
+            out.unlink(missing_ok=True)
+            draft.unlink(missing_ok=True)
+            tried = {"engine": engine.name, "at": clock().isoformat()}
+            mine.append(tried)
+            meta["tries"].append(tried)
+            try:
+                usage = engine.run(render(name, gate_findings=findings, **values), job, engine.timeout)
+            except EngineLimit as err:
+                t = clock()
+                until = err.retry_after if err.retry_after and err.retry_after > t else \
+                    t + timedelta(minutes=cooldown_minutes)
+                cooldowns.rest(engine.name, until)
+                resting.append(f"{engine.name} until {until:%Y-%m-%d %H:%M} UTC")
+                last_limit = err
+                tried.update(result="limit", detail=str(err))
+                _save(meta_path, meta)
+                break
+            except EngineError as err:  # a crash or timeout: no retry, the next engine
+                tried.update(result="error", detail=str(err))
+                _save(meta_path, meta)
+                continue
+            tried["usage"] = asdict(usage)
+            gate_fails = sum(t.get("result") == "gate_fail" for t in meta["tries"])
+            try:
+                paras, report = check_round(job, chunk, round_no, n_paras, try_no=gate_fails + 1)
+            except GateError as err:
+                tried.update(result="gate_fail", gate=err.report.to_dict(),
+                             findings=gate.Report(errors=err.report.errors).text())
+                _save(meta_path, meta)
+                continue
+            tried.update(result="pass", gate=report.to_dict())
+            meta.update(engine=engine.name, model=usage.model, version=usage.version, usage=asdict(usage),
+                        gate=report.to_dict())
+            _save(meta_path, meta)
+            return paras
+    if resting:  # a later pass can try the resting engines (G8.1)
+        raise EnginesPaused("every fusion engine is limited: " + ", ".join(resting)) from last_limit
+    failed = _failure(round_no, meta["tries"])
+    if meta_path.exists():  # an admin retry of the order starts this round afresh
+        meta_path.replace(folder / f"round-{round_no}.failed.meta.json")
+    raise FuseError(failed)
+
+
+def fuser(cfg):
+    """fuse() with the engine chain, cooldowns and state file from the worker config."""
+    chain = [engine_registry.get(n, cfg) for n in cfg["fusion_engines"]]
+    return partial(fuse, engines=chain, state=Path(cfg["jobs_dir"]) / "engine_state.json",
+                   cooldown_minutes=cfg["engine_cooldown_minutes"])

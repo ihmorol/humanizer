@@ -23,8 +23,11 @@ DEFAULTS = {
     "chunk_max": 1000,
     "browser_profile": str(Path.home() / ".humanizer" / "sw-profile"),
     "headless": False,
-    "claude_cmd": [shutil.which("claude") or "claude"],
-    "claude_timeout_s": 1800,
+    "claude_cmd": [shutil.which("claude") or "claude"],  # older name of [engines.claude] cmd
+    "claude_timeout_s": 1800,                            # older name of [engines.claude] timeout_s
+    "fusion_engines": ["claude"],  # the order to try; only engines that passed parity (G8.2, G9.1)
+    "engine_cooldown_minutes": 60,  # a limited engine rests this long, unless it says when it resets
+    "engines": {},  # per engine: [engines.<name>] cmd, timeout_s, model
     "supabase_url": "",
     "secret_key_file": str(Path.home() / ".humanizer" / "supabase_secret_key"),
     "jobs_dir": str(Path.home() / "humanizer-jobs"),  # outside the project: Claude may not write there
@@ -41,6 +44,8 @@ def load_config(path=ROOT / "worker" / "config.toml"):
         if unknown:
             raise ValueError(f"{path.name}: unknown settings: {', '.join(unknown)}")
         cfg.update(extra)
+        from worker.engines import validate
+        validate(cfg, path.name)
     return cfg
 
 

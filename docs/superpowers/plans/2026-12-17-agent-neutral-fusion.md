@@ -168,11 +168,11 @@ The adapter raises `EngineLimit` when the exit is non-zero and the output carrie
 
 Settings: `fusion_engines = ["claude"]` (the order to try), `engine_cooldown_minutes = 60`, and one table per engine (`[engines.claude]`: `cmd`, `timeout_s`, `model`). The cooldowns live in `<jobs_dir>/engine_state.json`. For each round: try engines in order, skipping any in cooldown. An `EngineLimit` puts that engine in cooldown (until `retry_after` when known) and moves on. A gate fail retries once on the same engine with the findings, then moves on. When every engine is in cooldown, raise `EnginesPaused`. When every engine failed the gate, raise `FuseError` with each engine's findings. Each round writes `round-N.meta.json`: engine, model, version, usage, gate result, tries.
 
-- [ ] **Step 1: Write the failing tests:** `test_a_limit_moves_to_the_next_engine`, `test_every_engine_limited_pauses`, `test_an_engine_in_cooldown_is_skipped_until_its_time`, `test_a_gate_fail_retries_once_then_moves_on`, `test_a_gate_fail_on_every_engine_fails_with_the_findings`, `test_round_meta_records_engine_model_and_usage`, `test_unknown_engine_names_are_refused`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests.**
-- [ ] **Step 5: Commit.** `feat: fusion moves to the next engine on a limit and retries a gate fail once`
+- [x] **Step 1: Write the failing tests:** `test_a_limit_moves_to_the_next_engine`, `test_every_engine_limited_pauses`, `test_an_engine_in_cooldown_is_skipped_until_its_time`, `test_a_gate_fail_retries_once_then_moves_on`, `test_a_gate_fail_on_every_engine_fails_with_the_findings`, `test_round_meta_records_engine_model_and_usage`, `test_unknown_engine_names_are_refused`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests.**
+- [x] **Step 5: Commit.** `feat: fusion moves to the next engine on a limit and retries a gate fail once`
 
 ### Task 6: The parity eval (G9.1, G9.2, G2.4)
 

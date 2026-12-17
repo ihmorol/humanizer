@@ -51,3 +51,28 @@ def test_missing_or_empty_secret(tmp_path):
     (tmp_path / "empty").write_text("\n", encoding="utf-8")
     with pytest.raises(ValueError, match="is empty"):
         read_secret({"secret_key_file": str(tmp_path / "empty")})
+
+
+def test_the_engine_chain_has_defaults(tmp_path):
+    cfg = load_config(tmp_path / "none.toml")
+    assert cfg["fusion_engines"] == ["claude"]
+    assert cfg["engine_cooldown_minutes"] == 60
+    assert cfg["engines"] == {}
+
+
+@pytest.mark.parametrize("text, bad", [
+    ('fusion_engines = ["claude", "gpt-free"]\n', "gpt-free"),
+    ('[engines.gpt-free]\ncmd = ["x"]\n', "gpt-free"),
+    ('[engines.claude]\nfallback_model = "small"\n', "fallback_model"),
+    ('fusion_engines = []\n', "fusion_engines"),
+])
+def test_unknown_engine_names_are_refused(tmp_path, text, bad):
+    f = tmp_path / "c.toml"
+    f.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=bad):
+        load_config(f)
+
+
+def test_the_example_config_loads():
+    cfg = load_config(ROOT / "worker" / "config.example.toml")
+    assert cfg["fusion_engines"] == ["claude"]
