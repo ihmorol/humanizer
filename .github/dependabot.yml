@@ -12,3 +12,10 @@ updates:
     directory: /web
     schedule:
       interval: monthly
+    ignore:
+      # Types follow the Node we run (24 in CI). Move this with the Node version.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint does not run on TypeScript 7 yet, so lint fails. Lift this when it does.
+      - dependency-name: typescript
+        versions: [">=7"]
