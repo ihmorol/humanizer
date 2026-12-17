@@ -17,7 +17,7 @@ npm run build
 ## One-time setup (owner)
 
 1. **Supabase project.** Create one at supabase.com (region close to Bangladesh, e.g. Singapore). From Project Settings → API Keys copy the project URL, the publishable key and a secret key into `.env.local` (and later into Vercel).
-2. **Database.** In the SQL editor, run `supabase/migrations/20261214120000_orders.sql` once. Then make yourself admin with your Google address in lower case:
+2. **Database.** In the SQL editor, run each file in `supabase/migrations/` once, oldest first. Then make yourself admin with your Google address in lower case:
    `insert into public.admins (email) values ('you@gmail.com');`
 3. **Google OAuth client.** Google Cloud Console → APIs & Services → OAuth consent screen: External, app name, support email, publish. Credentials → Create OAuth client ID → Web application. Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
 4. **Supabase Auth.** Authentication → Sign In / Providers: enable Google with that client ID and secret. Turn off Email and every other provider, so Google is the only way in. Authentication → URL Configuration: Site URL `https://<your-app>.vercel.app`; Redirect URLs `https://<your-app>.vercel.app/**` and `http://localhost:3000/**` (the app adds `?next=...` to `/auth/callback`, and Supabase matches the allow list as globs).
