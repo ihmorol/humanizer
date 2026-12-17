@@ -11,3 +11,12 @@ headless = false      # StealthWriter may refuse headless Chrome
 # Set claude_cmd only if `claude` is not found on PATH.
 # claude_cmd = ["C:/Users/YOU/bin/claude.cmd"]              # output of: python -c "import shutil; print(shutil.which('claude'))"
 claude_timeout_s = 1800
+
+# Plan 3: the order queue (python -m worker.queue)
+supabase_url = "https://YOUR-PROJECT-REF.supabase.co"
+# The Supabase secret key goes in a file OUTSIDE this project folder (never in git, never in an env var).
+# secret_key_file = "C:/Users/YOU/.humanizer/supabase_secret_key"
+# Where order folders go; default: ~/humanizer-jobs. Must be OUTSIDE this project folder:
+# during fusion Claude may not write anywhere in the project. Not under ~/.humanizer either (Claude may not read there).
+# jobs_dir = "E:/humanizer-jobs"
+retention_days = 14
