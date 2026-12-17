@@ -44,7 +44,7 @@ import json
 import re
 from pathlib import Path
 
-from textparts import plain, prose_paragraphs, sentences
+from textparts import jailed, plain, prose_paragraphs, sentences
 
 STOP = set("""a an the of to in on at by for with from and or but if then so as is are was were be been
 being it its this that these those we our they their there here which who what when where than
@@ -190,15 +190,17 @@ def main():
     ap.add_argument("--terms", type=Path, help="freeze list (one term per line): flags candidates that lost a term")
     ap.add_argument("--scores", type=Path,
                     help="scores.json from split_copies.py (default: scores.json next to the copies, if any)")
-    ap.add_argument("--hard-words", type=Path,
-                    default=Path(__file__).resolve().parent.parent / "references" / "hard-words.txt")
+    ap.add_argument("--hard-words", type=Path, help="default: the skill's references/hard-words.txt")
     args = ap.parse_args()
+    score_file = args.scores or args.versions[0].parent / "scores.json"
+    args.original, args.out, args.terms, score_file, args.hard_words, *args.versions = jailed(
+        args.original, args.out, args.terms, score_file, args.hard_words, *args.versions)
+    args.hard_words = args.hard_words or Path(__file__).resolve().parent.parent / "references" / "hard-words.txt"
     terms = []
     if args.terms and args.terms.exists():
         terms = [(t.strip(), term_pattern(t.strip())) for t in args.terms.read_text(encoding="utf-8").splitlines()
                  if t.strip() and not t.startswith("#")]
     user_scores = {}
-    score_file = args.scores or args.versions[0].parent / "scores.json"
     if score_file.exists():
         user_scores = json.loads(score_file.read_text(encoding="utf-8"))
 

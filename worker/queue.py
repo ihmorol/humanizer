@@ -1,0 +1,225 @@
+"""Take paid orders from Supabase, humanize them, and hand them back for review.
+
+    python -m worker.queue            one pass: retention, then every waiting order
+
+Windows Task Scheduler runs a pass every 15 minutes (worker/schedule.ps1). One
+worker at a time; an order stopped half way resumes on the next pass.
+"""
+import argparse
+import json
+import re
+import shutil
+import socket
+import sys
+import traceback
+from datetime import datetime, timedelta, timezone
+from functools import partial
+from pathlib import Path
+
+from worker import ROOT, load_config, pipeline, read_secret
+from worker.fuse import FuseError, check_job, denied, fuse
+from worker.supa import Supabase, SupaError
+from worker.sw_driver import StealthWriter, SWStop
+
+EXT = {"docx": "docx", "pdf": "pdf", "text": "txt"}
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+WORD_SLACK = 1.10  # the web app counts with mammoth/unpdf, the worker with python-docx/pypdf
+
+
+def checks(log):
+    """The last "Things to check" list in a chunk's log.md, for the operator."""
+    if not log.exists():
+        return ""
+    parts = re.split(r"(?im)^[#*\-\d.\s]*things to check[*:\s]*", log.read_text(encoding="utf-8"))
+    if len(parts) < 2:
+        return ""
+    return re.split(r"(?m)^#", parts[-1], maxsplit=1)[0].strip()[:2000]
+
+
+def _fail(db, order, reason, log=print):
+    if db.update_order(order["id"], "processing", {"status": "failed", "fail_reason": reason[:300]}) is None:
+        log(f"{order['id']}: could not mark failed, it left processing meanwhile")
+
+
+def _transient(err):
+    """Worth retrying next pass: transport errors, 408, 429, 5xx, a dropped connection."""
+    if isinstance(err, SupaError):
+        return err.status is None or err.status in (408, 429) or err.status >= 500
+    return isinstance(err, (ConnectionError, TimeoutError))
+
+
+MAX_ATTEMPTS = 5  # network failures of one order before it is failed
+
+
+def _attempt(job):
+    """Count one more network failure of this order in its job folder; returns the count."""
+    f = Path(job) / "attempts.txt"
+    try:
+        n = int(f.read_text(encoding="utf-8")) + 1
+    except (OSError, ValueError):
+        n = 1
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(str(n), encoding="utf-8")
+    return n
+
+
+STOP_LIMIT = timedelta(hours=36)  # longer than the daily-limit reset: the order itself is the problem
+
+
+def _stopped_since(job, now):
+    """When StealthWriter first stopped on this order; records `now` on the first stop."""
+    f = Path(job) / "stopped_since"
+    try:
+        return datetime.fromisoformat(f.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(now.isoformat(), encoding="utf-8")
+        return now
+
+
+def handle(db, order, job, make_sw, fuse, cfg):
+    """One claimed order (status processing): humanize it and send it to review."""
+    if order.get("files_deleted_at"):
+        raise ValueError("the files were deleted after 14 days")
+    job.mkdir(parents=True, exist_ok=True)
+    src = job / f"input.{EXT[order['kind']]}"
+    if not src.exists():  # via .tmp: a torn write must not pass as the input next pass
+        tmp = src.with_name(src.name + ".tmp")
+        tmp.write_bytes(db.download("inputs", order["input_path"]))
+        tmp.replace(src)
+    pipeline.prepare(job, src, cfg)
+    words = pipeline.source_words(job)
+    if words > order["words"] * WORD_SLACK + 20:
+        raise ValueError(f"the file has {words} words but was priced for {order['words']}")
+    if not (job / "report.json").exists():
+        with make_sw(job) as sw:
+            pipeline.process(job, src, sw, fuse, cfg)
+    report = json.loads((job / "report.json").read_text(encoding="utf-8"))
+    for row in report["chunks"]:
+        row["checks"] = checks(job / row["chunk"] / "log.md")
+    out = f"{order['user_id']}/{order['id']}.docx"
+    db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
+    if db.update_order(order["id"], "processing",
+                       {"status": "review", "output_path": out, "score": report["score"], "report": report}) is None:
+        raise RuntimeError("the order left processing meanwhile")
+
+
+def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
+    """Resume processing orders, then claim paid ones, oldest first. Returns how many
+    reached review. Stops at the first SWStop: StealthWriter needs the operator (a login,
+    a check, the daily limit); that order resumes on a later pass. An order that keeps
+    stopping for STOP_LIMIT (over the word limit, no score) fails and the queue goes on.
+    now: the clock, for tests."""
+    done = 0
+    for order in db.orders(status="processing") + db.orders(status="paid"):
+        if order["status"] == "paid":
+            order = db.update_order(order["id"], "paid", {"status": "processing"})
+            if order is None:  # an admin changed it meanwhile
+                continue
+        job = Path(jobs_dir) / order["id"]
+        try:
+            handle(db, order, job, make_sw, fuse, cfg)
+        except SWStop as err:  # usually the account's: the order stays processing, resumes next pass
+            t = now or datetime.now(timezone.utc)
+            if t - _stopped_since(job, t) < STOP_LIMIT:
+                log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
+                break
+            _fail(db, order, f"StealthWriter kept stopping for 36 hours: {err}", log)
+            (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
+            log(f"{order['id']}: failed: StealthWriter kept stopping")
+            continue
+        except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
+            if _transient(err):  # network: the order stays processing; the next one goes on
+                n = _attempt(job)
+                if n < MAX_ATTEMPTS:
+                    log(f"{order['id']}: network error, try {n} of {MAX_ATTEMPTS}, again next pass: {err}")
+                    continue
+                reason = f"gave up after {MAX_ATTEMPTS} attempts: {(str(err) or type(err).__name__)[:200]}"
+            elif isinstance(err, (ValueError, SupaError)):
+                reason = str(err) or type(err).__name__
+            else:  # may quote the customer's document: keep it out of the database
+                reason = f"{type(err).__name__}: see the worker log"
+                try:
+                    (job / "error.txt").write_text(f"{type(err).__name__}: {err}\n", encoding="utf-8")
+                except OSError:
+                    pass
+            _fail(db, order, reason, log)
+            (job / "attempts.txt").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
+            log(f"{order['id']}: failed: {type(err).__name__}")
+            continue
+        (job / "stopped_since").unlink(missing_ok=True)
+        done += 1
+        log(f"{order['id']}: ready for review")
+    return done
+
+
+def sweep(db, jobs_dir, days, now=None, log=print):
+    """Delete customer files `days` after the order: storage objects, the local job
+    folder, and uploads that never became an order. Returns how many orders were cleaned.
+    Every step is idempotent and files_deleted_at is set last, so a crash just means the
+    next pass repeats the removals."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=days)
+    expired = db.expired_orders(cutoff.isoformat())
+    for o in expired:
+        db.remove("inputs", [o["input_path"]])
+        if o.get("output_path"):
+            db.remove("outputs", [o["output_path"]])
+        job = Path(jobs_dir) / o["id"]
+        shutil.rmtree(job, ignore_errors=True)
+        if job.exists():  # a file held open (Word, an editor): the next pass tries again
+            log(f"{o['id']}: job folder not fully deleted, retried next pass")
+            continue
+        db.set_files_deleted(o["id"], now.isoformat())
+    used = db.input_paths()
+    for folder in db.list("inputs"):
+        for obj in db.list("inputs", folder["name"]):
+            path = f"{folder['name']}/{obj['name']}"
+            # no created_at: age unknown, so keep it (an upload may be in progress)
+            if obj.get("id") and obj.get("created_at") and path not in used \
+                    and datetime.fromisoformat(obj["created_at"]) < cutoff:
+                db.remove("inputs", [path])
+    return len(expired)
+
+
+LOCK_PORT = 8764  # holding this port is the lock: the OS frees it if the worker crashes
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", type=Path)
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config) if args.config else load_config()
+    if not cfg["supabase_url"]:
+        sys.exit("set supabase_url in worker/config.toml")
+    try:
+        check_job(cfg["jobs_dir"])
+    except FuseError as err:
+        sys.exit(f"jobs_dir: {err}")
+    lock = socket.socket()
+    try:
+        lock.bind(("127.0.0.1", LOCK_PORT))
+    except OSError:
+        print("another worker is running")
+        return 0
+    try:
+        db = Supabase(cfg["supabase_url"], read_secret(cfg))
+        try:
+            cleaned = sweep(db, cfg["jobs_dir"], cfg["retention_days"])
+        except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
+            print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
+            cleaned = 0
+        fuse_fn = partial(fuse, cmd=cfg["claude_cmd"], timeout=cfg["claude_timeout_s"], deny=denied(cfg))
+
+        def make_sw(job):
+            return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])
+
+        done = run_orders(db, cfg["jobs_dir"], make_sw, fuse_fn, cfg)
+        print(f"retention: {cleaned} order(s) cleaned; {done} order(s) ready for review")
+        return 0
+    finally:
+        lock.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

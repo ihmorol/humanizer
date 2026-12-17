@@ -1,6 +1,7 @@
 """Shared helpers: split LaTeX or plain prose into paragraphs and sentences."""
 import os
 import re
+from pathlib import Path
 
 # Abbreviations whose period does not end a sentence.
 ABBREVIATIONS = {
@@ -26,6 +27,37 @@ CAPTION_START = re.compile(r"\\caption\*?\{")
 def plain():
     """True when STEALTH_PLAIN=1: plain prose, where $ is money, not LaTeX math."""
     return os.environ.get("STEALTH_PLAIN") == "1"
+
+
+def _native(p):
+    """Git Bash may hand over /e/x for E:/x; Python on Windows would read that as E:\\e\\x."""
+    p = str(p)
+    if os.name == "nt":
+        p = p.replace("\\", "/")  # argparse's Path("/e/x") already reads back with backslashes
+        if re.match(r"/[a-zA-Z](/|$)", p):
+            p = p[1] + ":/" + p[3:]
+    return Path(p)
+
+
+def jailed(*paths):
+    """With STEALTH_JAIL set (the worker sets it to the job folder during fusion), every
+    path must resolve inside that folder, or the script exits. Returns the resolved paths:
+    use them, so what was checked is what gets read or written. None stays None.
+    Without STEALTH_JAIL the paths come back unchanged."""
+    jail = os.environ.get("STEALTH_JAIL")
+    if not jail:
+        return list(paths)
+    root = _native(jail).resolve()
+    out = []
+    for p in paths:
+        if p is None:
+            out.append(None)
+            continue
+        real = _native(p).resolve()
+        if not real.is_relative_to(root):
+            raise SystemExit(f"{p} is outside the job folder {root} (STEALTH_JAIL)")
+        out.append(real)
+    return out
 
 
 def caption_text(line):
