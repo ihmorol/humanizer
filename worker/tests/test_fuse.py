@@ -197,7 +197,7 @@ def test_a_gate_failure_is_never_scored(tmp_path):
     assert not (folder / "round-1.txt").exists()
     report = json.loads((folder / "round-1.gate.json").read_text(encoding="utf-8"))
     assert report["ok"] is False
-    assert [e["rule"] for e in report["errors"]] == ["new_name"]
+    assert sorted(e["rule"] for e in report["errors"]) == ["new_name", "term"]  # Northwind is a freeze term
 
 
 def test_a_gate_error_is_a_fuse_error_and_names_no_sentence(tmp_path):
@@ -255,6 +255,10 @@ class FakeEngine:
         item = self.items.pop(0)
         if isinstance(item, Exception):
             raise item
+        if isinstance(item, dict):  # {"text": draft, "files": {path in the job: content}}
+            for rel, content in item["files"].items():
+                write(Path(job) / rel, content)
+            item = item["text"]
         out = re.search(r"Output file: (.+)", prompt).group(1).strip()
         Path(out).write_text(item, encoding="utf-8")
         return Usage(self.name, f"{self.name}-model", "9.9.9", 1.5, 100, 20, 0.01)
@@ -270,8 +274,9 @@ def run_chain(job, *engines, state=None, now=NOW, round_no=1):
                      cooldown_minutes=60, now=now)
 
 
-def meta(job, round_no=1):
-    return json.loads((job / "chunk_01" / f"round-{round_no}.meta.json").read_text(encoding="utf-8"))
+def meta(job, round_no=1, failed=False):
+    name = f"round-{round_no}.failed.meta.json" if failed else f"round-{round_no}.meta.json"
+    return json.loads((job / "chunk_01" / name).read_text(encoding="utf-8"))
 
 
 def test_a_limit_moves_to_the_next_engine(tmp_path):
@@ -399,3 +404,47 @@ def test_a_retry_after_a_pause_still_carries_the_findings(tmp_path):
     back = FakeEngine("first", GOOD)
     run_chain(job, back, state=state, now=NOW + timedelta(minutes=61))
     assert "new_name: S1: Contoso" in back.prompts[0]
+
+
+# G4.1, C2: the engine may write anywhere in the job folder, so the gate checks against the
+# inputs as they were before the engine ran, never against files the engine could change.
+INVENTED = GOOD.replace("signed off on", "was thrilled to back")  # 4 words from every copy sentence
+
+
+def test_a_forged_copy_written_by_the_engine_does_not_pass_the_gate(tmp_path):
+    job = gated_job(tmp_path)
+    forged = json.dumps({"text": INVENTED.replace("\n\n", "\n"), "sentences": []})
+    item = {"text": INVENTED, "files": {"chunk_01/v06.json": forged}}
+    with pytest.raises(fuse.FuseError, match="source"):
+        run_chain(job, FakeEngine("first", item, item))
+    assert [t["result"] for t in meta(job, failed=True)["tries"]] == ["gate_fail", "gate_fail"]
+
+
+def test_an_original_edited_by_the_engine_does_not_pass_the_gate(tmp_path):
+    job = gated_job(tmp_path)
+    item = {"text": GOOD.replace("12% ", ""), "files": {"chunks/chunk_01.txt": GATE_ORIGINAL.replace("12% ", "")}}
+    with pytest.raises(fuse.FuseError, match="12 is missing"):
+        run_chain(job, FakeEngine("first", item, item))
+
+
+def test_terms_removed_by_the_engine_still_count(tmp_path):
+    job = gated_job(tmp_path)
+    write(job / "terms.txt", "board\n")
+    item = {"text": GOOD.replace("The board", "The committee"), "files": {"terms.txt": ""}}
+    with pytest.raises(fuse.FuseError, match="board is missing"):
+        run_chain(job, FakeEngine("first", item, item))
+
+
+def test_terms_the_run_added_count_too(tmp_path):
+    job = gated_job(tmp_path)
+    item = {"text": GOOD.replace("third quarter", "third period"), "files": {"terms.txt": "third quarter\n"}}
+    with pytest.raises(fuse.FuseError, match="third quarter is missing"):
+        run_chain(job, FakeEngine("first", item, item))
+
+
+def test_this_chunks_own_freeze_terms_count_even_if_the_engine_never_saves_them(tmp_path):
+    # freeze_terms.py marks Northwind for this text; the engine writes no terms.txt at all.
+    job = gated_job(tmp_path)
+    fused = GOOD.replace("with Northwind", "with the partner")
+    with pytest.raises(fuse.FuseError, match="Northwind is missing"):
+        run_chain(job, FakeEngine("first", fused, fused))

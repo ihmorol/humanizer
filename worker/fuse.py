@@ -2,7 +2,7 @@
 gate its output, retry once, move to the next engine, or pause (G8.1, G8.2, G8.8)."""
 import json
 import re
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
@@ -85,11 +85,41 @@ def load_terms(path):
             if ln.strip() and not ln.startswith("#")]
 
 
-def check_round(job, chunk, round_no, n_paras, try_no=1):
-    """Gate the engine's draft of a round. A pass becomes round-N.txt; a fail is kept as
-    round-N.rejected.txt (round-N.rejected-2.txt for a later try) and raises GateError.
-    Either way round-N.gate.json holds the report. Only this function writes round-N.txt,
-    so nothing unchecked is ever scored."""
+@dataclass
+class Inputs:
+    """What the gate checks against, read before the engine runs (G4.1, C2): the engine may
+    write anywhere in the job folder, so it must not be able to change the yardstick."""
+    original: list
+    copies: list
+    terms: list
+
+
+def _union(*lists):
+    seen, out = set(), []
+    for term in (t for ts in lists for t in ts):
+        if term.lower() not in seen:
+            seen.add(term.lower())
+            out.append(term)
+    return out
+
+
+def snapshot(job, chunk):
+    """The original paragraphs, the copies and the freeze terms, before the engine runs.
+    The terms are the project list plus the terms freeze_terms.py marks for this chunk,
+    worked out here, so an engine that never saves them cannot skip their check."""
+    from freeze_terms import freeze_list  # the skill's script: the same list the prompt's step 1 saves
+    raw = (job / "chunks" / f"{chunk}.txt").read_text(encoding="utf-8")
+    project = load_terms(job / "terms.txt")
+    own = [t for t, _, _, rec in freeze_list(raw, project) if rec]
+    return Inputs(paragraphs(raw), load_copies(job / chunk), _union(project, own))
+
+
+def check_round(job, chunk, round_no, n_paras, inputs, try_no=1):
+    """Gate the engine's draft of a round against `inputs`, the snapshot taken before the
+    engine ran. Terms the run added to terms.txt count too; a term it removed still counts.
+    A pass becomes round-N.txt; a fail is kept as round-N.rejected.txt (round-N.rejected-2.txt
+    for a later try) and raises GateError. Either way round-N.gate.json holds the report.
+    Only this function writes round-N.txt, so nothing unchecked is ever scored."""
     folder = job / chunk
     draft = folder / f"round-{round_no}.draft.txt"
     try:
@@ -97,8 +127,8 @@ def check_round(job, chunk, round_no, n_paras, try_no=1):
     except FuseError as err:
         report = gate.Report(errors=[gate.Finding(-1, "contract", str(err))])
     else:
-        original = paragraphs((job / "chunks" / f"{chunk}.txt").read_text(encoding="utf-8"))
-        report = gate.check(original, paras, load_copies(folder), load_terms(job / "terms.txt"))
+        terms = _union(inputs.terms, load_terms(job / "terms.txt"))
+        report = gate.check(inputs.original, paras, inputs.copies, terms)
     (folder / f"round-{round_no}.gate.json").write_text(json.dumps(report.to_dict(), indent=1),
                                                         encoding="utf-8")
     if not report.ok:
@@ -191,6 +221,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
                       best=best, best_score=scores[best])
     meta_path = folder / f"round-{round_no}.meta.json"
     meta = _load(meta_path) or {"round": round_no, "tries": []}
+    inputs = snapshot(job, chunk)  # before any engine runs in this call
     cooldowns = Cooldowns(state)
     resting, last_limit = [], None
     for engine in engines:
@@ -227,7 +258,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
             tried["usage"] = asdict(usage)
             gate_fails = sum(t.get("result") == "gate_fail" for t in meta["tries"])
             try:
-                paras, report = check_round(job, chunk, round_no, n_paras, try_no=gate_fails + 1)
+                paras, report = check_round(job, chunk, round_no, n_paras, inputs, try_no=gate_fails + 1)
             except GateError as err:
                 tried.update(result="gate_fail", gate=err.report.to_dict(),
                              findings=gate.Report(errors=err.report.errors).text())
