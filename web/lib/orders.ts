@@ -90,6 +90,40 @@ export function statusLabel(o: Pick<Order, "status" | "trx_id" | "refund_bdt">):
   }
 }
 
+export type Tone = "wait" | "check" | "work" | "done" | "closed";
+
+/** Colour family of a status: waiting on the customer, on us, finished, or closed by a refund. */
+export function statusTone(o: Pick<Order, "status" | "trx_id">): Tone {
+  switch (o.status) {
+    case "awaiting_payment":
+      return o.trx_id ? "check" : "wait";
+    case "delivered":
+      return "done";
+    case "refunded":
+    case "partially_refunded":
+      return "closed";
+    default:
+      return "work";
+  }
+}
+
+export const TRACK = ["Placed", "Paid", "Processing", "In review", "Delivered"] as const;
+
+/** How many TRACK steps are finished; the next one is in progress. Null for refunded orders, which leave the track. */
+export function trackDone(status: Status): number | null {
+  const done: Record<Status, number | null> = {
+    awaiting_payment: 1,
+    paid: 2,
+    processing: 2,
+    failed: 2,
+    review: 3,
+    delivered: 5,
+    refunded: null,
+    partially_refunded: null,
+  };
+  return done[status];
+}
+
 /** Customers get delivered results; admins also results waiting for review. Never after deletion. */
 export function canDownload(o: Pick<Order, "status" | "output_path" | "files_deleted_at">, isAdmin: boolean): boolean {
   if (!o.output_path || o.files_deleted_at) return false;
@@ -112,13 +146,13 @@ export function taka(n: number): string {
   return `৳${num(n)}`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DHAKA = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Asia/Dhaka" });
+
+/** "5 Sep 2026" in Dhaka time. Month names are ours: ICU versions differ ("Sep" vs "Sept"). */
 export function formatDate(d: string | Date): string {
-  return new Date(d).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Dhaka",
-  });
+  const parts = Object.fromEntries(DHAKA.formatToParts(new Date(d)).map((p) => [p.type, p.value]));
+  return `${Number(parts.day)} ${MONTHS[Number(parts.month) - 1]} ${parts.year}`;
 }
 
 /** Errors travel in the URL as fixed codes, so a crafted link can't put its own text on our pages. */
