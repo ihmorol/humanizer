@@ -1,5 +1,7 @@
 """The deterministic gate: fused text against the original and the copies (G6.1, G6.2, G6.4).
 All text here is synthetic business prose (G2.2)."""
+import pytest
+
 from worker import gate
 
 ORIGINAL = ["Revenue grew 12% to $5M in the third quarter. The board approved the service-level "
@@ -178,3 +180,62 @@ def test_report_round_trips_to_json_and_text():
     assert data["ok"] is False
     assert data["errors"][0]["rule"] == "new_name"
     assert "paragraph 1" in report.text() and "new_name" in report.text()
+
+
+# Review fixes.
+def test_a_name_in_a_copy_but_not_in_the_original_is_an_error():
+    # StealthWriter invents names too (rules.md rule 5, G6.1): a copy is no proof.
+    text = COPY_TEXT.replace("with Northwind", "with Northwind and Contoso")
+    report = gate.check(ORIGINAL, [text], [{"text": text, "sentences": []}], TERMS)
+    assert rules(report.errors) == ["new_name"]
+    assert "Contoso" in report.errors[0].detail
+
+
+SHORT_ORIGINAL = ["Costs fell 4% in May. Margins held."]
+SHORT_COPY = {"text": "Costs dropped 4% in May. Margins stayed flat.", "sentences": []}
+
+
+def test_a_short_invented_sentence_is_an_error():
+    # Within 3 edits of "Margins stayed flat." but shares none of its words.
+    report = gate.check(SHORT_ORIGINAL, ["Costs dropped 4% in May. Prices rose."], [SHORT_COPY], [])
+    assert rules(report.errors) == ["source"]
+    assert "S2" in report.errors[0].detail
+
+
+def test_a_one_word_fix_of_a_short_sentence_passes():
+    assert gate.check(SHORT_ORIGINAL, ["Costs dropped 4% in May. Margins stayed level."], [SHORT_COPY], []).ok
+
+
+@pytest.mark.parametrize("before, after", [
+    ("fifteen", "15"), ("20", "twenty"), ("forty", "40"), ("twenty-five", "25"), ("ninety nine", "99"),
+    ("third", "3rd"), ("third", "Q3"), ("eighteenth", "18th"), ("twenty-first", "21st"),
+])
+def test_number_words_to_twenty_tens_and_ordinals_match_digits(before, after):
+    original = [f"Sales grew in the {before} period."]
+    fused = f"Sales went up in the {after} period."
+    report = gate.check(original, [fused], [{"text": fused, "sentences": []}], [])
+    assert "number" not in rules(report.errors), report.errors
+
+
+@pytest.mark.parametrize("text", ["one of our clients", "the first client", "a second client"])
+def test_one_first_and_second_are_not_counted(text):
+    original = [f"We met {text} in May."]
+    fused = "We met a client in May."
+    assert gate.check(original, [fused], [{"text": fused, "sentences": []}], []).ok
+
+
+def test_a_changed_number_word_is_still_an_error():
+    original = ["We hired fifteen people."]
+    fused = "We took on sixteen people."
+    report = gate.check(original, [fused], [{"text": fused, "sentences": []}], [])
+    assert rules(report.errors) == ["number", "number"]
+
+
+def test_a_kept_original_sentence_passes_the_punctuation_checks_as_not_humanized():
+    # The same rule as a kept paragraph: an original sentence is NOT HUMANIZED, not an error.
+    original = ["Costs fell 4% in May; margins held. Revenue rose 2% in June."]
+    copy = {"text": "Costs dropped 4% in May while margins held. Revenue went up 2% in June.", "sentences": []}
+    fused = ["Costs fell 4% in May; margins held. Revenue went up 2% in June."]
+    report = gate.check(original, fused, [copy], [])
+    assert report.ok, report.errors
+    assert [(w.rule, w.detail) for w in report.warnings] == [("not_humanized", "S1 is the original sentence")]

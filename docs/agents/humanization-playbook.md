@@ -75,14 +75,14 @@ The aligner flags many of these (`NUM`, `NEW`, `TERM`, `DASH`, `SEMI`, `GLUED`, 
 
 ## The gate (Plan 4, Task 1)
 
-Every engine's output passes the same checks before any scan is spent (G5.4, G7.2). The gate is code, so it does not depend on the engine or on its budget.
+Every engine's output passes the same checks before any scan is spent (G5.4, G7.2). The gate is code, so it does not depend on the engine or on its budget. It checks against the original, the copies and the freeze terms as they were before the engine ran, so an engine cannot change them to pass.
 
 - The output contract: paragraph count and order, no notes, headings or code fences.
 - Every number, amount, percent and date in an original paragraph is in the fused paragraph.
 - Every freeze term in an original paragraph is in the fused paragraph, spelled the same way.
 - No spaced dash, en dash, em dash or semicolon.
-- No capitalized name that is in neither the original nor any copy.
-- Every fused sentence is close to a sentence in some copy (or is the original, logged as NOT HUMANIZED): at most about 3 changed words.
+- No capitalised name or acronym that is not in the original. Copies invent names too, so a copy is no proof.
+- Every fused sentence is close to a sentence in some copy (or is the original, logged as NOT HUMANIZED): at most about 3 changed words, and at most half the words of a short sentence.
 
 A fail gets one retry with the findings, then the next engine (G8.8). A pass with warnings sends the warnings to the operator's "Things to check".
 

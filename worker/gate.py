@@ -8,11 +8,14 @@ Errors (the text is rejected):
   term       a freeze term of the original paragraph is gone (G6.1)
   dash       a spaced dash, an en dash or an em dash (G6.4)
   semicolon  a semicolon (G6.4)
-  new_name   a capitalised name or acronym in neither the original nor any copy (G6.1)
+  new_name   a capitalised name or acronym that is not in the original. Copies invent
+             names too, so a copy is no proof (G6.1)
   source     a sentence more than `max_edit_words` words away from every copy sentence
-             and alternative: the engine wrote it (G6.2)
+             and alternative, or for a short sentence more than half its words: the
+             engine wrote it (G6.2)
 Warnings (the text passes, the operator checks it):
-  not_humanized  a paragraph or sentence kept exactly as the original (G6.2)
+  not_humanized  a paragraph or sentence kept exactly as the original (G6.2). It skips
+                 the other checks: it is the customer's own text.
 
 A finding's detail names a sentence number or one token, never a whole sentence: the
 findings go into logs and the engine's retry prompt (G2.2).
@@ -24,9 +27,22 @@ from dataclasses import asdict, dataclass, field
 from align_versions import DASH, term_pattern
 from textparts import sentences
 
-# "one" is left out: in prose it is mostly not a count ("one of our clients").
-NUMBER_WORDS = {"two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
-                "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12"}
+# Number words, as digits. "one", "first" and "second" are left out on their own: in
+# prose they are mostly not counts ("one of our clients", "a second supplier"). They
+# count inside a compound such as "twenty-one".
+UNITS = {w: i for i, w in enumerate("one two three four five six seven eight nine".split(), 1)}
+TEENS = {w: i for i, w in enumerate(
+    "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 10)}
+TENS = {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+UNIT_ORDINALS = {w: i for i, w in enumerate(
+    "first second third fourth fifth sixth seventh eighth ninth".split(), 1)}
+ORDINALS = {**{w: i for i, w in enumerate(
+    "tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth "
+    "nineteenth".split(), 10)},
+    **{w: 10 * i for i, w in enumerate(
+        "twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth".split(), 2)}}
+ALONE = {**{w: n for w, n in UNITS.items() if w != "one"}, **TEENS, **TENS,
+         **{w: n for w, n in UNIT_ORDINALS.items() if w not in ("first", "second")}, **ORDINALS}
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 
@@ -63,11 +79,25 @@ def _plain(text):
     return THOUSANDS.sub("", text)
 
 
+def _word_numbers(text):
+    out, tokens, i = [], re.findall(r"[a-z]+", text.lower()), 0
+    while i < len(tokens):
+        w = tokens[i]
+        nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
+        if w in TENS and (nxt in UNITS or nxt in UNIT_ORDINALS):  # twenty-five, twenty-first
+            out.append(str(TENS[w] + UNITS.get(nxt, UNIT_ORDINALS.get(nxt, 0))))
+            i += 2
+            continue
+        if w in ALONE:
+            out.append(str(ALONE[w]))
+        i += 1
+    return out
+
+
 def numbers(text):
-    """Digits (thousands separators removed) and the number words two to twelve, as digits."""
+    """Digits (thousands separators removed; 3rd and Q3 give 3) and number words, as digits."""
     found = [n.rstrip(",").replace(",", "") for n in NUMBER.findall(text)]
-    found += [NUMBER_WORDS[w] for w in re.findall(r"[a-z]+", text.lower()) if w in NUMBER_WORDS]
-    return Counter(found)
+    return Counter(found + _word_numbers(text))
 
 
 def words(text):
@@ -102,7 +132,6 @@ class _Sources:
             texts += [p for p in re.split(r"\n+", c.get("text") or "") if p.strip()]
             for s in c.get("sentences") or []:
                 texts += [s.get("shown") or "", *(s.get("alternatives") or [])]
-        self.vocab = {w.lower() for t in texts for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", t)}
         pool = set()
         for t in texts:
             pool.add(words(t))
@@ -113,7 +142,10 @@ class _Sources:
                 self.by_len.setdefault(len(w), []).append((w, Counter(w)))
 
     def near(self, sent, limit):
-        """True when some copy sentence is within `limit` edited words of sent."""
+        """True when some copy sentence is within `limit` edited words of sent, and within
+        half the words of a short sentence: a 2-word sentence is 2 edits from almost any
+        other 2-word sentence."""
+        limit = min(limit, len(sent) // 2)
         bag = Counter(sent)
         for n in range(len(sent) - limit, len(sent) + limit + 1):
             for cand, cbag in self.by_len.get(n, ()):
@@ -139,7 +171,7 @@ def check(original, fused, copies, terms, max_edit_words=3):
         report.errors.append(Finding(-1, "contract", f"{len(fused)} paragraphs, expected {len(original)}"))
         return report
     sources = _Sources(copies)
-    vocab = sources.vocab | {w.lower() for p in original for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", p)}
+    vocab = {w.lower() for p in original for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", p)}
     patterns = [(t, term_pattern(t)) for t in terms if t.strip()]
     for k, (orig, text) in enumerate(zip(original, fused)):
         if " ".join(text.split()) == " ".join(orig.split()):
@@ -153,8 +185,12 @@ def check(original, fused, copies, terms, max_edit_words=3):
         for term, pat in patterns:
             if pat.search(orig) and not pat.search(text):
                 report.errors.append(Finding(k, "term", f"{term} is missing"))
+        kept_text = {" ".join(s.split()) for s in split(orig)}
         kept = {words(s) for s in split(orig)}
         for i, sent in enumerate(split(text), 1):
+            if " ".join(sent.split()) in kept_text:  # the same rule as a kept paragraph
+                report.warnings.append(Finding(k, "not_humanized", f"S{i} is the original sentence"))
+                continue
             if DASH.search(sent):
                 report.errors.append(Finding(k, "dash", f"S{i} has a spaced dash, en dash or em dash"))
             if ";" in sent:
