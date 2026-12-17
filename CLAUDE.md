@@ -10,7 +10,7 @@ A paid, done-for-you humanizing service for **business professionals** (reports,
 |---|---|
 | `.claude/skills/stealth-humanizer/` | Vendored copy of github.com/Omlan14/stealth-humanizer @ 4acf558. The fusion rules. Changes here are upstream candidates. |
 | `worker/` | Python worker: file in → chunks → StealthWriter copies → Claude fusion → scored DOCX out (plan 1) |
-| `web/` | Next.js + Supabase app (plan 2, not built yet) |
+| `web/` | Next.js 16.5 + Supabase app: Google login, upload → price → bKash TrxID, order history, admin payment check and review (plan 2). Read `web/AGENTS.md` before writing Next code. |
 | `jobs/` | Per-order work folders. Git-ignored: customer text never goes in git. |
 
 ## Commands
@@ -20,14 +20,16 @@ python -m pytest worker/tests -q                                        # worker
 python -m unittest discover -s .claude/skills/stealth-humanizer/tests   # skill tests
 python -m worker.sw_driver --login                                      # log in to StealthWriter once per machine
 python -m worker.run_local input.docx --job jobs/test-1                 # one document end to end
+cd web && npm test                                                      # web tests (Vitest; PGlite runs the migration)
+cd web && npm run dev                                                   # web app on localhost:3000 (needs web/.env.local)
 ```
 
 ## GitHub
 
-- Repo: https://github.com/ihmorol/humanizer (public). `main` is protected: changes land only through a pull request with the **CI / test** check green (`.github/workflows/ci.yml`: skill tests + worker tests on Python 3.13). Squash-merge.
+- Repo: https://github.com/ihmorol/humanizer (public). `main` is protected: changes land only through a pull request with the **CI / test** and **CI / web** checks green (`.github/workflows/ci.yml`: skill + worker tests on Python 3.13; web lint, tests and build on Node 24). Squash-merge.
 - One branch and one PR per plan. Open the PR as a draft early so CI runs on every push. Write PR bodies with the `pr` skill.
 - `/ship` (review, push, watch the PR) and `/steward` (watch an open PR) are typed by the user, never started by Claude. Claude never merges.
-- Dependabot opens monthly PRs for GitHub Actions and the worker's pip packages.
+- Dependabot opens monthly PRs for GitHub Actions and the worker's pip packages and the web app's npm packages.
 
 ## How we work
 
