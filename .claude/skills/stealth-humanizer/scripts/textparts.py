@@ -1,4 +1,5 @@
 """Shared helpers: split LaTeX or plain prose into paragraphs and sentences."""
+import os
 import re
 
 # Abbreviations whose period does not end a sentence.
@@ -22,6 +23,11 @@ STRUCTURE_LINE = re.compile(
 CAPTION_START = re.compile(r"\\caption\*?\{")
 
 
+def plain():
+    """True when STEALTH_PLAIN=1: plain prose, where $ is money, not LaTeX math."""
+    return os.environ.get("STEALTH_PLAIN") == "1"
+
+
 def caption_text(line):
     """Return the inner text of a \\caption{...} on this line, or None."""
     m = CAPTION_START.search(line)
@@ -40,7 +46,8 @@ def prose_paragraphs(text):
     A paragraph split by a display equation becomes two paragraphs, which is
     what the humanizer should see.
     """
-    text = MATH_BLOCK.sub("\n\n", text)
+    if not plain():
+        text = MATH_BLOCK.sub("\n\n", text)
     paragraphs, current = [], []
     for line in text.splitlines():
         cap = caption_text(line)
@@ -80,7 +87,7 @@ def sentences(paragraph):
     boundary = re.compile(r"[.!?](?:[\"')\]]*)(\s+|(?=[A-Z][a-z]))")
     for m in boundary.finditer(paragraph):
         end = m.end()
-        if _in_math(paragraph, m.start()) or _brace_depth(paragraph, m.start()) > 0:
+        if not plain() and (_in_math(paragraph, m.start()) or _brace_depth(paragraph, m.start()) > 0):
             continue
         before = paragraph[start:m.start() + 1]
         word = re.search(r"([A-Za-z.]+)\.$", before)

@@ -44,7 +44,7 @@ import json
 import re
 from pathlib import Path
 
-from textparts import prose_paragraphs, sentences
+from textparts import plain, prose_paragraphs, sentences
 
 STOP = set("""a an the of to in on at by for with from and or but if then so as is are was were be been
 being it its this that these those we our they their there here which who what when where than
@@ -59,7 +59,7 @@ DASH = re.compile(r"\s[-\u2013\u2014]\s|[\u2013\u2014]")
 
 
 def strip_math(s):
-    return INLINE_MATH.sub(" ", s)
+    return s if plain() else INLINE_MATH.sub(" ", s)
 
 
 def stem(w):
@@ -87,7 +87,7 @@ def cites(s):
 
 
 def maths(s):
-    return sorted(re.sub(r"\s+", "", m) for m in INLINE_MATH.findall(s))
+    return [] if plain() else sorted(re.sub(r"\s+", "", m) for m in INLINE_MATH.findall(s))
 
 
 def score(orig, cand, pos_gap):
