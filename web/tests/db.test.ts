@@ -216,3 +216,19 @@ describe("settings and admins", () => {
     ]);
   });
 });
+
+describe("function grants", () => {
+  test("signed-out visitors cannot call is_admin", async () => {
+    await expect(asUser(db, null, "select public.is_admin()")).rejects.toThrow(/permission denied/);
+  });
+
+  test("customers cannot call require_admin directly", async () => {
+    await expect(asUser(db, A, "select public.require_admin()")).rejects.toThrow(/permission denied/);
+  });
+
+  test("admins still see every order through is_admin", async () => {
+    const a = await addOrder(db, A);
+    const seen = (await asUser<{ id: string }>(db, OWNER, "select id from public.orders")).map((r) => r.id);
+    expect(seen).toContain(a);
+  });
+});
