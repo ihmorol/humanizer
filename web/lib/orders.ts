@@ -45,6 +45,14 @@ export type Order = {
   files_deleted_at: string | null;
 };
 
+/** What a customer may read of their own order. The database refuses report and fail_reason
+ * to customers (they are the operator's); admins read every column through admin_orders(). */
+export type CustomerOrder = Omit<Order, "report" | "fail_reason">;
+
+export const CUSTOMER_COLUMNS =
+  "id, user_id, email, status, kind, filename, words, price_bdt, input_path, output_path, trx_id, " +
+  "trx_rejected_at, score, refund_bdt, created_at, paid_at, delivered_at, files_deleted_at";
+
 export const RETENTION_DAYS = 14;
 
 export function priceBdt(words: number, per1000: number): number {

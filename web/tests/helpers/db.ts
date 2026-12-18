@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
@@ -52,7 +53,7 @@ export async function addOrder(db: PGlite, who: Who, extra: Record<string, unkno
     filename: "report.docx",
     words: 1200,
     price_bdt: 1000,
-    input_path: `${who.sub}/x.docx`,
+    input_path: `${who.sub}/${randomUUID()}.docx`, // one file, one order (unique index)
     ...extra,
   };
   const cols = Object.keys(row);

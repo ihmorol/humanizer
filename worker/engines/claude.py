@@ -17,8 +17,12 @@ from worker.engines.base import EngineError, EngineLimit, EngineUnavailable, Usa
 SCRIPTS = ".claude/skills/stealth-humanizer/scripts"
 # Only the skill's two scripts. Fusion reads untrusted customer text, and the worker
 # PC holds the Supabase secret key: Claude gets no other command (C4).
-ALLOWED = ["Read", "Write", "Edit", "Glob", "Grep",
-           f"Bash(python {SCRIPTS}/freeze_terms.py:*)",
+# No file tool is allowed by name. A bare Read, Write, Edit, Glob or Grep rule would
+# pre-approve that tool on every path of the disk: other orders' job folders, the Windows
+# Startup folder. Without one, Claude reads the project folder and the job folder, writes
+# only where acceptEdits lets it (the working folders, and the project is denied below),
+# and -p refuses every file call anywhere else (C2, C3).
+ALLOWED = [f"Bash(python {SCRIPTS}/freeze_terms.py:*)",
            f"Bash(python {SCRIPTS}/align_versions.py:*)"]
 
 
@@ -39,9 +43,11 @@ DENIED = [f"Edit({rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"]
 
 def denied(cfg):
     """DENIED plus this machine's secrets (C3): the Supabase key file and the StealthWriter
-    profile (both from the config), Claude's own login and SSH keys."""
+    profile (both from the config), the agents' logins (Claude, Codex, OpenCode) and SSH keys.
+    They are outside the working folders, so -p refuses them anyway: these rules keep them
+    refused if an allow rule is ever added."""
     paths = [rule_path(cfg["secret_key_file"]), rule_path(cfg["browser_profile"]) + "/**",
-             "~/.claude/**", "~/.ssh/**"]
+             "~/.claude/**", "~/.codex/**", "~/.local/share/opencode/**", "~/.ssh/**"]
     return DENIED + [f"{tool}({p})" for p in paths for tool in ("Read", "Edit")]
 
 

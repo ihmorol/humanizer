@@ -15,8 +15,9 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
 
 async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
   const { error } = await searchParams;
+  // admin_orders(): every column (report, fail_reason), admins only. The orders table hides those from customers.
   const { data } = await (await createClient())
-    .from("orders")
+    .rpc("admin_orders")
     .select("*")
     .in("status", ["awaiting_payment", "paid", "processing", "review", "failed"])
     .order("created_at", { ascending: true });

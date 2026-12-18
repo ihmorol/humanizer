@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, test } from "vitest";
+import { CUSTOMER_COLUMNS } from "@/lib/orders";
 import { A, B, OWNER, addOrder, asService, asUser, freshDb, orderRow } from "./helpers/db";
 
 let db: PGlite;
@@ -214,6 +215,48 @@ describe("settings and admins", () => {
       { id: "inputs", public: false },
       { id: "outputs", public: false },
     ]);
+  });
+});
+
+describe("operator-only columns", () => {
+  // The fusion engine writes "Things to check" from untrusted text, and the worker copies it
+  // into report. Text injected into one document must never reach a customer's own row.
+  const report = { words: 900, score: 91, chunks: [{ chunk: "chunk_01", checks: "operator notes" }] };
+
+  test("a customer cannot read the report or the fail reason of their own order", async () => {
+    const a = await addOrder(db, A, { status: "review", report, fail_reason: "earlier failure" });
+    for (const col of ["report", "fail_reason", "*"]) {
+      await expect(asUser(db, A, `select ${col} from public.orders where id = $1`, [a])).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  test("a customer reads every column the order pages use", async () => {
+    const a = await addOrder(db, A, { status: "review", score: 91, report });
+    const rows = await asUser<Record<string, unknown>>(db, A, `select ${CUSTOMER_COLUMNS} from public.orders where id = $1`, [a]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: a, status: "review" });
+    expect(rows[0]).not.toHaveProperty("report");
+  });
+
+  test("an admin reads every column through admin_orders", async () => {
+    const a = await addOrder(db, A, { status: "failed", report, fail_reason: "bad file" });
+    const rows = await asUser<{ report: unknown; fail_reason: string }>(
+      db, OWNER, "select report, fail_reason from public.admin_orders() where id = $1", [a]);
+    expect(rows).toEqual([{ report, fail_reason: "bad file" }]);
+  });
+
+  test("admin_orders gives customers nothing and signed-out visitors an error", async () => {
+    const a = await addOrder(db, A, { report });
+    expect(await asUser(db, A, "select id from public.admin_orders() where id = $1", [a])).toEqual([]);
+    await expect(asUser(db, null, "select id from public.admin_orders()")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("one input file, one order", () => {
+  test("a second order for the same upload is refused", async () => {
+    const path = `${A.sub}/same.docx`;
+    await addOrder(db, A, { input_path: path });
+    await expect(addOrder(db, A, { input_path: path })).rejects.toThrow(/duplicate key/);
   });
 });
 
