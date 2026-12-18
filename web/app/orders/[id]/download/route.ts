@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getUser, isAdmin } from "@/lib/auth";
-import { canDownload, downloadName, type Order } from "@/lib/orders";
+import { canDownload, CUSTOMER_COLUMNS, downloadName, type CustomerOrder } from "@/lib/orders";
 import { adminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,8 +10,8 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/orders/[id]
   const { id } = await ctx.params;
   if (!(await getUser())) return new Response("Not found", { status: 404 });
   // RLS: customers read only their own orders, admins every order.
-  const { data } = await (await createClient()).from("orders").select("*").eq("id", id).maybeSingle();
-  const order = data as Order | null;
+  const { data } = await (await createClient()).from("orders").select(CUSTOMER_COLUMNS).eq("id", id).maybeSingle();
+  const order = data as unknown as CustomerOrder | null;
   if (!order || !canDownload(order, await isAdmin())) return new Response("Not found", { status: 404 });
   const { data: signed, error } = await adminClient()
     .storage.from("outputs")

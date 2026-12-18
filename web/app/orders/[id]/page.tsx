@@ -8,13 +8,14 @@ import { ApprovalMark, Item, PageHead, StatusBadge, StatusTrack } from "@/app/ui
 import { requireUser } from "@/lib/auth";
 import {
   canDownload,
+  CUSTOMER_COLUMNS,
   errorMessage,
   filesDeletedOn,
   formatDate,
   num,
   orderCode,
   taka,
-  type Order,
+  type CustomerOrder,
 } from "@/lib/orders";
 import { getSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
@@ -35,9 +36,9 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
   const { error } = await searchParams;
   const user = await requireUser();
   const supabase = await createClient();
-  const { data } = await supabase.from("orders").select("*").eq("id", id).maybeSingle();
+  const { data } = await supabase.from("orders").select(CUSTOMER_COLUMNS).eq("id", id).maybeSingle();
   if (!data) notFound();
-  const order = data as Order;
+  const order = data as unknown as CustomerOrder;
   const message = errorMessage(error);
   const working = ["paid", "processing", "failed", "review"].includes(order.status);
   const refunded = order.status === "refunded" || order.status === "partially_refunded";
@@ -114,7 +115,7 @@ function PayField({ label, value, copy, copyLabel }: { label: string; value: str
   );
 }
 
-async function Payment({ order }: { order: Order }) {
+async function Payment({ order }: { order: CustomerOrder }) {
   const s = await getSettings(await createClient());
   const code = orderCode(order.id);
   return (
@@ -171,7 +172,7 @@ async function Payment({ order }: { order: Order }) {
   );
 }
 
-function Delivered({ order }: { order: Order }) {
+function Delivered({ order }: { order: CustomerOrder }) {
   return (
     <section className="card space-y-6" aria-labelledby="ready">
       <div className="flex flex-wrap items-start justify-between gap-6">

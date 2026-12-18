@@ -75,6 +75,22 @@ def test_allowlist_has_no_open_python():
     assert bash and all(".claude/skills/stealth-humanizer/scripts/" in a for a in bash)
 
 
+def test_allowlist_opens_no_file_tool_beyond_the_working_folders():
+    # A bare Read, Write, Edit, Glob or Grep allow rule pre-approves that tool on every path
+    # of the disk: other orders' job folders, the Windows Startup folder. Without one, -p
+    # refuses every file call outside the project folder and the job folder (--add-dir),
+    # and acceptEdits still lets Claude write in the job folder (C2, C3).
+    for tool in ("Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep"):
+        assert not any(a == tool or a.startswith(f"{tool}(") for a in claude.ALLOWED), tool
+    assert all(a.startswith("Bash(") for a in claude.ALLOWED)
+
+
+def test_command_writes_only_through_accept_edits_in_the_job_folder(tmp_path):
+    argv = json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30, add_dirs=[tmp_path]))
+    assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
+    assert argv[argv.index("--add-dir") + 1] == str(tmp_path)
+
+
 def test_every_prompt_command_is_allowed():
     prefixes = [a[len("Bash("):-len(":*)")] for a in claude.ALLOWED if a.startswith("Bash(")]
     for name in ("fuse", "revise", "rules", "retry"):
@@ -114,6 +130,8 @@ def test_denied_adds_the_worker_secrets_from_the_config(tmp_path):
         assert f"{tool}({claude.rule_path(tmp_path / 'sw-profile')}/**)" in rules
         assert f"{tool}(~/.claude/**)" in rules
         assert f"{tool}(~/.ssh/**)" in rules
+        assert f"{tool}(~/.codex/**)" in rules  # Codex's login (C3)
+        assert f"{tool}(~/.local/share/opencode/**)" in rules  # OpenCode's auth.json (C3)
     for rule in rules:
         assert re.fullmatch(r"(Edit|Read)\((//|~/)?[\w.\-/*]+\)", rule), rule
 

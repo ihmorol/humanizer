@@ -19,7 +19,7 @@ export default function AdminOrderPage(props: PageProps<"/admin/orders/[id]">) {
 async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id]">) {
   const { id } = await params;
   const { error } = await searchParams;
-  const { data } = await (await createClient()).from("orders").select("*").eq("id", id).maybeSingle();
+  const { data } = await (await createClient()).rpc("admin_orders").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   const order = data as Order;
   const message = errorMessage(error);
