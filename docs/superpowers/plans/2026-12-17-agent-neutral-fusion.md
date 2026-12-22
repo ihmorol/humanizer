@@ -184,11 +184,12 @@ Metrics per case: gate result, the share of sentences taken unchanged from the b
 
 At run time, `fuse()` uses an engine only when `parity.json` has a passing entry with the same engine, CLI version and model (G9.2). A mismatch turns that engine off with a log line.
 
-- [ ] **Step 1: Write the failing tests:** `test_metrics_of_a_known_fusion` (a hand-made fused fixture gives known numbers), `test_an_engine_without_a_pass_is_refused`, `test_a_new_cli_version_turns_the_engine_off`, `test_a_new_model_turns_the_engine_off`. In `web/tests/legal.test.ts`: `the privacy policy names every provider in the parity record`.
-- [ ] **Step 2: Run them and see them fail.**
+- [x] **Step 1: Write the failing tests:** `test_metrics_of_a_known_fusion` (a hand-made fused fixture gives known numbers), `test_an_engine_without_a_pass_is_refused`, `test_a_new_cli_version_turns_the_engine_off`, `test_a_new_model_turns_the_engine_off`. In `web/tests/legal.test.ts`: `the privacy policy names every provider in the parity record`.
+- [x] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Implement**, then run the eval for Claude to set the baseline: `python -m worker.evals.parity --engine claude`.
-- [ ] **Step 4: Run all worker and web tests.**
-- [ ] **Step 5: Commit.** `feat: the parity eval decides which engines may fuse customer text`
+  Handoff: the code and the 3 fixtures are in. Still open, for the operator: `python -m worker.evals.parity --make-copies` (StealthWriter), then the Claude run above (needs a signed-in `claude`), then commit the copies and `parity.json`. Until then no engine is cleared, so the worker runs no order (G9.1). Do not merge this branch before the baseline is in.
+- [x] **Step 4: Run all worker and web tests.**
+- [x] **Step 5: Commit.** `feat: the parity eval decides which engines may fuse customer text`
 
 ### Task 7: Codex adapter (only if Task 0 cleared Codex)
 

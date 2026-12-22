@@ -8,6 +8,9 @@ from worker.engines.base import (Engine, EngineError, EngineLimit, EnginesPaused
 
 NAMES = ("claude",)
 SETTINGS = ("cmd", "timeout_s", "model")
+# Who sees the text an engine fuses. The privacy page must name each one before its
+# engine passes parity (G2.4); web/tests/legal.test.ts checks it against parity.json.
+PROVIDERS = {"claude": "Anthropic"}
 
 
 def validate(cfg, where="config"):
@@ -45,5 +48,5 @@ def get(name, cfg):
     raise ValueError(f"unknown fusion engine: {name!r} (known: {', '.join(NAMES)})")
 
 
-__all__ = ["NAMES", "SETTINGS", "Engine", "EngineError", "EngineLimit", "EnginesPaused", "EngineUnavailable", "FuseError",
+__all__ = ["NAMES", "PROVIDERS", "SETTINGS", "Engine", "EngineError", "EngineLimit", "EnginesPaused", "EngineUnavailable", "FuseError",
            "Usage", "get", "settings", "validate"]

@@ -386,13 +386,15 @@ def test_round_meta_records_engine_model_and_usage(tmp_path):
 
 def test_fuser_builds_the_chain_from_the_config(tmp_path):
     from worker import load_config
+    from worker.tests.test_parity import entry
+    cmd = [sys.executable, "-c", "print('2.1.220 (Claude Code)')"]  # a fake claude: --version only
     f = tmp_path / "c.toml"
     f.write_text(f'jobs_dir = "{(tmp_path / "jobs").as_posix()}"\nengine_cooldown_minutes = 30\n'
-                 '[engines.claude]\ncmd = ["my-claude"]\ntimeout_s = 99\nmodel = "claude-opus-5-5"\n',
+                 f'[engines.claude]\ncmd = {json.dumps(cmd)}\ntimeout_s = 99\nmodel = "claude-opus-5-5"\n',
                  encoding="utf-8")
-    fn = fuse.fuser(load_config(f))
+    fn = fuse.fuser(load_config(f), record={"entries": [entry()]})  # a parity pass for 2.1.220 (G9.1)
     (engine,) = fn.keywords["engines"]
-    assert (engine.name, engine.cmd, engine.timeout, engine.model) == ("claude", ["my-claude"], 99, "claude-opus-5-5")
+    assert (engine.name, engine.cmd, engine.timeout, engine.model) == ("claude", cmd, 99, "claude-opus-5-5")
     assert fn.keywords["state"] == tmp_path / "jobs" / "engine_state.json"
     assert fn.keywords["cooldown_minutes"] == 30
 
