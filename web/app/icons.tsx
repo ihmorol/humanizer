@@ -68,10 +68,9 @@ export const TextLines = (p: P) => (
   </Icon>
 );
 
-/** The approval mark: a person checked this before it was released. */
-export const BadgeCheck = (p: P) => (
+export const X = (p: P) => (
   <Icon {...p}>
-    <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
-    <path d="m9 12 2 2 4-4" />
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
   </Icon>
 );

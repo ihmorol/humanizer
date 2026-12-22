@@ -59,12 +59,12 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
     <form onSubmit={onSubmit} className="card space-y-6 p-5 sm:p-7" aria-busy={pending}>
       <fieldset>
         <legend className="sr-only">What are you sending?</legend>
-        <div className="inline-flex rounded-(--radius-control) border border-line bg-sunken p-1">
+        <div className="tray inline-flex gap-1 p-1">
           {MODES.map(({ id, label, Icon }) => (
             <label
               key={id}
-              className={`flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-sm transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-accent ${
-                mode === id ? "bg-raised text-fg" : "text-fg-2 hover:text-fg"
+              className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3.5 text-[15px] font-medium transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-accent ${
+                mode === id ? "bg-surface text-fg shadow-(--shadow-chip)" : "text-fg-2 hover:text-fg"
               }`}
             >
               <input
@@ -84,10 +84,12 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
 
       {mode === "file" ? (
         <div className="space-y-2">
-          <div className="relative flex min-h-44 flex-col items-center justify-center gap-3 rounded-(--radius-control) border border-dashed border-line-strong bg-sunken px-6 py-10 text-center transition-colors duration-150 hover:border-fg-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
-            <FileUp width={20} height={20} className="text-fg-3" />
-            <p className="text-sm text-fg">{fileName ?? "Choose a file or drop it here"}</p>
-            <p className="text-xs text-fg-3">.docx or .pdf, up to {MAX_FILE_MB} MB</p>
+          <div className="relative flex tray min-h-60 flex-col items-center justify-center gap-2 px-6 py-10 text-center transition-colors duration-150 hover:bg-[#dbe0d7] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+            <span className="mb-2 flex size-14 items-center justify-center rounded-2xl bg-surface text-accent shadow-(--shadow-chip)">
+              <FileUp width={24} height={24} />
+            </span>
+            <p className="max-w-full truncate text-lg font-semibold text-fg">{fileName ?? "Choose a file or drop it here"}</p>
+            <p className="text-[15px] text-fg-3">.docx or .pdf, up to {MAX_FILE_MB} MB</p>
             <label htmlFor="file" className="sr-only">
               Document, .docx or .pdf, up to {MAX_FILE_MB} MB
             </label>
@@ -101,11 +103,11 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </div>
-          <p className="text-xs text-fg-3">We count the words after the upload and show the price before you pay.</p>
+          <p className="text-[15px] text-fg-3">We count the words after the upload and show the price before you pay.</p>
         </div>
       ) : (
         <div className="space-y-2">
-          <label htmlFor="text" className="block text-sm text-fg">
+          <label htmlFor="text" className="block text-[15px] font-medium text-fg">
             Your text
           </label>
           <textarea
@@ -118,7 +120,7 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
             placeholder="Paste a report, proposal or email. Leave a blank line between paragraphs."
             aria-describedby="word-count"
           />
-          <p id="word-count" aria-live="polite" className="text-xs text-fg-3">
+          <p id="word-count" aria-live="polite" className="text-[15px] text-fg-3">
             {words === 0 ? (
               "We count every word."
             ) : words > maxWords ? (
@@ -145,7 +147,7 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
         <button type="submit" className="btn" disabled={pending}>
           {pending ? "Counting words…" : "Continue to price"}
         </button>
-        <p className="text-sm text-fg-3">Nothing is charged until you pay by bKash.</p>
+        <p className="text-[15px] text-fg-3">Nothing is charged until you pay by bKash.</p>
       </div>
     </form>
   );

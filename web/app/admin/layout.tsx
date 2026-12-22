@@ -21,7 +21,7 @@ async function AdminOnly({ children }: { children: ReactNode }) {
     <div className="space-y-10">
       <nav
         aria-label="Admin"
-        className="flex gap-6 border-b border-line pb-3 text-sm [&_[aria-current=page]]:underline [&_[aria-current=page]]:decoration-accent [&_[aria-current=page]]:decoration-[1.5px] [&_[aria-current=page]]:underline-offset-[17px]"
+        className="tray inline-flex gap-1 p-1 text-[15px] [&_[aria-current=page]]:bg-surface [&_[aria-current=page]]:shadow-(--shadow-chip)"
       >
         <NavLink href="/admin" exact>
           Queues

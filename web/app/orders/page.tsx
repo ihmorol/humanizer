@@ -50,8 +50,8 @@ async function OrderList() {
     );
   }
   return (
-    <div className="overflow-hidden rounded-(--radius-card) border border-line bg-surface">
-      <div aria-hidden="true" className={`${ROW} hidden border-b border-line py-3 text-xs text-fg-3 md:grid`}>
+    <div className="slab overflow-hidden">
+      <div aria-hidden="true" className={`${ROW} hidden border-b border-line py-3 text-sm text-fg-3 md:grid`}>
         <span>Order</span>
         <span>Placed</span>
         <span className="text-right">Words</span>
@@ -61,12 +61,12 @@ async function OrderList() {
       </div>
       <ul className="divide-y divide-line">
         {orders.map((o) => (
-          <li key={o.id} className={`${ROW} transition-colors duration-150 hover:bg-raised/40`}>
+          <li key={o.id} className={`${ROW} transition-colors duration-150 hover:bg-raised`}>
             <div className="min-w-0">
-              <Link href={`/orders/${o.id}`} className="block truncate text-fg hover:underline">
+              <Link href={`/orders/${o.id}`} className="block truncate font-semibold text-fg hover:underline">
                 {o.filename}
               </Link>
-              <span className="figure text-xs text-fg-3">{orderCode(o.id)}</span>
+              <span className="code text-xs text-fg-3">{orderCode(o.id)}</span>
             </div>
             <p className="text-sm text-fg-2">
               <span className="sr-only">Placed </span>
@@ -94,7 +94,7 @@ async function OrderList() {
               {canDownload(o, false) && (
                 <a
                   href={`/orders/${o.id}/download`}
-                  className="inline-flex items-center gap-2 text-sm text-accent hover:underline"
+                  className="inline-flex items-center gap-2 text-[15px] font-semibold text-accent hover:underline"
                   aria-label={`Download ${o.filename}`}
                 >
                   <Download />

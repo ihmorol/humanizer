@@ -44,7 +44,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex size-8 items-center justify-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-raised hover:text-fg"
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-raised text-fg-2 shadow-(--shadow-chip) transition-[background-color,color,box-shadow] duration-150 hover:bg-raised-hover hover:text-fg active:shadow-(--shadow-tray)"
       aria-label={copied ? `${label} copied` : `Copy ${label}`}
     >
       {copied ? <Check className="text-accent" /> : <Copy />}
@@ -60,7 +60,9 @@ export function NavLink({ href, exact, children }: { href: string; exact?: boole
     <Link
       href={href}
       aria-current={current ? "page" : undefined}
-      className={`transition-colors duration-150 ${current ? "text-fg" : "text-fg-2 hover:text-fg"}`}
+      className={`rounded-[10px] px-3 py-1.5 font-medium transition-colors duration-150 ${
+        current ? "bg-sunken text-fg shadow-(--shadow-tray)" : "text-fg-2 hover:text-fg"
+      }`}
     >
       {children}
     </Link>

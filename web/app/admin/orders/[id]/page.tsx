@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { deliver, markPaid, refund, rejectPayment, retry } from "@/app/admin/actions";
 import { SubmitButton } from "@/app/client-ui";
-import { BadgeCheck, Download } from "@/app/icons";
+import { Download } from "@/app/icons";
 import { ActionButton, Item, PageHead } from "@/app/ui";
 import { canDownload, errorMessage, formatDate, num, orderCode, taka, type Order, type Report } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/server";
@@ -33,7 +33,7 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
             <Link href="/admin" className="transition-colors duration-150 hover:text-fg">
               Queues
             </Link>{" "}
-            / <span className="figure">{orderCode(order.id)}</span> · {order.email}
+            / <span className="code">{orderCode(order.id)}</span> · {order.email}
           </>
         }
         title={order.filename}
@@ -59,7 +59,7 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
           <span className="figure">{taka(order.price_bdt)}</span>
         </Item>
         <Item label="TrxID">
-          <span className="figure">{order.trx_id ?? dash}</span>
+          <span className="code">{order.trx_id ?? dash}</span>
         </Item>
         <Item label="Placed">{formatDate(order.created_at)}</Item>
         <Item label="Paid">{order.paid_at ? formatDate(order.paid_at) : dash}</Item>
@@ -84,7 +84,7 @@ function Actions({ order }: { order: Order }) {
     (s === "awaiting_payment" && order.trx_id) || canDownload(order, true) || s === "review" || s === "failed" || refundable;
   return (
     <section className="card space-y-5" aria-labelledby="actions">
-      <h2 id="actions" className="text-lg">
+      <h2 id="actions" className="text-xl">
         Actions
       </h2>
       {anything && (
@@ -107,7 +107,6 @@ function Actions({ order }: { order: Order }) {
           )}
           {s === "review" && (
             <ActionButton action={deliver} id={order.id} back={back}>
-              <BadgeCheck />
               Approve and deliver
             </ActionButton>
           )}
@@ -122,7 +121,7 @@ function Actions({ order }: { order: Order }) {
         <form action={refund} className="space-y-2 border-t border-line pt-5">
           <input type="hidden" name="id" value={order.id} />
           <input type="hidden" name="back" value={back} />
-          <label htmlFor="amount" className="block text-sm text-fg">
+          <label htmlFor="amount" className="block text-[15px] font-medium text-fg">
             Refund amount, ৳ <span className="text-fg-3">(full price {num(order.price_bdt)})</span>
           </label>
           <div className="flex flex-wrap gap-3">
@@ -143,7 +142,7 @@ function Actions({ order }: { order: Order }) {
               Record refund
             </SubmitButton>
           </div>
-          <p id="refund-note" className="text-sm leading-6 text-fg-3">
+          <p id="refund-note" className="text-[15px] leading-6 text-fg-3">
             Send the money back by bKash first, then record it here. The full price closes the order as refunded, a
             smaller amount as partly refunded. Neither gives the customer a download.
           </p>
@@ -162,15 +161,15 @@ function ReportView({ report }: { report: Report }) {
   const td = "px-5 py-3";
   return (
     <section className="space-y-4" aria-labelledby="report">
-      <h2 id="report" className="flex flex-wrap items-baseline gap-3 text-lg">
+      <h2 id="report" className="flex flex-wrap items-baseline gap-3 text-xl">
         Report
         <span className="text-sm text-fg-3">
           <span className="figure text-fg">{Number(report.score)}%</span> human overall
         </span>
       </h2>
-      <div className="overflow-x-auto rounded-(--radius-card) border border-line bg-surface">
-        <table className="w-full min-w-[34rem] text-left text-sm">
-          <thead className="border-b border-line text-xs text-fg-3">
+      <div className="slab overflow-x-auto">
+        <table className="w-full min-w-[34rem] text-left text-[15px]">
+          <thead className="border-b border-line text-sm text-fg-3">
             <tr>
               <th scope="col" className={th}>
                 Chunk
@@ -198,15 +197,15 @@ function ReportView({ report }: { report: Report }) {
                 <td className={td}>
                   <span className="flex items-center gap-3">
                     <span className="figure w-12 text-fg">{c.score}%</span>
-                    <span aria-hidden="true" className="h-1 w-24 rounded-full bg-line-strong">
+                    <span aria-hidden="true" className="h-1.5 w-28 rounded-full bg-sunken shadow-(--shadow-tray)">
                       <span
-                        className={`block h-1 rounded-full ${c.below_target ? "bg-warn" : "bg-fg-3"}`}
+                        className={`block h-1.5 rounded-full ${c.below_target ? "bg-warn" : "bg-accent"}`}
                         style={{ width: `${Math.max(0, Math.min(100, c.score))}%` }}
                       />
                     </span>
                   </span>
                 </td>
-                <td className={td}>{c.below_target ? <span className="text-warn">Below target</span> : <span className="text-fg-3">Met</span>}</td>
+                <td className={td}>{c.below_target ? <span className="text-warn-text">Below target</span> : <span className="text-fg-3">Met</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -216,10 +215,10 @@ function ReportView({ report }: { report: Report }) {
         .filter((c) => c.checks)
         .map((c) => (
           <details key={c.chunk} className="card group" open={c.below_target}>
-            <summary className="cursor-pointer text-fg marker:text-fg-3">
+            <summary className="cursor-pointer font-medium text-fg marker:text-fg-3">
               Things to check: <span className="figure">{c.chunk}</span>
             </summary>
-            <pre className="mt-4 font-sans text-sm leading-6 whitespace-pre-wrap text-fg-2">{c.checks}</pre>
+            <pre className="mt-4 font-sans text-[15px] leading-7 whitespace-pre-wrap text-fg-2">{c.checks}</pre>
           </details>
         ))}
     </section>

@@ -42,7 +42,7 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
             <Who order={o} />
             <p className="text-sm text-fg-2">
               <span className="figure text-fg">{taka(o.price_bdt)}</span> · TrxID{" "}
-              <span className="figure text-fg">{o.trx_id}</span>
+              <span className="code text-fg">{o.trx_id}</span>
             </p>
             <div className="flex gap-2 md:justify-end">
               <ActionButton action={markPaid} id={o.id} back="/admin" trx={o.trx_id ?? ""}>
@@ -62,7 +62,7 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
             <p className="text-sm text-fg-2">
               <span className="figure">{num(o.words)}</span> words ·{" "}
               {o.score !== null ? <span className="figure text-fg">{Number(o.score)}%</span> : "no score"}
-              {belowTarget(o) > 0 && <span className="text-warn"> · {belowTarget(o)} below target</span>}
+              {belowTarget(o) > 0 && <span className="text-warn-text"> · {belowTarget(o)} below target</span>}
             </p>
             <div className="md:text-right">
               <Link href={`/admin/orders/${o.id}`} className="btn-quiet">
@@ -109,7 +109,7 @@ function belowTarget(o: Order): number {
 function Who({ order }: { order: Order }) {
   return (
     <div className="min-w-0">
-      <Link href={`/admin/orders/${order.id}`} className="figure text-fg hover:underline">
+      <Link href={`/admin/orders/${order.id}`} className="code font-medium text-fg hover:underline">
         {orderCode(order.id)}
       </Link>
       <p className="truncate text-sm text-fg-3">
@@ -132,18 +132,18 @@ function Queue({
 }) {
   return (
     <section className="space-y-3">
-      <h2 className="flex items-baseline gap-3 text-lg">
+      <h2 className="flex items-baseline gap-3 text-xl">
         {title}
         <span className="figure text-sm text-fg-3">{orders.length}</span>
       </h2>
       {orders.length === 0 ? (
-        <p className="rounded-(--radius-card) border border-line px-5 py-4 text-sm text-fg-3">{empty}</p>
+        <p className="tray px-5 py-4 text-[15px] text-fg-3">{empty}</p>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-(--radius-card) border border-line bg-surface">
+        <ul className="divide-y divide-line slab overflow-hidden">
           {orders.map((o) => (
             <li
               key={o.id}
-              className="grid gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto] md:items-center"
+              className="grid gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)_auto] md:items-center"
             >
               {children(o)}
             </li>

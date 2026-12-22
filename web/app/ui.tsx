@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { statusLabel, statusTone, TRACK, trackDone, type Order, type Tone } from "@/lib/orders";
 import { SubmitButton } from "./client-ui";
-import { BadgeCheck, Check } from "./icons";
+import { Check } from "./icons";
 
 /** One label and value inside a <dl>. */
 export function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="label">{label}</dt>
-      <dd className="mt-1 truncate text-[15px] text-fg">{children}</dd>
+      <dd className="mt-0.5 truncate text-base font-medium text-fg">{children}</dd>
     </div>
   );
 }
@@ -41,13 +41,30 @@ export function ActionButton({
   );
 }
 
-/** The signature: a person approved this before it was released. */
-export function ApprovalMark({ children = "Checked by a person" }: { children?: ReactNode }) {
+const SEAL =
+  "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z";
+
+/** The approval seal, stamped in green glaze. Only where a person approved a delivery. */
+export function Seal({ size = 20, className = "" }: { size?: number; className?: string }) {
   return (
-    <span className="inline-flex items-center gap-2 text-sm text-fg-2">
-      <BadgeCheck className="shrink-0 text-accent" />
-      {children}
-    </span>
+    <svg
+      width={size}
+      height={size}
+      viewBox="2 2 20 20"
+      aria-hidden="true"
+      focusable="false"
+      className={`shrink-0 drop-shadow-[0_1px_1px_rgb(27_38_34/0.35)] ${className}`}
+    >
+      <path d={SEAL} className="fill-accent" />
+      <path
+        d="m8.8 12.2 2.2 2.2 4.3-4.6"
+        fill="none"
+        className="stroke-accent-ink"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -57,19 +74,19 @@ export function Kept({ children, muted }: { children: ReactNode; muted?: boolean
 }
 
 const DOT: Record<Exclude<Tone, "done">, string> = {
-  wait: "border border-fg-3",
+  wait: "border-[1.5px] border-fg-3",
   check: "bg-warn",
   work: "bg-accent",
   closed: "bg-fg-3",
 };
 
-/** Status with a small dot; delivered orders carry the approval mark instead. */
+/** Status with a small dot; delivered orders carry the seal instead. */
 export function StatusBadge({ order }: { order: Pick<Order, "status" | "trx_id" | "refund_bdt"> }) {
   const tone = statusTone(order);
   return (
-    <span className="inline-flex items-center gap-2 text-sm whitespace-nowrap text-fg">
+    <span className="inline-flex items-center gap-2 text-[15px] whitespace-nowrap text-fg">
       {tone === "done" ? (
-        <BadgeCheck className="shrink-0 text-accent" />
+        <Seal size={18} />
       ) : (
         <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT[tone]}`} />
       )}
@@ -97,32 +114,34 @@ export function StatusTrack({ status }: { status: Order["status"] }) {
             >
               <div className="flex items-center">
                 {last && state === "done" ? (
-                  <BadgeCheck width={20} height={20} className="shrink-0 text-accent" />
+                  <Seal size={28} />
                 ) : (
                   <span
                     aria-hidden="true"
-                    className={`flex size-5 shrink-0 items-center justify-center rounded-full ${
+                    className={`flex size-7 shrink-0 items-center justify-center rounded-full ${
                       state === "done"
-                        ? "border border-line-strong bg-raised text-fg-2"
+                        ? "bg-accent text-accent-ink shadow-(--shadow-glaze)"
                         : state === "current"
-                          ? "border-[1.5px] border-accent"
-                          : "border border-line-strong"
+                          ? "bg-surface shadow-(--shadow-chip) ring-2 ring-accent"
+                          : "bg-sunken shadow-(--shadow-tray)"
                     }`}
                   >
-                    {state === "done" && <Check width={12} height={12} />}
-                    {state === "current" && <span className="size-1.5 rounded-full bg-accent" />}
+                    {state === "done" && <Check width={14} height={14} strokeWidth={2.5} />}
+                    {state === "current" && <span className="size-2.5 rounded-full bg-accent" />}
                   </span>
                 )}
                 {!last && (
                   <span
                     aria-hidden="true"
-                    className={`hidden h-px flex-1 @sm:block ${i < done ? "bg-fg-3" : "bg-line-strong"}`}
+                    className={`mx-1.5 hidden h-1.5 flex-1 rounded-full @sm:block ${
+                      i < done ? "bg-accent" : "bg-sunken shadow-(--shadow-tray)"
+                    }`}
                   />
                 )}
               </div>
               <p
-                className={`text-xs leading-4 @sm:mt-2 @sm:pr-1 ${
-                  state === "current" ? "text-accent" : state === "done" ? "text-fg-2" : "text-fg-3"
+                className={`text-sm leading-5 @sm:mt-2.5 @sm:pr-1 ${
+                  state === "current" ? "font-semibold text-fg" : state === "done" ? "text-fg-2" : "text-fg-3"
                 }`}
               >
                 {step}
@@ -141,7 +160,7 @@ export function PageHead({ title, trail, action }: { title: ReactNode; trail?: R
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 space-y-2">
-        {trail && <p className="text-sm text-fg-3">{trail}</p>}
+        {trail && <p className="text-[15px] text-fg-3">{trail}</p>}
         <h1 className="page-title break-words">{title}</h1>
       </div>
       {action}

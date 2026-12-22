@@ -34,7 +34,7 @@ async function SettingsForm({ searchParams }: Pick<PageProps<"/admin/settings">,
           Saved
         </p>
       )}
-      <p className="inline-flex items-center gap-2 text-sm text-fg">
+      <p className="inline-flex items-center gap-2 font-medium text-fg">
         <span aria-hidden="true" className={`size-2 rounded-full ${open ? "bg-ok" : "border border-fg-3"}`} />
         {open ? "Ordering is open" : "Ordering is closed"}
       </p>
@@ -52,7 +52,7 @@ async function SettingsForm({ searchParams }: Pick<PageProps<"/admin/settings">,
         defaultValue={s.bkash_number}
         placeholder="01XXXXXXXXX"
       />
-      <p className="text-sm leading-6 text-fg-3">
+      <p className="text-[15px] leading-6 text-fg-3">
         A new price applies to new orders only. Ordering stays closed until all three are set.
       </p>
       <div className="border-t border-line pt-5">
@@ -77,7 +77,7 @@ function Field({
 }) {
   return (
     <div className="space-y-2">
-      <label htmlFor={name} className="block text-sm text-fg">
+      <label htmlFor={name} className="block text-[15px] font-medium text-fg">
         {label}
       </label>
       <input
