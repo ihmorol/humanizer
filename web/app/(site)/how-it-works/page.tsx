@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { StatusTrack } from "@/app/ui";
 import { MAX_FILE_MB } from "@/lib/files";
-import { UsedSentence, VERSIONS, VerdictLine } from "../example";
+import { VERSIONS } from "@/lib/versions";
+import { Sentence, VerdictLine } from "../example";
 import { Closing, PageTop } from "../parts";
 
 export const metadata: Metadata = {
@@ -45,11 +46,11 @@ export default function HowItWorks() {
           title="Each part is written five ways"
           text="StealthWriter writes five versions of each part. Claude compares every sentence with yours and builds the result from the ones that kept your facts. If none did, your own paragraph stays."
         >
-          <ol className="card divide-y divide-line">
+          <ol className="card divide-y divide-line overflow-hidden">
             {VERSIONS.map((v) => (
-              <li key={v.why} className={`space-y-1 px-5 py-4 sm:px-6 ${v.verdict === "used" ? "bg-ok/5" : ""}`}>
-                <p className={v.verdict === "used" ? "text-[17px] leading-8" : "text-fg-2"}>
-                  {v.verdict === "used" ? <UsedSentence /> : v.text}
+              <li key={v.why} className={`space-y-1 px-5 py-4 sm:px-6 ${v.verdict === "used" ? "bg-ok/10" : ""}`}>
+                <p className={v.verdict === "used" ? "text-[17px] leading-9" : "leading-8 text-fg-2"}>
+                  <Sentence version={v} />
                 </p>
                 <p className="text-sm">
                   <VerdictLine verdict={v.verdict}>{v.verdict === "used" ? "Used in the document" : v.why}</VerdictLine>
@@ -88,7 +89,7 @@ function Step({ title, text, children }: { title: string; text: string; children
   return (
     <li className="grid items-start gap-x-16 gap-y-7 py-12 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
       <div className="space-y-4">
-        <h2 className="text-[28px] leading-[1.12] tracking-[-0.03em] sm:text-[34px]">{title}</h2>
+        <h2 className="text-[30px] leading-[1.08] font-medium tracking-[-0.045em] sm:text-[42px]">{title}</h2>
         <p className="lead max-w-[31rem]">{text}</p>
       </div>
       <div className="space-y-2.5">

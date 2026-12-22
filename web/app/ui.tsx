@@ -45,13 +45,13 @@ export function ActionButton({
 export function Mark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" className="shrink-0">
-      <rect width="32" height="32" rx="7" className="fill-ink" />
-      <g fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round">
+      <rect width="32" height="32" rx="7" className="fill-lilac" />
+      <g fill="none" stroke="#141414" strokeWidth="2.2" strokeLinecap="round">
         <path d="M7 8.5c7 0 5.5 7.5 12 7.5" />
         <path d="M7 16h12" />
         <path d="M7 23.5c7 0 5.5-7.5 12-7.5" />
       </g>
-      <circle cx="22.5" cy="16" r="3.2" fill="#9aa5f5" />
+      <circle cx="22.5" cy="16" r="3.2" fill="#141414" />
     </svg>
   );
 }
@@ -62,7 +62,7 @@ export function Approved({ size = 20, className = "" }: { size?: number; classNa
     <span
       aria-hidden="true"
       style={{ width: size, height: size }}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ok text-white ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ok text-surface ${className}`}
     >
       <Check width={size * 0.6} height={size * 0.6} strokeWidth={3} />
     </span>

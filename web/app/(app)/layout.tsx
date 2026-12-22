@@ -5,7 +5,7 @@ import { SidebarFrame } from "./sidebar";
 /** Every signed-in page: the sidebar beside it, the page on the lighter surface. */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="min-h-dvh md:flex">
+    <div className="app min-h-dvh md:flex">
       <Suspense fallback={<SidebarFrame />}>
         <AppSidebar />
       </Suspense>

@@ -20,7 +20,7 @@ export default function Faq() {
       <div className="wrap space-y-16 py-16 sm:space-y-20 sm:py-24">
         {FAQ.map((g) => (
           <section key={g.title} aria-label={g.title} className="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <h2 className="text-[28px] leading-tight tracking-[-0.03em]">{g.title}</h2>
+            <h2 className="text-[30px] leading-tight font-medium tracking-[-0.045em]">{g.title}</h2>
             <Questions items={g.items} />
           </section>
         ))}

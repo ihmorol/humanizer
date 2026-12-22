@@ -13,9 +13,17 @@ export function AppPicture() {
     <div
       role="img"
       aria-label="Example of an order page: the order is placed, paid, processed, reviewed and delivered, and the document is ready to download."
-      className="aura p-4 sm:p-10 lg:px-16 lg:pt-14 lg:pb-0"
+      className="relative"
     >
-      <div aria-hidden="true" className="flex overflow-hidden border border-line bg-page font-sans text-sm shadow-(--shadow-sheet)">
+      <div aria-hidden="true" className="glow absolute inset-x-0 -top-20 h-80 blur-2xl" />
+      <div aria-hidden="true" className="relative overflow-hidden rounded-[20px] border border-line border-t-lilac/70 bg-page text-sm">
+        <div className="flex h-10 items-center gap-2 border-b border-line px-4">
+          <span className="size-3 rounded-full bg-ember" />
+          <span className="size-3 rounded-full bg-honey" />
+          <span className="size-3 rounded-full bg-leaf" />
+          <span className="ml-auto text-[13px] text-fg-3">Example order</span>
+        </div>
+        <div className="flex lg:min-h-[30rem]">
         <div className="hidden w-16 shrink-0 flex-col items-center gap-3 border-r border-line bg-frame py-4 text-[11.5px] font-medium text-fg-2 md:flex">
           <Mark />
           {[
@@ -55,13 +63,15 @@ export function AppPicture() {
             </div>
           ))}
         </div>
-        <div className="min-w-0 flex-1 space-y-5 p-5 sm:p-9">
+        <div className="min-w-0 flex-1 space-y-5 p-5 sm:p-10">
           <div>
             <p className="pb-1 text-fg-3">
               My orders / <span className="code">A1B2C3D4</span>
             </p>
             <p className="truncate text-xl font-semibold tracking-[-0.02em]">q3-operations-report.docx</p>
           </div>
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_14rem]">
+          <div className="space-y-5">
           <div className="rounded-xl border border-line bg-surface p-5">
             <StatusTrack status="delivered" />
           </div>
@@ -80,6 +90,24 @@ export function AppPicture() {
               Download DOCX
             </p>
           </div>
+          </div>
+          <div className="max-xl:hidden">
+            <div className="space-y-2.5 rounded-xl border border-line bg-surface px-5 py-4">
+              {[
+                ["Order code", "A1B2C3D4"],
+                ["Words", "2,140"],
+                ["Placed", "4 October 2026"],
+              ].map(([k, v]) => (
+                <p key={k} className="flex justify-between gap-4">
+                  <span className="text-fg-3">{k}</span>
+                  <span className={`font-medium ${k === "Order code" ? "code" : "figure"}`}>{v}</span>
+                </p>
+              ))}
+            </div>
+            <p className="px-1 pt-3 text-fg-3">Your files are deleted on 18 October 2026.</p>
+          </div>
+          </div>
+        </div>
         </div>
       </div>
     </div>

@@ -27,7 +27,7 @@ export default function Contact() {
         )}
       </PageTop>
       <section aria-labelledby="include" className="wrap py-16 sm:py-24">
-        <h2 id="include" className="text-[28px] tracking-[-0.03em] sm:text-[34px]">
+        <h2 id="include" className="text-[30px] font-medium tracking-[-0.045em] sm:text-[42px]">
           What to put in your message
         </h2>
         <dl className="mt-8 divide-y divide-line border-y border-line">

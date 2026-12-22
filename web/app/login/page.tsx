@@ -18,7 +18,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         <SignedInRedirect searchParams={searchParams} />
       </Suspense>
       <main id="main" className="flex flex-col px-5 py-6 sm:px-10">
-        <Link href="/" className="flex w-fit items-center gap-2.5 text-[21px] font-semibold tracking-[-0.03em]">
+        <Link href="/" className="flex w-fit items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]">
           <Mark size={30} />
           {SITE.name}
         </Link>
@@ -51,11 +51,12 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
           </p>
         </div>
       </main>
-      <aside aria-label="Example result" className="aura hidden items-center justify-center p-14 lg:flex">
-        <div className="w-full max-w-md bg-surface p-9 shadow-(--shadow-sheet)">
+      <aside aria-label="Example result" className="relative hidden items-center overflow-hidden border-l border-line bg-tint justify-center p-14 lg:flex">
+        <div aria-hidden="true" className="glow absolute inset-0" />
+        <div className="card relative w-full max-w-md p-9">
           <p className="text-sm text-fg-3">Example document</p>
           <p className="mt-6 text-xl font-semibold tracking-[-0.02em]">3. Dispatch performance</p>
-          <p className="mt-3 text-lg leading-9">
+          <p className="mt-3 text-lg leading-10">
             <UsedSentence />
           </p>
           <p className="mt-8 flex items-center gap-2.5 border-t border-line pt-5 text-[15px] font-medium">

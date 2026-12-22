@@ -11,8 +11,8 @@ export async function Account() {
     );
   }
   return (
-    <div className="flex items-center gap-6">
-      <Link href="/login" className="hidden text-[15px] underline decoration-transparent transition-colors duration-150 hover:decoration-fg sm:block">
+    <div className="flex items-center gap-2">
+      <Link href="/login" className="btn-quiet max-sm:hidden">
         Sign in
       </Link>
       <Link href="/new" className="btn">

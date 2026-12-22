@@ -59,7 +59,7 @@ export default function Trust() {
         </p>
       </section>
 
-      <section aria-labelledby="long" className="bg-tint py-16 sm:py-24">
+      <section aria-labelledby="long" className="border-y border-line bg-tint py-16 sm:py-24">
         <div className="wrap">
           <h2 id="long" className="section-title">
             How long we keep it
@@ -69,14 +69,14 @@ export default function Trust() {
               <li key={when} className="relative border-l border-line-strong pl-6 lg:border-t lg:border-l-0 lg:pt-7 lg:pr-10 lg:pl-0">
                 <span
                   aria-hidden="true"
-                  className={`absolute top-1.5 -left-[5.5px] size-2.5 rounded-full lg:-top-[5.5px] lg:left-0 ${i === 2 ? "bg-ring" : "bg-ink"}`}
+                  className={`absolute top-1.5 -left-[5.5px] size-2.5 rounded-full lg:-top-[5.5px] lg:left-0 ${i === 2 ? "bg-lilac" : "bg-ink"}`}
                 />
                 <h3 className="text-xl tracking-[-0.02em]">{when}</h3>
                 <p className="mt-1.5 text-fg-2">{what}</p>
               </li>
             ))}
           </ol>
-          <div className="mt-14 grid gap-px border border-line bg-line md:grid-cols-3">
+          <div className="mt-14 card grid overflow-hidden max-md:divide-y md:grid-cols-3 md:divide-x divide-line">
             <List title="Deleted" items={DELETE} />
             <List title="Kept for our accounts" items={KEEP} />
             <List title="We never" items={NEVER} never />
@@ -117,7 +117,7 @@ export default function Trust() {
 function List({ title, items, never }: { title: string; items: string[]; never?: boolean }) {
   const Icon = never ? X : Check;
   return (
-    <div className="bg-page p-6 sm:p-8">
+    <div className="p-6 sm:p-8">
       <h3 className="text-xl tracking-[-0.02em]">{title}</h3>
       <ul className="mt-5 space-y-3 text-fg-2">
         {items.map((t) => (

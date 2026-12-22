@@ -4,8 +4,8 @@ import { Suspense } from "react";
 import { ArrowRight, Check } from "@/app/icons";
 import { FAQ } from "@/lib/faq";
 import { num, priceBdt, RETENTION_DAYS, taka } from "@/lib/orders";
-import { PageTop, Questions } from "../parts";
-import { livePrice } from "../price";
+import { Closing, PageTop, Questions } from "../parts";
+import { livePrice, Price } from "../price";
 import { Calculator } from "./calculator";
 
 export const metadata: Metadata = {
@@ -28,18 +28,18 @@ export default function Pricing() {
       <PageTop title="One price per 1,000 words">
         <p>Everything is included. There is no subscription, and nothing is charged until you pay by bKash.</p>
       </PageTop>
-      <section aria-label="Price" className="wrap -mt-1 grid gap-px py-14 sm:py-20 lg:grid-cols-2">
+      <section aria-label="Price" className="wrap grid gap-3 pb-20 sm:pb-28 lg:grid-cols-2">
         <div className="card p-6 sm:p-10">
           <Suspense fallback={<div className="min-h-[23rem]" />}>
             <Live />
           </Suspense>
         </div>
-        <div className="border border-line bg-tint p-6 sm:p-10">
+        <div className="rounded-(--radius-card) bg-lilac p-6 text-night sm:p-10">
           <h2 className="text-[22px] tracking-[-0.02em]">In every order</h2>
           <ul className="mt-6 space-y-4 text-[17px] leading-7">
             {INCLUDED.map((t) => (
               <li key={t} className="flex gap-3.5">
-                <Check width={18} height={18} strokeWidth={2.25} className="mt-[5px] shrink-0 text-ok" />
+                <Check width={18} height={18} strokeWidth={2.25} className="mt-[5px] shrink-0" />
                 {t}
               </li>
             ))}
@@ -63,6 +63,7 @@ export default function Pricing() {
         </div>
         <Questions items={FAQ[1].items} />
       </section>
+      <Closing second={{ href: "/how-it-works", label: "How it works" }} />
     </>
   );
 }
@@ -80,7 +81,7 @@ async function Live() {
   return (
     <div className="flex min-h-[23rem] flex-col">
       <p className="flex flex-wrap items-baseline gap-x-3">
-        <span className="figure text-[72px] leading-none font-[550] tracking-[-0.045em]">{taka(s.price_per_1000_bdt)}</span>
+        <span className="figure text-[72px] leading-none font-semibold tracking-[-0.06em]"><Price amount={s.price_per_1000_bdt} /></span>
         <span className="text-lg text-fg-2">per 1,000 words</span>
       </p>
       <Calculator per1000={s.price_per_1000_bdt} maxWords={s.max_words} />
@@ -100,7 +101,7 @@ async function Sizes() {
   ];
   return (
     <section aria-labelledby="sizes" className="wrap pb-20 sm:pb-28">
-      <h2 id="sizes" className="text-[28px] tracking-[-0.03em] sm:text-[34px]">
+      <h2 id="sizes" className="text-[30px] font-medium tracking-[-0.045em] sm:text-[42px]">
         What common sizes cost
       </h2>
       <div className="mt-8">

@@ -1,12 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Anek_Bangla, Figtree, IBM_Plex_Mono, Inter } from "next/font/google";
+import { Anek_Bangla, IBM_Plex_Mono, Inter } from "next/font/google";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
-// Inter in the app, Figtree on the public pages.
-const app = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const site = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
-// Draws the ৳ sign, which the Latin fonts lack.
+const sans = Inter({ subsets: ["latin"], variable: "--font-inter" });
+// Draws the ৳ sign, which Inter lacks.
 const bangla = Anek_Bangla({ subsets: ["bengali"], variable: "--font-anek-bangla", preload: false });
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono", preload: false });
 
@@ -15,11 +13,11 @@ export const metadata: Metadata = {
   description: SITE.tagline,
 };
 
-export const viewport: Viewport = { themeColor: "#f1f2f6", colorScheme: "light" };
+export const viewport: Viewport = { themeColor: "#1a1a1a", colorScheme: "light dark" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${app.variable} ${site.variable} ${bangla.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${bangla.variable} ${mono.variable}`}>
       <body>
         <a href="#main" className="skip-link">
           Skip to content
