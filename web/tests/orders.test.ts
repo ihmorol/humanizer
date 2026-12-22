@@ -8,7 +8,9 @@ import {
   formatDate,
   orderCode,
   priceBdt,
+  queueOf,
   quote,
+  sidebarGroups,
   statusLabel,
   statusTone,
   TRACK,
@@ -135,4 +137,30 @@ describe("status display", () => {
     expect(trackDone("refunded")).toBeNull();
     expect(trackDone("partially_refunded")).toBeNull();
   });
+});
+
+test("the sidebar groups orders by who has to act next, and keeps their order", () => {
+  const o = (id: string, status: Status, trx_id: string | null = null) => ({ id, status, trx_id });
+  const groups = sidebarGroups([
+    o("a", "awaiting_payment"),
+    o("b", "awaiting_payment", "9AB3CD45EF"),
+    o("c", "failed"),
+    o("d", "delivered"),
+    o("e", "review"),
+    o("f", "refunded"),
+  ]);
+  expect(groups.map((g) => [g.title, g.orders.map((x) => x.id)])).toEqual([
+    ["Waiting for you", ["a"]],
+    ["In progress", ["b", "c", "e"]],
+    ["Finished", ["d", "f"]],
+  ]);
+  expect(sidebarGroups([o("d", "delivered")]).map((g) => g.title)).toEqual(["Finished"]);
+});
+
+test("each open order waits in one operator queue; unpaid and closed orders in none", () => {
+  const q = (status: Status, trx_id: string | null = null) => queueOf({ status, trx_id });
+  expect(q("awaiting_payment")).toBeNull();
+  expect(q("awaiting_payment", "9AB3CD45EF")).toBe("payments");
+  expect([q("paid"), q("processing"), q("review"), q("failed")]).toEqual(["progress", "progress", "review", "failed"]);
+  expect([q("delivered"), q("refunded"), q("partially_refunded")]).toEqual([null, null, null]);
 });

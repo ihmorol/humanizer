@@ -82,6 +82,44 @@ export const TERMS: Section[] = [
   },
   {
     title: "Changes",
-    body: ["We may update these terms. The date below shows the current version."],
+    body: ["We may update these terms. The date on this page shows the current version."],
+  },
+];
+
+export const REFUNDS_UPDATED = "23 December 2026";
+
+/** The refund page. It explains the refund rule in TERMS in steps, and promises nothing more than TERMS does. */
+export const REFUNDS: Section[] = [
+  {
+    title: "When we refund",
+    body: [
+      "If we can’t produce a result we are willing to deliver, we refund all or part of the price.",
+      "A person on our side decides this after checking the result. You don’t have to ask for it.",
+    ],
+  },
+  {
+    title: "How the money comes back",
+    body: [
+      "We send it by hand to the bKash number you paid from. Your order page then shows the order as refunded, with the amount.",
+      "A refunded order has no file to download.",
+    ],
+  },
+  {
+    title: "If we can’t find your payment",
+    body: [
+      "Your order page tells you. Check the TrxID in your bKash message and enter it again. Nothing is lost: the order stays open while you do.",
+    ],
+  },
+  {
+    title: "If something in the result looks wrong",
+    body: [
+      `Write to us with your order code and the sentence. Please do it within ${RETENTION_DAYS} days of placing the order, because after that the files are deleted and we can’t compare them.`,
+    ],
+  },
+  {
+    title: "If you change your mind",
+    body: [
+      "You can leave an order unpaid and nothing happens. If you have already paid, write to us with your order code as soon as you can, because work starts once the payment is confirmed.",
+    ],
   },
 ];

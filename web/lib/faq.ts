@@ -1,0 +1,71 @@
+import { MAX_FILE_MB } from "@/lib/files";
+import { RETENTION_DAYS } from "@/lib/orders";
+
+export type FaqGroup = { title: string; items: { q: string; a: string }[] };
+
+/** Every answer here must match the terms, the privacy policy and what the worker really does. */
+export const FAQ: FaqGroup[] = [
+  {
+    title: "The result",
+    items: [
+      {
+        q: "What stays exactly the same?",
+        a: "Every number, unit, name and term. Headings and tables are never rewritten. If you send a DOCX, its headings, tables and styles come back in place.",
+      },
+      {
+        q: "What if no rewrite of a paragraph is good enough?",
+        a: "Then your own paragraph stays as you wrote it. We don’t swap a true sentence for a smoother one that is wrong.",
+      },
+      {
+        q: "Do you promise a score on AI detectors?",
+        a: "No. We aim for 90% human or more on StealthWriter’s AI check, and we show you the score. No one can promise how another detector will judge a text.",
+      },
+      {
+        q: "Should I read it before I send it?",
+        a: "Yes. A person checks it on our side, but you know your business best and you are responsible for the final document.",
+      },
+    ],
+  },
+  {
+    title: "Ordering and paying",
+    items: [
+      {
+        q: "What can I send?",
+        a: `A DOCX, a PDF up to ${MAX_FILE_MB} MB, or pasted text. A PDF or pasted text comes back as a plain DOCX.`,
+      },
+      {
+        q: "What kind of writing do you take?",
+        a: "Business writing: reports, proposals, letters and emails. We don’t take coursework, assignments, theses or any other graded academic work.",
+      },
+      {
+        q: "How do I pay?",
+        a: "By bKash Send Money. Your order page shows the number, the amount and your order code. You write the code as the reference, then enter the TrxID from your bKash message.",
+      },
+      {
+        q: "How long does it take?",
+        a: "We deliver within 24 hours of confirming your payment. Your order page shows each stage.",
+      },
+      {
+        q: "What if you can’t do it?",
+        a: "We refund all or part of the price to the bKash number you paid from.",
+      },
+    ],
+  },
+  {
+    title: "Your document",
+    items: [
+      {
+        q: "Who sees my document?",
+        a: "Its text passes through StealthWriter, which writes the versions and scores them, and Anthropic’s Claude, which compares and combines them. Then a person on our side reads the result.",
+      },
+      {
+        q: "How long do you keep it?",
+        a: `${RETENTION_DAYS} days from the day you order. Then your file, the result and every copy we hold are deleted. We keep only the order record, such as the date, word count and price.`,
+      },
+      {
+        q: "Can I send something confidential?",
+        a: "Only if you are allowed to share it with the services named above. If you are not sure, ask in your company first.",
+      },
+    ],
+  },
+];

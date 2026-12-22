@@ -5,14 +5,14 @@ primary_target: "web/app/page.tsx"
 related_targets: ["web/app"]
 ---
 
-Scope: every route of the web app in web/app (customer: home, login, new order, my orders, order page; operator: queues, order review, settings; legal, error). Mode: Persuade for the home page, Operate for everything else.
+Scope: every route of the web app in web/app. Public pages in (site): home, how it works, pricing, your document, questions, contact, refunds, privacy, terms. Signed-in pages in (app): new order, my orders, order page, review queues, order review, settings. Sign in and the error pages stand between them. Mode: Persuade for the home page, Operate for the app.
 
-Audience: business professionals with one AI-assisted document and a deadline; the operator reviewing every delivery. Constraints: owner-pinned world (clay, professional, made for this product, 2026-12-23; it replaces dark graphite with ice cyan); no student or academic copy; no invented proof.
+Audience: business professionals with one AI-assisted document and a deadline; the operator reviewing every delivery. Constraints: owner-pinned reference (OpenBot, 2026-12-23; it replaces the clay design of the same day); no student or academic copy; no invented proof.
 
 ## Direction contract
 
-THESIS: Pressed in, and sealed. Clay held the first business records because a pressed mark could not be changed, and a seal closed them. Kept figures, names and terms are pressed into the page; a person's approval is the seal.
-OWN-WORLD: Stone page #eaede7, porcelain slabs #fafbf8, trays #e0e4dc, ink #1b2622, green glaze #1c5b47 for action and approval, ochre #f3d77f only behind kept facts. Anek Latin for headings, Figtree for text, IBM Plex Mono for codes. Light from above; raised or pressed, nothing else.
-STORY: A professional sees a page like theirs before and after, sees why four of five versions of a sentence were refused, understands the steps and the price, signs in, uploads, pays by bKash, follows the track, downloads. The operator works the queues and approves with the same seal.
-FIRST VIEWPORT: A two-line headline, one paragraph with two actions on the same row, then the worked example at full width: draft pressed in, result raised with ochre marks, the checked facts and the seal.
-FORM: code-led; the proof is the product's own work, never an illustration.
+THESIS: Many versions, one checked document. Five lines come in, four stop, one reaches the page.
+OWN-WORLD: OpenBot's cool grays, near-black ink, indigo for selected and kept, green for approved. Figtree outside, Inter inside. Thin lines instead of shadows. Soft blue and violet light only behind product pictures.
+STORY: A professional sees four wrong versions refused and the true one used, sees the page before and after, sees the order page, reads the three checks, asks the usual questions, starts. Pricing and "your document" answer the two doubts: what it costs and who sees it.
+FIRST VIEWPORT: Three short lines of headline, one paragraph, two actions and the live price on the left; the five versions joining into the document on the right.
+FORM: code-led; every picture is the product's own work, never an illustration.

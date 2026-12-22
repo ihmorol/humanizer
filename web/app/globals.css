@@ -1,186 +1,261 @@
 @import "tailwindcss";
 
-/* Design tokens: unglazed stone, porcelain slabs, one green glaze, one ochre slip for what was kept. */
+/* Colours, corners and motion adapted from OpenBot's design system (MIT, github.com/CopilotKit/openbot).
+   Three surfaces, darkest to lightest: the frame (sidebar), the page, the cards on it. One near-black for
+   text and the main action. Indigo marks what is selected or kept, green what a person approved. */
 @theme {
-  --color-page: #eaede7;
-  --color-sunken: #e0e4dc;
-  --color-surface: #fafbf8;
-  --color-raised: #f3f5f0;
-  --color-raised-hover: #ffffff;
-  --color-line: rgb(27 38 34 / 0.1);
-  --color-line-strong: rgb(27 38 34 / 0.24);
+  --color-frame: oklch(0.96 0.004 272);
+  --color-page: oklch(0.986 0 0);
+  --color-surface: oklch(1 0 0);
+  --color-tint: oklch(0.963 0.006 272);
+  --color-muted: oklch(0.937 0.0054 272);
 
-  --color-fg: #1b2622;
-  --color-fg-2: #44514b;
-  --color-fg-3: #56625c;
+  --color-fg: oklch(0.179 0.0108 272);
+  --color-fg-2: oklch(0.34 0.01 272);
+  --color-fg-3: oklch(0.46 0.0078 272);
+  --color-line: oklch(0.179 0.0108 272 / 10%);
+  --color-line-lit: oklch(0.179 0.0108 272 / 6%);
+  --color-line-strong: oklch(0.179 0.0108 272 / 24%);
 
-  --color-accent: #1c5b47;
-  --color-accent-hover: #164b3a;
-  --color-accent-ink: #f6faf5;
-  --color-accent-soft: #d5e5db;
+  --color-ink: oklch(0.179 0.0108 272);
+  --color-ink-hover: oklch(0.32 0.012 272);
+  --color-ink-fg: oklch(1 0 0);
 
-  --color-kept: #f3d77f;
-  --color-kept-ink: #33270a;
+  --color-ring: oklch(0.567 0.1585 275.2);
+  --color-select: oklch(0.767 0.0951 275.2 / 30%);
+  --color-ok: oklch(0.451 0.0903 168.6);
+  --color-warn: oklch(0.477 0.143 44);
+  --color-bad: oklch(0.46 0.173 22.6);
+  --color-busy: oklch(0.448 0.189 261.7);
 
-  --color-ok: #1c5b47;
-  --color-warn: #c98a12;
-  --color-warn-text: #7d5200;
-  --color-bad: #b23c26;
-  --color-bad-soft: #f8e4de;
-  --color-bad-text: #8c2a18;
-
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-anek), var(--font-anek-bangla), var(--font-figtree), ui-sans-serif, sans-serif;
+  --font-sans: var(--font-inter), var(--font-anek-bangla), ui-sans-serif, system-ui, sans-serif;
+  --font-site: var(--font-figtree), var(--font-anek-bangla), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
 
-  --radius-control: 12px;
-  --radius-card: 20px;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --shadow-menu: 0 10px 15px -3px oklch(0.179 0.0108 272 / 10%), 0 4px 6px -4px oklch(0.179 0.0108 272 / 10%);
+  --shadow-sheet: 0 1px 2px oklch(0.3 0.08 275 / 8%), 0 24px 48px -20px oklch(0.3 0.08 275 / 28%);
+}
 
-  /* Clay depth: a slab stands on the page, a tray is pressed into it. The light comes from above. */
-  --shadow-slab:
-    0 1px 1px rgb(27 38 34 / 0.07), 0 18px 32px -18px rgb(27 38 34 / 0.24), inset 0 1.5px 0 rgb(255 255 255 / 0.95),
-    inset 0 -3px 5px -2px rgb(27 38 34 / 0.09);
-  --shadow-chip:
-    0 1px 2px rgb(27 38 34 / 0.16), 0 5px 9px -5px rgb(27 38 34 / 0.24), inset 0 1px 0 rgb(255 255 255 / 0.95),
-    inset 0 -2px 3px -1px rgb(27 38 34 / 0.1);
-  --shadow-tray: inset 0 1.5px 3px rgb(27 38 34 / 0.17), inset 0 -1px 0 rgb(255 255 255 / 0.75);
-  --shadow-glaze:
-    0 1px 2px rgb(27 38 34 / 0.24), 0 8px 14px -8px rgb(27 38 34 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.26),
-    inset 0 -3px 4px -1px rgb(0 0 0 / 0.2);
-  --shadow-glaze-pressed: inset 0 2px 4px rgb(0 0 0 / 0.32);
-  --shadow-kept: inset 0 1.5px 2px rgb(91 63 0 / 0.3), inset 0 -1px 0 rgb(255 255 255 / 0.55);
+:root {
+  --radius-card: 12px;
+  --radius-control: 9.6px;
 }
 
 @layer base {
   html {
     color-scheme: light;
     background-color: var(--color-page);
-    scrollbar-color: #a9b2aa transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-fg-3) transparent;
   }
   body {
     background-color: var(--color-page);
     color: var(--color-fg);
     font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 1.55;
+    font-size: 15px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background-color: var(--color-kept);
-    color: var(--color-kept-ink);
+    background-color: var(--color-select);
   }
   :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 3px;
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
     font-weight: 600;
     text-wrap: balance;
   }
-  p {
+  p,
+  dd {
     text-wrap: pretty;
   }
   a {
-    text-underline-offset: 3px;
+    text-underline-offset: 4px;
   }
-  input,
-  textarea {
-    caret-color: var(--color-accent);
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
   }
 }
 
 @layer components {
-  .slab {
-    @apply rounded-(--radius-card) bg-surface shadow-(--shadow-slab);
+  /* Public pages: Figtree, larger type, square corners. */
+  .site {
+    --radius-card: 2px;
+    --radius-control: 2px;
+    font-family: var(--font-site);
+    font-size: 16px;
+    line-height: 1.55;
   }
-  .tray {
-    @apply rounded-(--radius-control) bg-sunken shadow-(--shadow-tray);
-  }
-  .btn {
-    @apply inline-flex h-11 items-center justify-center gap-2 rounded-(--radius-control) bg-accent px-5 text-[15px] font-semibold whitespace-nowrap text-accent-ink shadow-(--shadow-glaze) transition-[background-color,box-shadow,transform] duration-150 ease-(--ease-out) select-none hover:bg-accent-hover active:translate-y-px active:shadow-(--shadow-glaze-pressed) disabled:pointer-events-none disabled:opacity-60;
-  }
-  .btn-quiet {
-    @apply inline-flex h-11 items-center justify-center gap-2 rounded-(--radius-control) bg-raised px-5 text-[15px] font-semibold whitespace-nowrap text-fg shadow-(--shadow-chip) transition-[background-color,box-shadow,transform] duration-150 ease-(--ease-out) select-none hover:bg-raised-hover active:translate-y-px active:shadow-(--shadow-tray) disabled:pointer-events-none disabled:opacity-60;
-  }
-  .btn-lg {
-    @apply h-13 px-6 text-base;
-  }
-  .link {
-    @apply text-fg underline decoration-line-strong transition-colors duration-150 hover:decoration-fg;
-  }
-  .input {
-    @apply h-11 w-full rounded-(--radius-control) bg-sunken px-3.5 text-base text-fg shadow-(--shadow-tray) transition-[outline-color] duration-150 outline-2 outline-offset-0 outline-transparent placeholder:text-fg-3 hover:outline-line-strong focus:outline-accent;
-  }
-  textarea.input {
-    @apply h-auto py-3 leading-7;
+  .wrap {
+    @apply mx-auto w-full max-w-[78rem] px-5 sm:px-7;
   }
   .card {
-    @apply rounded-(--radius-card) bg-surface p-6 shadow-(--shadow-slab);
+    @apply rounded-(--radius-card) border border-line border-t-line-lit bg-surface;
+  }
+  .btn,
+  .btn-quiet {
+    @apply inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-(--radius-control) border border-transparent px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,scale] duration-150 ease-(--ease-out) select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 md:h-9 md:px-3.5;
+  }
+  .btn {
+    @apply bg-ink text-ink-fg hover:bg-ink-hover;
+  }
+  .btn-quiet {
+    @apply border-line-strong bg-surface text-fg hover:bg-muted;
+  }
+  .site .btn,
+  .site .btn-quiet {
+    @apply h-11 px-5;
+  }
+  .site .btn-lg {
+    @apply h-13 px-7 text-[15px];
+  }
+  .link {
+    @apply font-medium text-fg underline decoration-line-strong transition-colors duration-150 hover:decoration-fg;
+  }
+  .more {
+    @apply inline-flex items-center gap-2 text-sm font-semibold text-fg underline decoration-1 hover:decoration-2;
+  }
+  .input {
+    @apply h-11 w-full rounded-(--radius-control) border border-line-strong bg-surface px-3 text-base text-fg transition-colors duration-150 outline-none placeholder:text-fg-3 hover:border-fg-3 focus:border-ring focus:ring-3 focus:ring-ring/30 md:h-9 md:text-sm;
+  }
+  textarea.input {
+    @apply h-auto py-2.5 leading-6 md:h-auto md:text-[15px];
   }
   .label {
     @apply text-[13px] leading-5 text-fg-3;
   }
   .notice {
-    @apply rounded-(--radius-control) bg-accent-soft px-4 py-3 text-[15px] text-fg;
+    @apply rounded-(--radius-control) bg-busy/10 px-3.5 py-2.5 text-sm text-fg;
   }
   .error {
-    @apply rounded-(--radius-control) bg-bad-soft px-4 py-3 text-[15px] text-bad-text;
+    @apply rounded-(--radius-control) bg-bad/10 px-3.5 py-2.5 text-sm text-bad;
   }
-  .page-title {
-    @apply text-[32px] leading-[1.15] tracking-[-0.01em];
+  .display {
+    @apply text-[40px] leading-[1.08] font-[550] tracking-[-0.04em] sm:text-[56px];
   }
   .section-title {
-    @apply text-[30px] leading-[1.12] tracking-[-0.015em] sm:text-[38px];
+    @apply text-[32px] leading-[1.1] font-semibold tracking-[-0.035em] sm:text-[44px];
   }
-  /* Amounts, counts and scores. */
+  .lead {
+    @apply text-[17px] leading-[1.6] text-fg-2 sm:text-lg;
+  }
   .figure {
     @apply tabular-nums;
   }
   /* Codes people copy or compare letter by letter: order codes, TrxIDs. */
   .code {
-    @apply font-mono text-[0.94em];
+    @apply font-mono text-[0.95em];
   }
-  /* The signature: a figure, name or term pressed into the clay. It is the same in the draft and the result. */
+  /* A figure, name or term that is the same in the draft and the result. */
   .kept {
-    @apply rounded-[6px] whitespace-nowrap bg-kept px-[5px] py-px font-medium text-kept-ink shadow-(--shadow-kept);
+    @apply rounded-[3px] bg-select px-1 whitespace-nowrap py-px font-medium text-fg;
   }
   .kept-muted {
-    @apply rounded-[6px] whitespace-nowrap bg-page px-[5px] py-px text-inherit shadow-(--shadow-tray);
+    @apply rounded-[3px] bg-transparent px-1 whitespace-nowrap py-px text-inherit ring-1 ring-line-strong ring-inset;
+  }
+  /* Soft light behind product pictures. */
+  .aura {
+    background:
+      radial-gradient(60% 70% at 12% 10%, #d9e6ff 0%, transparent 70%),
+      radial-gradient(55% 65% at 92% 18%, #e4d8ff 0%, transparent 70%),
+      radial-gradient(70% 60% at 80% 100%, #cdeef9 0%, transparent 72%),
+      #e6e7fb;
+  }
+  .dots {
+    background-image: radial-gradient(oklch(0.746 0.1268 275.2 / 45%) 1px, transparent 1.2px);
+    background-size: 14px 14px;
   }
   .skip-link {
-    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-(--radius-control) focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-(--shadow-chip);
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-(--radius-control) focus:border focus:border-line focus:bg-surface focus:px-4 focus:py-2 focus:text-sm;
   }
 }
 
-/* One authored moment, on the home page only: the kept figures press in, then the seal lands. */
-@keyframes press-in {
-  from {
-    background-color: var(--color-surface);
-    box-shadow: var(--shadow-chip);
+/* The account menu and the phone drawer. */
+@layer base {
+  [popover] {
+    inset: auto;
+    margin: 0;
   }
 }
-@keyframes seal-land {
+.drawer {
+  max-width: none;
+  max-height: none;
+  translate: 0 0;
+  transition:
+    translate 300ms var(--ease-out),
+    overlay 300ms allow-discrete,
+    display 300ms allow-discrete;
+}
+.drawer:not([open]) {
+  translate: -100% 0;
+}
+@starting-style {
+  .drawer[open] {
+    translate: -100% 0;
+  }
+}
+.drawer::backdrop {
+  background: oklch(0.179 0.0108 272 / 32%);
+}
+
+/* A page arrives with a short fade. */
+@keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(1.12);
   }
 }
-.press-in .kept {
-  animation: press-in 420ms var(--ease-out) backwards;
-  animation-delay: calc(350ms + var(--i, 0) * 110ms);
+.arrive {
+  animation: arrive 200ms ease-out backwards;
 }
-.seal-land {
-  animation: seal-land 380ms var(--ease-out) 950ms backwards;
+/* Shown only when loading takes long enough to notice. */
+.arrive-late {
+  animation: arrive 200ms ease-out 250ms backwards;
+}
+
+/* The home page's first view: words rise, the lines draw, then the result settles. Once. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@keyframes tint {
+  from {
+    background-color: transparent;
+  }
+}
+.rise {
+  animation: rise 700ms var(--ease-out) calc(var(--i, 0) * 110ms) backwards;
+}
+.draw {
+  animation: draw 900ms var(--ease-out) 600ms backwards;
+}
+.tint .kept {
+  animation: tint 500ms ease-out 1100ms backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;

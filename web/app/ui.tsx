@@ -8,7 +8,7 @@ export function Item({ label, children }: { label: string; children: ReactNode }
   return (
     <div className="min-w-0">
       <dt className="label">{label}</dt>
-      <dd className="mt-0.5 truncate text-base font-medium text-fg">{children}</dd>
+      <dd className="mt-0.5 truncate font-medium text-fg">{children}</dd>
     </div>
   );
 }
@@ -41,30 +41,31 @@ export function ActionButton({
   );
 }
 
-const SEAL =
-  "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z";
-
-/** The approval seal, stamped in green glaze. Only where a person approved a delivery. */
-export function Seal({ size = 20, className = "" }: { size?: number; className?: string }) {
+/** Lines that join into one: many versions, one document. A working mark until the brand is chosen (PRODUCT.md). */
+export function Mark({ size = 28 }: { size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="2 2 20 20"
-      aria-hidden="true"
-      focusable="false"
-      className={`shrink-0 drop-shadow-[0_1px_1px_rgb(27_38_34/0.35)] ${className}`}
-    >
-      <path d={SEAL} className="fill-accent" />
-      <path
-        d="m8.8 12.2 2.2 2.2 4.3-4.6"
-        fill="none"
-        className="stroke-accent-ink"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" className="shrink-0">
+      <rect width="32" height="32" rx="7" className="fill-ink" />
+      <g fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round">
+        <path d="M7 8.5c7 0 5.5 7.5 12 7.5" />
+        <path d="M7 16h12" />
+        <path d="M7 23.5c7 0 5.5-7.5 12-7.5" />
+      </g>
+      <circle cx="22.5" cy="16" r="3.2" fill="#9aa5f5" />
     </svg>
+  );
+}
+
+/** A green check. Only where a person approved a delivery. */
+export function Approved({ size = 20, className = "" }: { size?: number; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ok text-white ${className}`}
+    >
+      <Check width={size * 0.6} height={size * 0.6} strokeWidth={3} />
+    </span>
   );
 }
 
@@ -73,23 +74,22 @@ export function Kept({ children, muted }: { children: ReactNode; muted?: boolean
   return <mark className={muted ? "kept-muted" : "kept"}>{children}</mark>;
 }
 
-const DOT: Record<Exclude<Tone, "done">, string> = {
-  wait: "border-[1.5px] border-fg-3",
-  check: "bg-warn",
-  work: "bg-accent",
-  closed: "bg-fg-3",
+const TINT: Record<Tone, string> = {
+  wait: "bg-warn/10 text-warn",
+  check: "bg-busy/10 text-busy",
+  work: "bg-busy/10 text-busy",
+  done: "bg-ok/10 text-ok",
+  closed: "bg-muted text-fg-3",
 };
 
-/** Status with a small dot; delivered orders carry the seal instead. */
+/** Status in words, on a tint of what it means: yours to do, under way, delivered or closed. */
 export function StatusBadge({ order }: { order: Pick<Order, "status" | "trx_id" | "refund_bdt"> }) {
   const tone = statusTone(order);
   return (
-    <span className="inline-flex items-center gap-2 text-[15px] whitespace-nowrap text-fg">
-      {tone === "done" ? (
-        <Seal size={18} />
-      ) : (
-        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT[tone]}`} />
-      )}
+    <span
+      className={`inline-flex h-6 w-fit items-center gap-1 rounded-full px-2.5 text-[13px] whitespace-nowrap ${TINT[tone]}`}
+    >
+      {tone === "done" && <Check width={13} height={13} strokeWidth={2.5} />}
       {statusLabel(order)}
     </span>
   );
@@ -114,33 +114,30 @@ export function StatusTrack({ status }: { status: Order["status"] }) {
             >
               <div className="flex items-center">
                 {last && state === "done" ? (
-                  <Seal size={28} />
+                  <Approved size={20} />
                 ) : (
                   <span
                     aria-hidden="true"
-                    className={`flex size-7 shrink-0 items-center justify-center rounded-full ${
+                    className={`flex size-5 shrink-0 items-center justify-center rounded-full ${
                       state === "done"
-                        ? "bg-accent text-accent-ink shadow-(--shadow-glaze)"
+                        ? "bg-ink text-ink-fg"
                         : state === "current"
-                          ? "bg-surface shadow-(--shadow-chip) ring-2 ring-accent"
-                          : "bg-sunken shadow-(--shadow-tray)"
+                          ? "border-[5px] border-busy bg-surface"
+                          : "border-[1.5px] border-line-strong bg-surface"
                     }`}
                   >
-                    {state === "done" && <Check width={14} height={14} strokeWidth={2.5} />}
-                    {state === "current" && <span className="size-2.5 rounded-full bg-accent" />}
+                    {state === "done" && <Check width={12} height={12} strokeWidth={3} />}
                   </span>
                 )}
                 {!last && (
                   <span
                     aria-hidden="true"
-                    className={`mx-1.5 hidden h-1.5 flex-1 rounded-full @sm:block ${
-                      i < done ? "bg-accent" : "bg-sunken shadow-(--shadow-tray)"
-                    }`}
+                    className={`mx-2 hidden h-px flex-1 @sm:block ${i < done - 1 ? "bg-ink" : "bg-line-strong"}`}
                   />
                 )}
               </div>
               <p
-                className={`text-sm leading-5 @sm:mt-2.5 @sm:pr-1 ${
+                className={`text-sm leading-5 @sm:mt-2 @sm:pr-1 ${
                   state === "current" ? "font-semibold text-fg" : state === "done" ? "text-fg-2" : "text-fg-3"
                 }`}
               >
@@ -155,15 +152,41 @@ export function StatusTrack({ status }: { status: Order["status"] }) {
   );
 }
 
-/** Page heading row: title, optional trail above it, optional action on the right. */
-export function PageHead({ title, trail, action }: { title: ReactNode; trail?: ReactNode; action?: ReactNode }) {
+/** The top of a page in the app: title, a line under it, a trail above it, an action on the right. */
+export function PageHead({
+  title,
+  description,
+  trail,
+  action,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  trail?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0 space-y-2">
-        {trail && <p className="text-[15px] text-fg-3">{trail}</p>}
-        <h1 className="page-title break-words">{title}</h1>
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+      <div className="min-w-0 space-y-1">
+        {trail && <p className="pb-1 text-sm text-fg-3">{trail}</p>}
+        <h1 className="text-[22.5px] leading-tight font-semibold tracking-[-0.02em] break-words">{title}</h1>
+        {description && <p className="text-fg-3">{description}</p>}
       </div>
       {action}
+    </div>
+  );
+}
+
+/** Where a page's rows will be, while they load. */
+export function LoadingRows() {
+  return (
+    <div role="status" className="card arrive-late divide-y divide-line">
+      <span className="sr-only">Loading</span>
+      {["w-1/2", "w-2/5", "w-3/5"].map((w) => (
+        <div key={w} className="flex flex-col gap-2.5 px-4 py-4">
+          <span className={`h-3 rounded bg-muted ${w}`} />
+          <span className="h-2.5 w-24 rounded bg-tint" />
+        </div>
+      ))}
     </div>
   );
 }

@@ -115,6 +115,43 @@ export function statusTone(o: Pick<Order, "status" | "trx_id">): Tone {
   }
 }
 
+/** The sidebar's order list: what waits for the customer first, then our work, then what is closed. Empty groups are left out. */
+export function sidebarGroups<T extends Pick<Order, "status" | "trx_id">>(orders: T[]): { title: string; orders: T[] }[] {
+  const tone = (...tones: Tone[]) => orders.filter((o) => tones.includes(statusTone(o)));
+  return [
+    { title: "Waiting for you", orders: tone("wait") },
+    { title: "In progress", orders: tone("check", "work") },
+    { title: "Finished", orders: tone("done", "closed") },
+  ].filter((g) => g.orders.length > 0);
+}
+
+/** The operator's queues, in the order they are worked. */
+export const QUEUES = [
+  { id: "payments", title: "Payments to check" },
+  { id: "review", title: "Ready for review" },
+  { id: "failed", title: "Failed" },
+  { id: "progress", title: "In progress" },
+] as const;
+
+export type QueueId = (typeof QUEUES)[number]["id"];
+
+/** The queue an order waits in, or null: not paid yet, or closed. */
+export function queueOf(o: Pick<Order, "status" | "trx_id">): QueueId | null {
+  switch (o.status) {
+    case "awaiting_payment":
+      return o.trx_id ? "payments" : null;
+    case "review":
+      return "review";
+    case "failed":
+      return "failed";
+    case "paid":
+    case "processing":
+      return "progress";
+    default:
+      return null;
+  }
+}
+
 export const TRACK = ["Placed", "Paid", "Processing", "In review", "Delivered"] as const;
 
 /** How many TRACK steps are finished; the next one is in progress. Null for refunded orders, which leave the track. */
