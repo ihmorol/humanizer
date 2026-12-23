@@ -46,7 +46,14 @@ export function CorrectResult({ id }: { id: string }) {
           score stays as it was measured.
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <input id="corrected" name="corrected" type="file" accept=".docx" required className="max-w-full text-sm text-fg-2" />
+          <input
+            id="corrected"
+            name="corrected"
+            type="file"
+            accept=".docx"
+            required
+            className="max-w-full text-sm text-fg-2 file:mr-3 file:cursor-pointer file:rounded-(--radius-control) file:border file:border-solid file:border-line-strong file:bg-surface file:px-3 file:py-1.5 file:font-medium file:text-fg"
+          />
           <button type="submit" className="btn-quiet" disabled={pending}>
             {pending ? "Uploading…" : "Replace the result"}
           </button>

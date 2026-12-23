@@ -28,11 +28,15 @@ Operator
 11. As the operator, I want a list of orders awaiting payment with their transaction IDs, so that I can check bKash and mark them paid.
 12. As the operator, I want to set the price per 1,000 words, so that I can change pricing without a deploy.
 13. As the operator, I want paid orders processed automatically on a schedule, so that I don't run each step by hand.
-14. As the operator, I want a review queue showing each result's score per chunk, the chunks below target, and the fusion's "things to check", so that I catch meaning errors before delivery.
+14. As the operator, I want a review queue showing each result's score per chunk, the chunks below target, and the fusion's "things to check", so that I catch meaning errors before delivery. I can download the original to compare, and replace the result with a file I corrected.
 15. As the operator, I want to click Deliver, or mark an order (or part of it) refunded, so that I stay in control of what customers receive.
-16. As the operator, I want failed orders flagged with the reason (fusion error, a bad file, StealthWriter stopping on the order for 36 hours, a network error 5 times), so that I can fix and retry them. A login page, the daily limit or a CAPTCHA pauses the order instead, with the reason in the worker log.
+16. As the operator, I want failed orders flagged with the reason (fusion error, a bad file, StealthWriter stopping on the order for 36 hours, a network error 5 times), so that I can fix and retry them. A login page, the daily limit, a CAPTCHA, an AI limit or a spent budget pauses the order instead. Its page shows the reason, and I can retry or refund it.
 17. As the operator, I want the worker to resume a half-finished order where it stopped, so that a daily limit or a closed window costs nothing.
 18. As the operator, I want to move the worker to another PC by copying a config file and logging in once, so that I'm not tied to one machine.
+19. As the operator, I want to pause new orders and to limit the work in the queue, so that I can keep the 24-hour promise.
+20. As the operator, I want an email when a payment, a review, a failure or a stopped worker needs me, so that I don't watch the site.
+21. As a customer, I want an email when my payment is confirmed or not found, when the result is ready and when I'm refunded.
+22. As a customer, I want my files deleted earlier when I ask for it.
 
 ## Implementation Decisions
 
@@ -47,28 +51,28 @@ Operator
 - **Web app.** Next.js (App Router) on Vercel, Supabase for Postgres, Storage and Auth (Google provider only). Admin is decided by an email allowlist. Private storage buckets, signed download URLs. The service-role key lives only on the worker and in server code, never in the browser.
 - **Queue.** The worker polls Supabase for `paid` orders, sets `processing`, works the order folder, uploads the result, and sets `review` with the scores. It deletes storage files of orders older than 14 days on each run.
 
+- **Gate and engines.** Plain code (`worker/gate.py`) checks every fused text against the original before a scan is spent. The worker tries the engines in `fusion_engines` in order, and only those with a pass in `worker/evals/parity.json` for their exact version, model, prompts, gate and skill. Today that is Claude, once its baseline is recorded.
+- **Taking work.** The queue holds the words of paid and running orders, and of unpaid ones that gave a TrxID. An order that doesn't fit under `max_queue_words` is refused, and an unpaid one that no longer fits is told not to pay yet.
+- **Budgets.** Each order has a number of AI calls per chunk and of detector scans (`worker/budget.py`). A spent budget pauses it until the operator decides.
+- **Emails.** A trigger on `orders` writes to the `notices` table, the worker adds its own stops, and `worker/mail.py` sends them over SMTP from the worker PC. An email holds an order code, a status, an amount and a link.
+- **The local copy.** `npm run local` in `web/` runs the web app, a Supabase stand-in with the real migrations and a practice worker with simulated copies. It needs no account.
+
 **Order states**
 
 ```
 awaiting_payment → paid → processing → review → delivered
                                  ↘ failed (reason) → paid (retry)
-review → refunded | partially_refunded
+processing with a pause reason → paid (retry)
+paid | review | failed | paused → refunded | partially_refunded
 ```
 
-**Schema (prototype, plan 2 will finalize)**
-
-```
-orders(id uuid pk, user_id uuid → auth.users, status text, words int, price_bdt int,
-       input_path text, output_path text, trx_id text, score numeric, report jsonb,
-       fail_reason text, created_at timestamptz, paid_at, delivered_at, files_deleted_at)
-settings(key text pk, value jsonb)          -- price_per_1000_bdt
-```
+**Schema.** The migrations in `web/supabase/migrations/` define it: `orders`, `settings`, `admins`, `notices`, `upload_claims`, `worker_seen`.
 
 **Pricing.** Per 1,000 words (rounded up), prepaid, BDT, set by the admin in `settings`.
 
-**Scheduling.** Windows Task Scheduler runs the worker every 30–60 minutes on whichever PC holds `worker/config.toml` and the StealthWriter login.
+**Scheduling.** Windows Task Scheduler runs the worker every 15 minutes and the emails every 5 minutes on whichever PC holds `worker/config.toml` and the StealthWriter login.
 
-**Capacity.** The binding limit is StealthWriter scans. Free plan: about 1 chunk a day (building and testing only). Starter ($20/mo, 50 scans/day): about 10–15k words a day. Claude Code subscription limits are the next ceiling; move fusion to an API key when volume needs it.
+**Capacity.** The binding limit is StealthWriter scans. Free plan: about 1 chunk a day (building and testing only). Starter ($20/mo, 50 scans/day): about 5,000 words a day. Each chunk of about 900 words needs 5 scans for the copies and 1 to 3 for its rounds, so an order of 5,000 words needs 36 to 48. Measure it with real orders before raising `max_queue_words`. Claude Code subscription limits are the next ceiling; move fusion to an API key when volume needs it.
 
 ## Testing Decisions
 

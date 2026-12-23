@@ -233,9 +233,9 @@ Settings: `max_fuse_calls_per_chunk = 6` (3 rounds, each with one retry), `max_s
 
 **Files:** modify `AGENTS.md`, `docs/agents/guardrails.md`, `docs/agents/humanization-playbook.md`, `docs/agents/engines.md`, `worker/config.example.toml`, `docs/SPEC.md`.
 
-- [ ] **Step 1:** In `docs/agents/guardrails.md`, change every "Plan 4, Task N" cell to the test or code that now checks the rule.
+- [x] **Step 1:** In `docs/agents/guardrails.md`, change every "Plan 4, Task N" cell to the test or code that now checks the rule.
 - [ ] **Step 2:** Update the agent table in `AGENTS.md` with the engines that passed parity.
-- [ ] **Step 3:** In `docs/SPEC.md`, describe the engine chain, the gate and the parity record. Keep the privacy text in step with the parity record.
+- [x] **Step 3:** In `docs/SPEC.md`, describe the engine chain, the gate and the parity record. Keep the privacy text in step with the parity record.
 - [ ] **Step 4:** Run all tests (the package test checks the docs).
 - [ ] **Step 5: Commit.** `docs: guardrails point at the checks Plan 4 added`
 

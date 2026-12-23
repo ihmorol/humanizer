@@ -9,6 +9,7 @@ These files let any coding agent (Claude Code, Codex, OpenCode or another) work 
 | `docs/agents/skills.md` | Every skill the project uses, where it lives, and the rule to follow without it. The plan format. | Before picking a skill or writing a plan |
 | `docs/agents/humanization-playbook.md` | The best-case settings and steps for humanizing, the gate, the review | Before touching fusion, prompts, the pipeline or quality |
 | `docs/handoff.md` | Where the project stands, the merge order, the next phase | When you continue the work |
+| `docs/go-live.md` | The owner's steps to open the service, and what to do each day | When the owner asks what is left, or when something stopped |
 | `docs/superpowers/plans/` | One plan per feature, with checkbox steps | Before working on that feature |
 
 ## How it stays true

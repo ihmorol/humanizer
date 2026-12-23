@@ -155,9 +155,9 @@ The operator downloads the result, fixes it in Word and uploads it. The browser 
 
 ### Task 8: Full orders, review and docs
 
-- [ ] **Step 1:** On the local stack, in a browser: a DOCX, a PDF and pasted text; payment, rejection, processing, review, delivery, download, refund, early deletion, the pause switch, a full queue, a phone-size screen. Fix what breaks, test first.
-- [ ] **Step 2:** Review the whole branch against the guardrails and fix what is found.
-- [ ] **Step 3:** Update `docs/SPEC.md`, `docs/agents/guardrails.md` (the "Checked by" cells), `AGENTS.md`, `docs/handoff.md`, and write `docs/go-live.md`.
+- [x] **Step 1:** On the local stack, in a browser: a DOCX, a PDF and pasted text; payment, rejection, processing, review, delivery, download, refund, early deletion, the pause switch, a full queue, a phone-size screen. Fix what breaks, test first.
+- [x] **Step 2:** Review the whole branch against the guardrails and fix what is found.
+- [x] **Step 3:** Update `docs/SPEC.md`, `docs/agents/guardrails.md` (the "Checked by" cells), `AGENTS.md`, `docs/handoff.md`, and write `docs/go-live.md`.
 - [ ] **Step 4:** Run every suite, lint and build, and open a draft PR.
 
 ---
