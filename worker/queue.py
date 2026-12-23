@@ -219,20 +219,16 @@ def sweep(db, jobs_dir, days, now=None, log=print):
 LOCK_PORT = 8764  # holding this port is the lock: the OS frees it if the worker crashes
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", type=Path)
-    args = ap.parse_args(argv)
-    cfg = load_config(args.config) if args.config else load_config()
-    if not cfg["supabase_url"]:
-        sys.exit("set supabase_url in worker/config.toml")
+def one_pass(cfg, make_sw, make_fuse, port):
+    """Retention, then every waiting order, by one worker at a time. make_fuse raises
+    FuseError when no engine may run: then no order is claimed (G9.1). Returns the exit code."""
     try:
         check_job(cfg["jobs_dir"])
     except FuseError as err:
         sys.exit(f"jobs_dir: {err}")
     lock = socket.socket()
     try:
-        lock.bind(("127.0.0.1", LOCK_PORT))
+        lock.bind(("127.0.0.1", port))
     except OSError:
         print("another worker is running")
         return 0
@@ -244,19 +240,29 @@ def main(argv=None):
             print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
             cleaned = 0
         try:
-            fuse_fn = fuser(cfg)
-        except FuseError as err:  # no order is claimed: paid orders wait for a cleared engine (G9.1)
+            fuse_fn = make_fuse()
+        except FuseError as err:  # paid orders wait for a cleared engine
             print(f"retention: {cleaned} order(s) cleaned; no orders run: {err}")
             return 1
-
-        def make_sw(job):
-            return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])
-
         done = run_orders(db, cfg["jobs_dir"], make_sw, fuse_fn, cfg)
         print(f"retention: {cleaned} order(s) cleaned; {done} order(s) ready for review")
         return 0
     finally:
         lock.close()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", type=Path)
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config) if args.config else load_config()
+    if not cfg["supabase_url"]:
+        sys.exit("set supabase_url in worker/config.toml")
+
+    def make_sw(job):
+        return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])
+
+    return one_pass(cfg, make_sw, lambda: fuser(cfg), LOCK_PORT)
 
 
 if __name__ == "__main__":

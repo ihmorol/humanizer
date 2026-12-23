@@ -89,11 +89,11 @@ worker_seen(id, seen_at)                   -- service_role writes; admin_worker_
 
 **Files:** create `worker/practice.py`, `worker/tests/test_practice.py`, `web/local/run.ts`. Modify `worker/queue.py` (split `main()` into `main()` and `one_pass()`), `web/package.json`.
 
-- [ ] **Step 1: Write the failing tests:** a practice order reaches `review` through the real gate; the report says it is simulated; a Supabase URL that is not localhost is refused; the practice engine is not in the engine registry.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests, then one order through `npm run local`.**
-- [ ] **Step 5: Commit.** `feat: the whole product runs locally with one command`
+- [x] **Step 1: Write the failing tests:** a practice order reaches `review` through the real gate; the report says it is simulated; a Supabase URL that is not localhost is refused; the practice engine is not in the engine registry.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests, then one order through `npm run local`.**
+- [x] **Step 5: Commit.** `feat: the whole product runs locally with one command`
 
 ### Task 4: Order controls in the web app
 
