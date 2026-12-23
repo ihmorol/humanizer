@@ -79,6 +79,7 @@ function condition(column: string, value: string): string {
   const arg = value.slice(dot + 1);
   if (op in OPS) return `${col} ${OPS[op]} ${lit(arg)}`;
   if (op === "is" && /^(null|true|false)$/.test(arg)) return `${col} is ${arg}`;
+  if (value === "not.is.null") return `${col} is not null`;
   if (op === "in" && /^\(.+\)$/.test(arg)) {
     const items = arg.slice(1, -1).match(/"(?:[^"\\]|\\.)*"|[^,]+/g) ?? [];
     return `${col} in (${items.map((i) => lit(i.startsWith('"') ? i.slice(1, -1).replace(/\\(.)/g, "$1") : i)).join(", ")})`;

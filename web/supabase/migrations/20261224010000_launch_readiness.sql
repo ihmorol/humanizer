@@ -51,7 +51,8 @@ end
 $$;
 
 -- 5. Notices: what the operator or the customer should hear about. worker/mail.py sends
---    each one as an email and closes it. detail is for the operator, never for a customer.
+--    each one as an email and closes it. detail is the worker's own reason for a stop. It
+--    never holds a fail_reason: that one can name words of the customer's document (G2.2).
 create table public.notices (
   id bigint generated always as identity primary key,
   kind text not null check (kind in (
@@ -90,8 +91,7 @@ begin
     end;
   end if;
   if k is not null then
-    insert into public.notices (kind, order_id, detail)
-    values (k, new.id, case when k = 'order_failed' then new.fail_reason end);
+    insert into public.notices (kind, order_id) values (k, new.id);
   end if;
   return new;
 end

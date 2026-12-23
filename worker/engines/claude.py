@@ -42,11 +42,13 @@ DENIED = [f"Edit({rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"]
 
 
 def denied(cfg):
-    """DENIED plus this machine's secrets (C3): the Supabase key file and the StealthWriter
-    profile (both from the config), the agents' logins (Claude, Codex, OpenCode) and SSH keys.
+    """DENIED plus this machine's secrets (C3): the Supabase key file, the mail password and
+    the StealthWriter profile (from the config), the agents' logins (Claude, Codex, OpenCode)
+    and SSH keys.
     They are outside the working folders, so -p refuses them anyway: these rules keep them
     refused if an allow rule is ever added."""
-    paths = [rule_path(cfg["secret_key_file"]), rule_path(cfg["browser_profile"]) + "/**",
+    paths = [rule_path(cfg["secret_key_file"]), rule_path(cfg["smtp_password_file"]),
+             rule_path(cfg["browser_profile"]) + "/**",
              "~/.claude/**", "~/.codex/**", "~/.local/share/opencode/**", "~/.ssh/**"]
     return DENIED + [f"{tool}({p})" for p in paths for tool in ("Read", "Edit")]
 

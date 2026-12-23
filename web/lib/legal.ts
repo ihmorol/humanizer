@@ -3,7 +3,8 @@ import { SITE } from "@/lib/site";
 
 export type Section = { title: string; body: string[] };
 
-export const UPDATED = "14 December 2026";
+export const PRIVACY_UPDATED = "24 December 2026";
+export const TERMS_UPDATED = "14 December 2026";
 
 export const PRIVACY: Section[] = [
   {
@@ -25,6 +26,7 @@ export const PRIVACY: Section[] = [
     body: [
       "To do the work, the text of your document passes through two outside services. StealthWriter writes several rewritten versions of each part of your text and scores how human it reads. Anthropic’s Claude, an AI model, combines the best of those versions and checks every number, name and term against your original.",
       "The site runs on Vercel, and your files are kept in private cloud storage (Supabase) and on the computer that runs the work. A person on our side reads the result before it is delivered.",
+      "We email you about your order: when the payment is confirmed or not found, when the result is ready, and when we refund you. These emails go through Gmail (Google). They hold your order code and a link, and they never hold your document or its name.",
       "Each of these services handles the text under its own terms. Please don’t send us documents you aren’t allowed to share with them.",
     ],
   },
@@ -33,6 +35,7 @@ export const PRIVACY: Section[] = [
     body: [
       `Your uploaded file, the result and every copy we hold are deleted ${RETENTION_DAYS} days after you place the order. Download your result before then.`,
       "We keep the order record (date, word count, price, status, score and TrxID) for our accounts, but not the document.",
+      "You can ask us to delete the files earlier. Write to us with your order code.",
     ],
   },
   {

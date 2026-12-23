@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PRIVACY, UPDATED } from "@/lib/legal";
+import { PRIVACY, PRIVACY_UPDATED } from "@/lib/legal";
 import { LegalArticle } from "../legal-article";
 
 export const metadata: Metadata = { title: "Privacy" };
@@ -9,7 +9,7 @@ export default function PrivacyPage() {
     <LegalArticle
       title="Privacy policy"
       sections={PRIVACY}
-      updated={UPDATED}
+      updated={PRIVACY_UPDATED}
       contactLead="Questions, or a request to delete your data sooner:"
     />
   );

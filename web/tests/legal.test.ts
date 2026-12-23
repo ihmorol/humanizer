@@ -16,6 +16,13 @@ test("the privacy policy says where documents go and when they are deleted", () 
   expect(t).toMatch(/deleted 14 days after/);
 });
 
+test("the privacy policy says what we email, through whom, and that the document stays out", () => {
+  const t = text(PRIVACY);
+  expect(t).toMatch(/email you about your order/);
+  expect(t).toMatch(/Gmail/); // smtp_host in worker/config.toml: change both together
+  expect(t).toMatch(/never hold your document/);
+});
+
 test("the privacy policy names every provider in the parity record", () => {
   // Only a passing entry lets an engine see customer text, so its provider must be named
   // before the pass is committed (G2.4).

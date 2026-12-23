@@ -118,6 +118,7 @@ def test_every_denied_rule_is_well_formed():
 
 def _cfg(tmp_path):
     return {"secret_key_file": str(tmp_path / "keys" / "supabase_secret_key"),
+            "smtp_password_file": str(tmp_path / "keys" / "smtp_password"),
             "browser_profile": str(tmp_path / "sw-profile")}
 
 
@@ -127,6 +128,7 @@ def test_denied_adds_the_worker_secrets_from_the_config(tmp_path):
     assert rules[:len(claude.DENIED)] == claude.DENIED
     for tool in ("Read", "Edit"):
         assert f"{tool}({key})" in rules
+        assert f"{tool}({claude.rule_path(tmp_path / 'keys' / 'smtp_password')})" in rules
         assert f"{tool}({claude.rule_path(tmp_path / 'sw-profile')}/**)" in rules
         assert f"{tool}(~/.claude/**)" in rules
         assert f"{tool}(~/.ssh/**)" in rules

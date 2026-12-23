@@ -39,6 +39,9 @@ writeFileSync(config, `# Written by npm run local at every start.
 supabase_url = "${local.url}"
 secret_key_file = ${posix("secret_key")}
 jobs_dir = ${posix("jobs")}
+site_url = "${SITE}"
+operator_email = "${USERS.operator.email}"
+mail_dir = ${posix("mail")}
 `);
 
 const children: ChildProcess[] = [];
@@ -78,6 +81,7 @@ Humanizer, the local copy
   Operator   ${SITE}/admin
   Worker     a practice worker takes paid orders every 10 seconds. Its results are simulated.
              Log: ${log}
+  Emails     written as .eml files to ${join(HOME, "mail")}, never sent
   Data       ${HOME} (delete it to start again)
   Stop       Ctrl+C
 `);

@@ -111,11 +111,11 @@ worker_seen(id, seen_at)                   -- service_role writes; admin_worker_
 
 Settings: `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password_file`, `mail_from`, `operator_email`, `site_url`, `mail_dir` (write `.eml` files instead of sending).
 
-- [ ] **Step 1: Write the failing tests.** Queue: a stop adds one notice per kind in 12 hours, and shows its reason on the order; the reason goes away when work goes on; an early deletion is swept on the next pass; the pass records that the worker ran. Mail: each kind goes to the right person with the code and the link and nothing else; a sent notice is closed; an old one is skipped; a refused address stops after 5 tries; a failed login sends nothing and closes nothing; the password file must be outside the project.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker and web tests.**
-- [ ] **Step 5: Commit.** `feat(worker): email alerts for the operator and the customer`
+- [x] **Step 1: Write the failing tests.** Queue: a stop adds one notice per kind in 12 hours, and shows its reason on the order; the reason goes away when work goes on; an early deletion is swept on the next pass; the pass records that the worker ran. Mail: each kind goes to the right person with the code and the link and nothing else; a sent notice is closed; an old one is skipped; a refused address stops after 5 tries; a failed login sends nothing and closes nothing; the password file must be outside the project.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker and web tests.**
+- [x] **Step 5: Commit.** `feat(worker): email alerts for the operator and the customer`
 
 ### Task 6: Budgets and engine details (Plan 4, Task 9)
 

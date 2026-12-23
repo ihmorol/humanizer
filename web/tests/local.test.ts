@@ -134,6 +134,7 @@ describe("tables and functions", () => {
     expect((await call("GET", "notices?closed_at=is.null&order=id.asc")).data.map((n: { kind: string }) => n.kind)).toContain("ready_for_review");
     expect((await call("POST", "notices", { kind: "no_engine", detail: "none" })).status).toBe(201);
     expect((await call("PATCH", "worker_seen?id=is.true", { seen_at: new Date().toISOString() })).status).toBe(204);
+    expect((await call("GET", "orders?paid_at=not.is.null&files_deleted_at=is.null")).data).toEqual([]);
     expect((await call("GET", "orders?words=like.1")).status).toBe(400); // not supported here: say so, never guess
   });
 

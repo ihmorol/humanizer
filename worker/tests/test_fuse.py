@@ -131,6 +131,7 @@ def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
 
 def _cfg(tmp_path):
     return {"secret_key_file": str(tmp_path / "keys" / "supabase_secret_key"),
+            "smtp_password_file": str(tmp_path / "keys" / "smtp_password"),
             "browser_profile": str(tmp_path / "sw-profile")}
 
 

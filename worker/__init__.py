@@ -32,6 +32,15 @@ DEFAULTS = {
     "secret_key_file": str(Path.home() / ".humanizer" / "supabase_secret_key"),
     "jobs_dir": str(Path.home() / "humanizer-jobs"),  # outside the project: Claude may not write there
     "retention_days": 14,
+    # Emails (python -m worker.mail). Off until smtp_user or mail_dir is set.
+    "smtp_host": "smtp.gmail.com",
+    "smtp_port": 587,
+    "smtp_user": "",
+    "smtp_password_file": str(Path.home() / ".humanizer" / "smtp_password"),
+    "mail_from": "",  # default: smtp_user
+    "operator_email": "",
+    "site_url": "",
+    "mail_dir": "",  # write .eml files here instead of sending
 }
 
 
@@ -49,14 +58,14 @@ def load_config(path=ROOT / "worker" / "config.toml"):
     return cfg
 
 
-def read_secret(cfg):
-    """The Supabase secret key, from a file outside the project folder. Never from the
-    environment: Claude Code runs in this folder during fusion and inherits it."""
-    path = Path(cfg["secret_key_file"]).expanduser().resolve()
+def read_secret(cfg, setting="secret_key_file", what="Supabase secret key"):
+    """A secret, from a file outside the project folder. Never from the environment:
+    Claude Code runs in this folder during fusion and inherits it (G3.1)."""
+    path = Path(cfg[setting]).expanduser().resolve()
     if path.is_relative_to(ROOT):
-        raise ValueError(f"{path} is inside the project folder: keep the secret key outside it")
+        raise ValueError(f"{path} is inside the project folder: keep the {what} outside it")
     if not path.is_file():
-        raise ValueError(f"no Supabase secret key at {path}")
+        raise ValueError(f"no {what} at {path}")
     key = path.read_text(encoding="utf-8").strip()
     if not key:
         raise ValueError(f"{path} is empty")

@@ -27,6 +27,18 @@ supabase_url = "https://YOUR-PROJECT-REF.supabase.co"
 # jobs_dir = "E:/humanizer-jobs"
 retention_days = 14
 
+# Plan 5: emails to you and to the customer (python -m worker.mail, every 5 minutes).
+# For Gmail: turn on 2-step verification, make an app password (myaccount.google.com/apppasswords)
+# and put it in a file OUTSIDE this project folder. Off while smtp_user and mail_dir are empty.
+# smtp_user = "you@gmail.com"
+# smtp_password_file = "C:/Users/YOU/.humanizer/smtp_password"
+# smtp_host = "smtp.gmail.com"
+# smtp_port = 587
+# mail_from = "Humanizer <you@gmail.com>"   # default: smtp_user
+# operator_email = "you@gmail.com"          # who hears about payments, reviews and stops
+# site_url = "https://your-site.example"    # for the links
+# mail_dir = "C:/Users/YOU/humanizer-mail"  # write .eml files here instead of sending, to look first
+
 # Per-engine settings go LAST in this file (a TOML table takes every line below it).
 # For Claude, cmd and timeout_s default to claude_cmd and claude_timeout_s above.
 # Never set a smaller or untested model to get past a limit (G8.3).

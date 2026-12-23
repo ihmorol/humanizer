@@ -129,3 +129,23 @@ def test_input_paths_pages_past_1000(server):
     assert len(paths) == 1001
     assert len(server.calls) == 2
     assert "offset=1000" in server.calls[1].path and "order=id.asc" in server.calls[1].path
+
+
+def test_notices_and_the_heartbeat(server):
+    db = Supabase(server.url, "k")
+    db.add_notice("stealthwriter_stopped", "needs a login", "o1")
+    db.recent_notices("stealthwriter_stopped", "2026-12-24T00:00:00+00:00")
+    db.open_notices()
+    db.update_notice(7, {"result": "sent"})
+    db.seen("2026-12-24T00:00:00+00:00")
+    db.deletion_requests()
+    sent = [(c.method, c.path) for c in server.calls]
+    assert sent == [
+        ("POST", "/rest/v1/notices"),
+        ("GET", "/rest/v1/notices?kind=eq.stealthwriter_stopped&created_at=gt.2026-12-24T00%3A00%3A00%2B00%3A00&limit=1"),
+        ("GET", "/rest/v1/notices?closed_at=is.null&order=id.asc&limit=100"),
+        ("PATCH", "/rest/v1/notices?id=eq.7"),
+        ("PATCH", "/rest/v1/worker_seen?id=is.true"),
+        ("GET", "/rest/v1/orders?delete_requested_at=not.is.null&files_deleted_at=is.null"),
+    ]
+    assert json.loads(server.calls[0].body) == {"kind": "stealthwriter_stopped", "detail": "needs a login", "order_id": "o1"}

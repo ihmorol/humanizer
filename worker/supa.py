@@ -64,6 +64,29 @@ class Supabase:
         q = urllib.parse.urlencode({"id": f"eq.{order_id}"})
         self._call("PATCH", f"/rest/v1/orders?{q}", {"files_deleted_at": when_iso})
 
+    def deletion_requests(self):
+        """Orders whose customer asked for an early deletion."""
+        q = urllib.parse.urlencode({"delete_requested_at": "not.is.null", "files_deleted_at": "is.null"})
+        return self._call("GET", f"/rest/v1/orders?{q}")
+
+    def recent_notices(self, kind, since_iso):
+        q = urllib.parse.urlencode({"kind": f"eq.{kind}", "created_at": f"gt.{since_iso}", "limit": 1})
+        return self._call("GET", f"/rest/v1/notices?{q}")
+
+    def add_notice(self, kind, detail, order_id=None):
+        self._call("POST", "/rest/v1/notices", {"kind": kind, "detail": detail, "order_id": order_id})
+
+    def open_notices(self):
+        q = urllib.parse.urlencode({"closed_at": "is.null", "order": "id.asc", "limit": 100})
+        return self._call("GET", f"/rest/v1/notices?{q}")
+
+    def update_notice(self, notice_id, values):
+        self._call("PATCH", f"/rest/v1/notices?id=eq.{int(notice_id)}", values)
+
+    def seen(self, when_iso):
+        """The worker ran: the admin pages show when."""
+        self._call("PATCH", "/rest/v1/worker_seen?id=is.true", {"seen_at": when_iso})
+
     def input_paths(self):
         out, offset = set(), 0
         while True:

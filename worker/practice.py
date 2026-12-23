@@ -3,9 +3,10 @@ and a simulated engine. For the local copy of the product only (`npm run local` 
 
     python -m worker.practice --config ~/humanizer-local/worker.toml --every 10
 
-It opens no browser and calls no outside service. It refuses any Supabase that is not on
-this computer, and its engine is not in worker/engines, so it can never touch a real order.
-The text it writes only swaps a few words. It says nothing about the real quality.
+It opens no browser and calls no outside service, and emails become .eml files in mail_dir.
+It refuses any Supabase that is not on this computer, and its engine is not in
+worker/engines, so it can never touch a real order. The text it writes only swaps a few
+words. It says nothing about the real quality.
 """
 import argparse
 import json
@@ -16,8 +17,9 @@ from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from worker import fuse, gate, load_config, queue
+from worker import fuse, gate, load_config, mail, queue, read_secret
 from worker.engines.base import Usage
+from worker.supa import Supabase, SupaError
 
 LOCK_PORT = 8767  # not the real worker's: both may run on one PC
 NOTE = "SIMULATED: made by the practice worker, not by StealthWriter and Claude. Only a few words are swapped."
@@ -97,6 +99,11 @@ def main(argv=None):
     check_local(cfg)
     while True:
         code = queue.one_pass(cfg, make_sw, fuse_fn, LOCK_PORT)
+        if cfg["mail_dir"]:
+            try:
+                mail.run(Supabase(cfg["supabase_url"], read_secret(cfg)), cfg, mail.to_folder(cfg["mail_dir"]))
+            except SupaError as err:
+                print(f"no emails this pass: {err}")
         if not args.every:
             return code
         time.sleep(args.every)
