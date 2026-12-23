@@ -13,7 +13,7 @@ This file is for every agent that works in this repo: Claude Code, Codex, OpenCo
 | Picking a skill or tool | `docs/agents/skills.md` |
 | Web app | `web/AGENTS.md` (Next.js 16 rules), `PRODUCT.md`, `DESIGN.md` |
 | A planned feature | its plan in `docs/superpowers/plans/` |
-| Continuing someone else's work | the plan's unticked steps and the PR's handoff note (G11.3) |
+| Continuing someone else's work | `docs/handoff.md`, then the plan's unticked steps and the PR's handoff note (G11.3) |
 
 The index of the agent docs is `docs/agents/README.md`.
 
