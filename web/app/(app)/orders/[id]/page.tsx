@@ -12,12 +12,14 @@ import {
   errorMessage,
   filesDeletedOn,
   formatDate,
+  holdReason,
   num,
   orderCode,
   taka,
   type CustomerOrder,
 } from "@/lib/orders";
 import { getSettings } from "@/lib/settings";
+import { queuedWords } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { submitTrx } from "../actions";
 
@@ -42,6 +44,7 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
   const message = errorMessage(error);
   const working = ["paid", "processing", "failed", "review"].includes(order.status);
   const refunded = order.status === "refunded" || order.status === "partially_refunded";
+  const deleting = order.files_deleted_at !== null || order.delete_requested_at !== null;
 
   return (
     <div className="space-y-8">
@@ -69,7 +72,7 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
               <StatusTrack status={order.status} />
             </section>
           )}
-          {order.status === "awaiting_payment" && order.user_id === user.id && !order.files_deleted_at && (
+          {order.status === "awaiting_payment" && order.user_id === user.id && !deleting && (
             <Payment order={order} />
           )}
           {working && (
@@ -109,7 +112,9 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
           <p className="px-1 pt-3 text-fg-3">
             {order.files_deleted_at
               ? "The files for this order have been deleted."
-              : `Your files are deleted on ${formatDate(filesDeletedOn(order.created_at))}.`}
+              : deleting
+                ? "The files for this order are being deleted, as you asked."
+                : `Your files are deleted on ${formatDate(filesDeletedOn(order.created_at))}.`}
           </p>
         </aside>
       </div>
@@ -134,7 +139,7 @@ function PayField({
     <div className="rounded-(--radius-control) bg-tint py-2 pr-2 pl-3.5">
       <dt className="label">{label}</dt>
       <dd className="flex items-center justify-between gap-3">
-        <span className={`${code ? "code" : "figure"} min-w-0 truncate text-[17px] font-semibold text-fg`}>{value}</span>
+        <span className={`${code ? "code" : "figure"} min-w-0 text-[17px] font-semibold break-all text-fg`}>{value}</span>
         <CopyButton value={copy} label={copyLabel} />
       </dd>
     </div>
@@ -142,8 +147,26 @@ function PayField({
 }
 
 async function Payment({ order }: { order: CustomerOrder }) {
-  const s = await getSettings(await createClient());
+  const [s, queued] = await Promise.all([createClient().then(getSettings), queuedWords()]);
   const code = orderCode(order.id);
+  const waiting = Boolean(order.trx_id || order.trx_rejected_at); // they have paid, or say so
+  const hold = waiting ? null : holdReason(order.words, s, queued);
+  if (hold) {
+    return (
+      <section className="card space-y-5 p-5 sm:p-6" aria-labelledby="pay">
+        <div className="space-y-2">
+          <h2 id="pay" className="text-[17px] tracking-[-0.01em]">
+            Please don’t pay yet
+          </h2>
+          <p className="max-w-[38rem] text-fg-2">
+            {hold} Your order and its price stay as they are. Open this page again later, and the bKash number will
+            show here when we can start.
+          </p>
+        </div>
+        <TrxForm order={order} label="Already paid? Enter the TrxID from your bKash confirmation" />
+      </section>
+    );
+  }
   return (
     <section className="card space-y-5 p-5 sm:p-6" aria-labelledby="pay">
       <div className="space-y-2">
@@ -155,7 +178,7 @@ async function Payment({ order }: { order: CustomerOrder }) {
           reference.
         </p>
       </div>
-      <dl className="grid gap-3 sm:grid-cols-3">
+      <dl className="grid gap-3 sm:grid-cols-[1.35fr_1fr_1.1fr]">
         <PayField label="Send Money to" value={s.bkash_number} copy={s.bkash_number} copyLabel="bKash number" />
         <PayField label="Amount" value={taka(order.price_bdt)} copy={String(order.price_bdt)} copyLabel="amount" />
         <PayField label="Reference" value={code} copy={code} copyLabel="order code" code />
@@ -171,30 +194,36 @@ async function Payment({ order }: { order: CustomerOrder }) {
           We couldn’t find that payment. Check the TrxID in your bKash message and enter it again.
         </p>
       )}
-      <form action={submitTrx} className="space-y-2 border-t border-line pt-5">
-        <input type="hidden" name="id" value={order.id} />
-        <label htmlFor="trx" className="block text-sm font-medium text-fg">
-          TrxID from your bKash confirmation
-        </label>
-        <div className="flex flex-wrap gap-3">
-          <input
-            id="trx"
-            name="trx"
-            required
-            minLength={8}
-            maxLength={12}
-            pattern="[A-Za-z0-9]{8,12}"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="9AB3CD45EF"
-            defaultValue={order.trx_id ?? ""}
-            className="input code max-w-xs uppercase"
-          />
-          <SubmitButton pending="Sending…">{order.trx_id ? "Update TrxID" : "Submit TrxID"}</SubmitButton>
-        </div>
-      </form>
+      <TrxForm order={order} label="TrxID from your bKash confirmation" />
     </section>
+  );
+}
+
+function TrxForm({ order, label }: { order: CustomerOrder; label: string }) {
+  return (
+    <form action={submitTrx} className="space-y-2 border-t border-line pt-5">
+      <input type="hidden" name="id" value={order.id} />
+      <label htmlFor="trx" className="block text-sm font-medium text-fg">
+        {label}
+      </label>
+      <div className="flex flex-wrap gap-3">
+        <input
+          id="trx"
+          name="trx"
+          required
+          minLength={8}
+          maxLength={12}
+          pattern="[A-Za-z0-9]{8,12}"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          placeholder="9AB3CD45EF"
+          defaultValue={order.trx_id ?? ""}
+          className="input code max-w-xs uppercase"
+        />
+        <SubmitButton pending="Sending…">{order.trx_id ? "Update TrxID" : "Submit TrxID"}</SubmitButton>
+      </div>
+    </form>
   );
 }
 
@@ -227,8 +256,10 @@ function Delivered({ order }: { order: CustomerOrder }) {
         ) : (
           <p className="text-fg-2">
             {order.files_deleted_at
-              ? "The files were deleted on schedule."
-              : "Your file isn’t available right now. Please contact us."}
+              ? "The files have been deleted."
+              : order.delete_requested_at
+                ? "The files are being deleted, as you asked."
+                : "Your file isn’t available right now. Please contact us."}
           </p>
         )}
         <p className="text-sm text-fg-3">Read it through before you use it.</p>

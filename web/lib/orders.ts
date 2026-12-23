@@ -1,4 +1,4 @@
-import { isOpen, type Settings } from "@/lib/settings";
+import { isOpen, roomFor, type Settings } from "@/lib/settings";
 
 export type Status =
   | "awaiting_payment"
@@ -38,20 +38,24 @@ export type Order = {
   score: number | null;
   report: Report | null;
   fail_reason: string | null;
+  /** Why a processing order waits (a login, a limit, a spent budget). The worker writes it. */
+  pause_reason: string | null;
   refund_bdt: number | null;
   created_at: string;
   paid_at: string | null;
   delivered_at: string | null;
   files_deleted_at: string | null;
+  /** The customer asked for an early deletion: the worker deletes the files on its next pass. */
+  delete_requested_at: string | null;
 };
 
-/** What a customer may read of their own order. The database refuses report and fail_reason
- * to customers (they are the operator's); admins read every column through admin_orders(). */
-export type CustomerOrder = Omit<Order, "report" | "fail_reason">;
+/** What a customer may read of their own order. The database refuses the operator's columns
+ * to customers; admins read every column through admin_orders(). */
+export type CustomerOrder = Omit<Order, "report" | "fail_reason" | "pause_reason">;
 
 export const CUSTOMER_COLUMNS =
   "id, user_id, email, status, kind, filename, words, price_bdt, input_path, output_path, trx_id, " +
-  "trx_rejected_at, score, refund_bdt, created_at, paid_at, delivered_at, files_deleted_at";
+  "trx_rejected_at, score, refund_bdt, created_at, paid_at, delivered_at, files_deleted_at, delete_requested_at";
 
 export const RETENTION_DAYS = 14;
 
@@ -61,15 +65,33 @@ export function priceBdt(words: number, per1000: number): number {
 
 export type Quote = { words: number; price: number } | { error: string };
 
-export function quote(words: number, s: Settings): Quote {
+const FULL = "We have all the work we can finish within 24 hours right now.";
+export const PAUSED = "New orders are paused right now.";
+
+/** The price of a document, or why we can't take it. `queued`: the words that wait for the worker. */
+export function quote(words: number, s: Settings, queued: number): Quote {
   if (!isOpen(s)) return { error: "Ordering is not open yet. Please try again later." };
+  if (s.orders_paused) return { error: `${PAUSED} Please try again later.` };
   if (words === 0) return { error: "We found no text in this document." };
   if (words > s.max_words) {
     return {
       error: `This document has ${num(words)} words. The limit is ${num(s.max_words)} words per order, so please split it into parts.`,
     };
   }
+  const room = roomFor(s, queued);
+  if (room === 0) return { error: `${FULL} Please try again later.` };
+  if (words > room) {
+    return {
+      error: `We can take up to ${num(room)} words right now, and this document has ${num(words)}. Please try again later, or send a shorter part.`,
+    };
+  }
   return { words, price: priceBdt(words, s.price_per_1000_bdt) };
+}
+
+/** Why the customer should not pay for this unpaid order yet, or null when they can. */
+export function holdReason(words: number, s: Settings, queued: number): string | null {
+  if (s.orders_paused || !isOpen(s)) return "New work is paused right now.";
+  return words > s.max_queue_words - queued ? FULL : null;
 }
 
 /** Short code the customer writes as the bKash reference. */
@@ -135,14 +157,15 @@ export function sidebarGroups<T extends Pick<Order, "status" | "trx_id">>(orders
 export const QUEUES = [
   { id: "payments", title: "Payments to check" },
   { id: "review", title: "Ready for review" },
-  { id: "failed", title: "Failed" },
+  { id: "failed", title: "Failed or paused" },
   { id: "progress", title: "In progress" },
 ] as const;
 
 export type QueueId = (typeof QUEUES)[number]["id"];
 
 /** The queue an order waits in, or null: not paid yet, or closed. */
-export function queueOf(o: Pick<Order, "status" | "trx_id">): QueueId | null {
+export function queueOf(o: Pick<Order, "status" | "trx_id" | "pause_reason">): QueueId | null {
+  if (o.pause_reason) return "failed"; // a login or a spent budget needs the operator
   switch (o.status) {
     case "awaiting_payment":
       return o.trx_id ? "payments" : null;
@@ -156,6 +179,37 @@ export function queueOf(o: Pick<Order, "status" | "trx_id">): QueueId | null {
     default:
       return null;
   }
+}
+
+/** How many orders wait in each queue, or null when the read failed: an unknown number must not look like zero. */
+export function queueCounts(read: {
+  data: Pick<Order, "status" | "trx_id" | "pause_reason">[] | null;
+  error: { message: string } | null;
+}): Record<QueueId, number> | null {
+  if (read.error || !read.data) return null;
+  const counts = { payments: 0, review: 0, failed: 0, progress: 0 };
+  for (const id of read.data.map(queueOf)) if (id) counts[id] += 1;
+  return counts;
+}
+
+/** Failed and paused orders wait for the operator: back to the queue, or the money back. */
+export function canDecide(o: Pick<Order, "status" | "pause_reason">): boolean {
+  return o.status === "failed" || (o.status === "processing" && o.pause_reason !== null);
+}
+
+/** Early deletion on request: never while the order is paid for and open, or its payment is being checked. */
+export function canDelete(o: Pick<Order, "status" | "trx_id" | "files_deleted_at" | "delete_requested_at">): boolean {
+  if (o.files_deleted_at || o.delete_requested_at) return false;
+  if (o.status === "awaiting_payment") return !o.trx_id;
+  return ["delivered", "refunded", "partially_refunded"].includes(o.status);
+}
+
+/** When the worker last ran, for the operator. It runs every 15 minutes, but one long order can keep it busy. */
+export function workerNote(seenAt: string | null, now: Date, busy: boolean): { late: boolean; text: string } {
+  if (!seenAt) return { late: true, text: "The worker has never run." };
+  const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(seenAt)) / 60_000));
+  const [n, unit] = minutes < 120 ? [minutes, "minute"] : [Math.floor(minutes / 60), "hour"];
+  return { late: minutes > (busy ? 240 : 45), text: `The worker last ran ${num(n)} ${unit}${n === 1 ? "" : "s"} ago.` };
 }
 
 export const TRACK = ["Placed", "Paid", "Processing", "In review", "Delivered"] as const;
@@ -176,8 +230,11 @@ export function trackDone(status: Status): number | null {
 }
 
 /** Customers get delivered results; admins also results waiting for review. Never after deletion. */
-export function canDownload(o: Pick<Order, "status" | "output_path" | "files_deleted_at">, isAdmin: boolean): boolean {
-  if (!o.output_path || o.files_deleted_at) return false;
+export function canDownload(
+  o: Pick<Order, "status" | "output_path" | "files_deleted_at" | "delete_requested_at">,
+  isAdmin: boolean,
+): boolean {
+  if (!o.output_path || o.files_deleted_at || o.delete_requested_at) return false;
   return o.status === "delivered" || (isAdmin && o.status === "review");
 }
 
@@ -219,6 +276,7 @@ export const ERRORS = {
   not_allowed: "This order can’t be changed now. Refresh the page and try again.",
   bad_amount: "Enter a refund between ৳1 and the order price.",
   bad_setting: "Check the values: whole numbers above 0, and an 11-digit bKash number starting with 01.",
+  bad_queue: "The queue limit can’t be smaller than the largest order.",
 } as const;
 
 export type ErrorCode = keyof typeof ERRORS;

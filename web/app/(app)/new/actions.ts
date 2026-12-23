@@ -5,25 +5,22 @@ import type { User } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { kindOf, MAX_UPLOADS_PER_DAY, MIME, overUploadLimit } from "@/lib/files";
+import { kindOf, MAX_UPLOADS_PER_DAY, MIME } from "@/lib/files";
 import { quote } from "@/lib/orders";
 import { isOwnInputPath } from "@/lib/paths";
 import { getSettings } from "@/lib/settings";
-import { adminClient } from "@/lib/supabase/admin";
+import { adminClient, queuedWords } from "@/lib/supabase/admin";
 import { countWords, extractText, type Kind } from "@/lib/words";
 
 type Failed = { error: string };
 
 const UNAVAILABLE = "Uploads aren’t available right now. Try again in a minute.";
 
-/** The daily cap, counted on the user's files in the private bucket (uploads and pasted text).
- * Returns the error to show, or null when the user may store another file. */
-async function dailyLimit(userId: string): Promise<Failed | null> {
-  const { data, error } = await adminClient()
-    .storage.from("inputs")
-    .list(userId, { limit: 100, sortBy: { column: "created_at", order: "desc" } });
+/** Take one of the user's uploads for today. Returns the error to show, or null when they may store a file. */
+async function claimUpload(userId: string): Promise<Failed | null> {
+  const { data, error } = await adminClient().rpc("claim_upload", { uid: userId, cap: MAX_UPLOADS_PER_DAY });
   if (error) return { error: UNAVAILABLE };
-  if (!overUploadLimit(data, new Date())) return null;
+  if (data) return null;
   return { error: `You can send up to ${MAX_UPLOADS_PER_DAY} documents a day. Please try again tomorrow.` };
 }
 
@@ -32,7 +29,7 @@ export async function startUpload(filename: string): Promise<{ path: string; tok
   const user = await requireUser();
   const kind = kindOf(filename);
   if (!kind) return { error: "Upload a .docx or .pdf file." };
-  const limited = await dailyLimit(user.id);
+  const limited = await claimUpload(user.id);
   if (limited) return limited;
   const path = `${user.id}/${randomUUID()}.${kind}`;
   // No upsert: the signed URL can't replace a file after it has been priced.
@@ -56,8 +53,6 @@ export async function orderUpload(path: string, filename: string): Promise<Faile
 
 export async function orderText(text: string): Promise<Failed> {
   const user = await requireUser();
-  const limited = await dailyLimit(user.id);
-  if (limited) return limited;
   const path = `${user.id}/${randomUUID()}.txt`;
   return createOrder(user, "text", "Pasted text", path, new TextEncoder().encode(text), true);
 }
@@ -75,9 +70,13 @@ async function createOrder(user: User, kind: Kind, filename: string, path: strin
   } catch {
     return fail("We couldn’t read this file. Save it again as .docx or .pdf and retry.");
   }
-  const q = quote(words, await getSettings(db));
+  // ponytail: two customers who order in the same second can both get the last room. The queue
+  // is then one order over the limit. Lock the settings row in a database function if that hurts.
+  const q = quote(words, await getSettings(db), await queuedWords());
   if ("error" in q) return fail(q.error);
   if (save) {
+    const limited = await claimUpload(user.id); // an uploaded file took its claim with its link
+    if (limited) return limited;
     const { error } = await db.storage.from("inputs").upload(path, bytes, { contentType: MIME.text });
     if (error) return { error: "We couldn’t save your text. Please try again." };
   }

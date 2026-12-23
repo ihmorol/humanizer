@@ -1,11 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { deliver, markPaid, refund, rejectPayment, retry } from "@/app/(app)/admin/actions";
+import { deliver, markPaid, refund, rejectPayment, requestDeletion, retry } from "@/app/(app)/admin/actions";
 import { SubmitButton } from "@/app/client-ui";
 import { Download } from "@/app/icons";
 import { ActionButton, Item, LoadingRows, PageHead } from "@/app/ui";
-import { canDownload, errorMessage, formatDate, num, orderCode, taka, type Order, type Report } from "@/lib/orders";
+import {
+  canDecide,
+  canDelete,
+  canDownload,
+  errorMessage,
+  formatDate,
+  num,
+  orderCode,
+  taka,
+  type Order,
+  type Report,
+} from "@/lib/orders";
 import { createClient } from "@/lib/supabase/server";
 
 export default function AdminOrderPage(props: PageProps<"/admin/orders/[id]">) {
@@ -48,6 +59,19 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
           Failed: {order.fail_reason}
         </p>
       )}
+      {order.pause_reason && (
+        <p role="status" className="notice">
+          Paused: {order.pause_reason}. The worker tries again by itself, except when the order’s budget is spent. Retry
+          sends it back to the queue with a new budget.
+        </p>
+      )}
+      {(order.files_deleted_at || order.delete_requested_at) && (
+        <p role="status" className="notice">
+          {order.files_deleted_at
+            ? `The files were deleted on ${formatDate(order.files_deleted_at)}.`
+            : "The worker deletes the files of this order on its next pass."}
+        </p>
+      )}
       <dl className="card grid grid-cols-2 p-5 gap-x-6 gap-y-5 sm:grid-cols-4">
         <Item label="Status">
           <span className="inline-block first-letter:uppercase">{order.status.replaceAll("_", " ")}</span>
@@ -79,9 +103,8 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
 function Actions({ order }: { order: Order }) {
   const back = `/admin/orders/${order.id}`;
   const s = order.status;
-  const refundable = s === "paid" || s === "review" || s === "failed";
-  const anything =
-    (s === "awaiting_payment" && order.trx_id) || canDownload(order, true) || s === "review" || s === "failed" || refundable;
+  const refundable = s === "paid" || s === "review" || canDecide(order);
+  const anything = (s === "awaiting_payment" && order.trx_id) || canDownload(order, true) || refundable;
   return (
     <section className="card space-y-4 p-5" aria-labelledby="actions">
       <h2 id="actions" className="text-[15px]">
@@ -110,7 +133,7 @@ function Actions({ order }: { order: Order }) {
               Approve and deliver
             </ActionButton>
           )}
-          {s === "failed" && (
+          {canDecide(order) && (
             <ActionButton action={retry} id={order.id} back={back}>
               Retry
             </ActionButton>
@@ -151,7 +174,24 @@ function Actions({ order }: { order: Order }) {
       {s === "awaiting_payment" && !order.trx_id && (
         <p className="text-sm text-fg-3">Waiting for the customer’s TrxID.</p>
       )}
-      {!anything && s !== "awaiting_payment" && <p className="text-sm text-fg-3">No actions for this order.</p>}
+      {!anything && s !== "awaiting_payment" && !canDelete(order) && (
+        <p className="text-sm text-fg-3">No actions for this order.</p>
+      )}
+      {canDelete(order) && (
+        <details className="border-t border-line pt-4">
+          <summary className="cursor-pointer text-sm font-medium text-fg marker:text-fg-3">Delete the files early</summary>
+          <div className="mt-3 space-y-3">
+            <p className="max-w-[38rem] text-sm text-fg-2">
+              Use this when the customer asks. It deletes the document, the result and every copy on the worker PC, and it
+              can’t be undone. The order record stays.
+              {s === "awaiting_payment" && " Nobody can pay for this order after that."}
+            </p>
+            <ActionButton action={requestDeletion} id={order.id} back={back} quiet>
+              Delete the files for good
+            </ActionButton>
+          </div>
+        </details>
+      )}
     </section>
   );
 }

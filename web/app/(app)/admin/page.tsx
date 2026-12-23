@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ActionButton, LoadingRows, PageHead } from "@/app/ui";
-import { errorMessage, formatDate, num, orderCode, queueOf, QUEUES, rows, taka, type Order, type QueueId } from "@/lib/orders";
+import { errorMessage, formatDate, num, orderCode, queueOf, QUEUES, rows, taka, workerNote, type Order, type QueueId } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/server";
 import { markPaid, rejectPayment } from "./actions";
 
@@ -16,17 +16,30 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
 async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
   const { error } = await searchParams;
   // admin_orders(): every column (report, fail_reason), admins only. The orders table hides those from customers.
-  const result = await (await createClient())
-    .rpc("admin_orders")
-    .select("*")
-    .in("status", ["awaiting_payment", "paid", "processing", "review", "failed"])
-    .order("created_at", { ascending: true });
+  const supabase = await createClient();
+  const [result, seen] = await Promise.all([
+    supabase
+      .rpc("admin_orders")
+      .select("*")
+      .in("status", ["awaiting_payment", "paid", "processing", "review", "failed"])
+      .order("created_at", { ascending: true }),
+    supabase.rpc("admin_worker_seen"),
+  ]);
   const orders = rows(result) as Order[];
   const message = errorMessage(error);
+  const busy = orders.some((o) => o.status === "processing" && !o.pause_reason);
+  const worker = seen.error ? null : workerNote(seen.data as string | null, new Date(), busy);
 
   return (
     <div className="space-y-10">
-      <PageHead title="Review" description="Work from the top: payments, then results, then failures." />
+      <div className="space-y-3">
+        <PageHead title="Review" description="Work from the top: payments, then results, then failures." />
+        <p className={`inline-flex items-center gap-2 text-sm ${worker && !worker.late ? "text-fg-3" : "text-warn"}`}>
+          <span aria-hidden="true" className={`size-2 rounded-full ${worker && !worker.late ? "bg-ok" : "bg-warn"}`} />
+          {worker ? worker.text : "We couldn’t read when the worker last ran."}
+          {worker?.late && " Check that the worker PC is on and signed in."}
+        </p>
+      </div>
       {message && (
         <p role="alert" className="error">
           {message}
@@ -72,11 +85,15 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
           </>
         )}
       </Queue>
-      <Queue id="failed" empty="No failures" orders={orders}>
+      <Queue id="failed" empty="Nothing failed or paused" orders={orders}>
         {(o) => (
           <>
             <Who order={o} />
-            <p className="text-sm text-bad">{o.fail_reason ?? "No reason given"}</p>
+            {o.pause_reason ? (
+              <p className="text-sm text-warn">Paused: {o.pause_reason}</p>
+            ) : (
+              <p className="text-sm text-bad">Failed: {o.fail_reason ?? "no reason given"}</p>
+            )}
             <div className="lg:text-right">
               <Link href={`/admin/orders/${o.id}`} className="btn-quiet">
                 Open

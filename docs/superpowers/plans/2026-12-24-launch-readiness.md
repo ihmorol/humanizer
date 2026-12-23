@@ -99,11 +99,11 @@ worker_seen(id, seen_at)                   -- service_role writes; admin_worker_
 
 **Files:** modify `web/lib/settings.ts`, `web/lib/orders.ts`, `web/lib/files.ts`, `web/app/(app)/new/`, `web/app/(app)/orders/[id]/page.tsx`, `web/app/(app)/admin/`, `web/app/(app)/app-sidebar.tsx`, `web/app/(app)/sidebar.tsx`, `web/app/(site)/price.tsx`, `web/app/(site)/pricing/page.tsx`; tests in `web/tests/settings.test.ts`, `web/tests/orders.test.ts`.
 
-- [ ] **Step 1: Write the failing tests:** paused and full quotes; the largest order right now; the queue limit can't be under the largest order; a missing queue limit keeps ordering closed; no download after a deletion request; which paused orders the operator can retry; a failed sidebar read is not a zero.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** The order page hides the bKash number while the order doesn't fit, and still takes a TrxID from someone who already paid.
-- [ ] **Step 4: Run all web tests, lint and build.**
-- [ ] **Step 5: Commit.** `feat(web): pause switch, work limit, early deletion and the worker's state for the operator`
+- [x] **Step 1: Write the failing tests:** paused and full quotes; the largest order right now; the queue limit can't be under the largest order; a missing queue limit keeps ordering closed; no download after a deletion request; which paused orders the operator can retry; a failed sidebar read is not a zero.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** The order page hides the bKash number while the order doesn't fit, and still takes a TrxID from someone who already paid.
+- [x] **Step 4: Run all web tests, lint and build.**
+- [x] **Step 5: Commit.** `feat(web): pause switch, work limit, early deletion and the worker's state for the operator`
 
 ### Task 5: Notices from the worker, and emails
 

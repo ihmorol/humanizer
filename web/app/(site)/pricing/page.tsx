@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowRight, Check } from "@/app/icons";
 import { FAQ } from "@/lib/faq";
-import { num, priceBdt, RETENTION_DAYS, taka } from "@/lib/orders";
+import { num, PAUSED, priceBdt, RETENTION_DAYS, taka } from "@/lib/orders";
 import { Closing, PageTop, Questions } from "../parts";
 import { livePrice, Price } from "../price";
 import { Calculator } from "./calculator";
@@ -84,6 +84,7 @@ async function Live() {
         <span className="figure text-[72px] leading-none font-semibold tracking-[-0.06em]"><Price amount={s.price_per_1000_bdt} /></span>
         <span className="text-lg text-fg-2">per 1,000 words</span>
       </p>
+      {s.orders_paused && <p className="notice mt-5">{PAUSED} Please check back later.</p>}
       <Calculator per1000={s.price_per_1000_bdt} maxWords={s.max_words} />
     </div>
   );

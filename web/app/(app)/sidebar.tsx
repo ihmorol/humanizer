@@ -11,8 +11,9 @@ import type { Tone } from "@/lib/orders";
 import { SITE } from "@/lib/site";
 
 type Group = { title: string; orders: { id: string; name: string; code: string; status: string; tone: Tone }[] };
-type Queue = { id: string; title: string; count: number };
-type Props = { email: string; groups: Group[]; queues: Queue[] | null; startOpen: boolean };
+/** A null count or list: it could not be read. It must not look like "nothing waits". */
+type Queue = { id: string; title: string; count: number | null };
+type Props = { email: string; groups: Group[] | null; queues: Queue[] | null; startOpen: boolean };
 type Section = { href: string; label: string; Icon: ComponentType<SVGProps<SVGSVGElement>>; current: boolean; count?: number };
 
 const RAIL = "sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-frame md:flex";
@@ -33,7 +34,7 @@ export function Sidebar({ email, groups, queues, startOpen }: Props) {
   const [open, setOpen] = useState(startOpen);
   const drawer = useRef<HTMLDialogElement>(null);
   const inAdmin = path === "/admin" || path.startsWith("/admin/");
-  const toCheck = queues?.filter((q) => q.id !== "progress").reduce((n, q) => n + q.count, 0);
+  const toCheck = queues?.filter((q) => q.id !== "progress").reduce((n, q) => n + (q.count ?? 0), 0);
 
   function toggle() {
     document.cookie = `${PANEL_COOKIE}=${open ? "closed" : "open"}; path=/; max-age=31536000; samesite=lax`;
@@ -204,8 +205,17 @@ function RailLink({ href, label, Icon, current, count }: Section) {
   );
 }
 
-function Count({ n }: { n: number }) {
-  return <span className="ml-auto text-[13px] text-fg-3 tabular-nums">{n}</span>;
+function Count({ n }: { n: number | null }) {
+  return (
+    <span className="ml-auto text-[13px] text-fg-3 tabular-nums">
+      {n ?? (
+        <>
+          <span aria-hidden="true">?</span>
+          <span className="sr-only">unknown</span>
+        </>
+      )}
+    </span>
+  );
 }
 
 function GroupTitle({ children }: { children: ReactNode }) {
@@ -220,7 +230,10 @@ const DOT: Record<Tone, string> = {
   closed: "bg-fg-3/60",
 };
 
-function OrderPanel({ groups, path }: { groups: Group[]; path: string }) {
+function OrderPanel({ groups, path }: { groups: Group[] | null; path: string }) {
+  if (!groups) {
+    return <p className="px-2.5 text-sm text-fg-3">We couldn’t load your orders. Refresh the page.</p>;
+  }
   if (groups.length === 0) {
     return <p className="px-2.5 text-sm text-fg-3">Your orders will be listed here.</p>;
   }

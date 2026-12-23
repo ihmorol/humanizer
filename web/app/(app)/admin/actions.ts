@@ -32,6 +32,11 @@ export async function retry(form: FormData) {
   await run(form, "retry");
 }
 
+/** The customer asked for it. The worker deletes the files on its next pass, and they can't come back. */
+export async function requestDeletion(form: FormData) {
+  await run(form, "request_deletion");
+}
+
 export async function refund(form: FormData) {
   const n = Number(String(form.get("amount") ?? ""));
   await run(form, "refund", { amount: Number.isInteger(n) ? n : 0 });
@@ -40,6 +45,8 @@ export async function refund(form: FormData) {
 export async function saveSettings(form: FormData) {
   const values = SETTING_KEYS.map((key) => [key, parseSetting(key, String(form.get(key) ?? ""))] as const);
   if (values.some(([, value]) => value === null)) redirect("/admin/settings?error=bad_setting");
+  const { max_words, max_queue_words } = Object.fromEntries(values) as { max_words: number; max_queue_words: number };
+  if (max_queue_words < max_words) redirect("/admin/settings?error=bad_queue");
   const supabase = await createClient();
   for (const [key, value] of values) {
     // RLS lets only admins update; for anyone else no row changes.
