@@ -16,7 +16,7 @@ git log --oneline -8 origin/main
 | Operator columns, engine file access, upload cap | PR 17 | Ready, and part of the branch below |
 | New design, sidebar app, public pages | PR 18 | Ready, and part of the branch below |
 | Plan 4, Task 6: the parity eval | PR 19 | Code done, and part of the branch below. The baseline is not made. |
-| Plan 5: launch readiness | `feat/launch-readiness` | Done. It contains PR 17, 18 and 19, so it can go to `main` alone. |
+| Plan 5: launch readiness | PR 20, `feat/launch-readiness` | Done. It contains PR 17, 18 and 19, so it can go to `main` alone. |
 | Plan 4, Task 9: budgets and engine details | in Plan 5 | Done |
 | Plan 4, Tasks 0, 7, 8: Codex and OpenCode | not started | Not needed to open |
 

@@ -16,9 +16,9 @@ Do step 1 just before the merge in part 2. The old site and the new database don
 
 ## 2. The code
 
-The pull request of `feat/launch-readiness` holds PR 17, 18 and 19 too. The simple way:
+PR 20 (`feat/launch-readiness`) holds PR 17, 18 and 19 too. The simple way:
 
-1. Wait for its two green checks, then merge it into `main` (squash).
+1. Mark it ready for review, wait for its two green checks, then merge it into `main` (squash).
 2. Close PR 17, 18 and 19. Their work is in.
 
 A merge puts the new site online through Vercel. Nothing can go wrong with orders yet: ordering is closed until part 6, and the worker runs no order before part 4.
