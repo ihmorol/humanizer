@@ -19,7 +19,8 @@ runs, the mean score must be at least the baseline's minus 5 points. Claude's fi
 passing run is the baseline.
 
 The result goes into worker/evals/parity.json. Commit it: fuser() reads it, and an
-engine fuses customer text only with a passing entry for its CLI version and model.
+engine fuses customer text only with a passing entry for its CLI version and model, made
+with the prompts, gate and skill of today.
 """
 import argparse
 import json

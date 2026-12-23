@@ -129,10 +129,9 @@ def test_an_unknown_version_or_an_unset_model_is_never_cleared():
     assert len(lines) == 2
 
 
-def test_a_change_to_the_prompts_skill_or_gate_is_logged():
+def test_a_change_to_the_prompts_skill_or_gate_turns_the_engine_off():
     lines = []
-    kept = fuse.cleared_engines([Candidate()], {"entries": [entry(fingerprint="0" * 16)]}, log=lines.append)
-    assert len(kept) == 1
+    assert fuse.cleared_engines([Candidate()], {"entries": [entry(fingerprint="0" * 16)]}, log=lines.append) == []
     assert len(lines) == 1 and "changed since its parity pass" in lines[0]
 
 

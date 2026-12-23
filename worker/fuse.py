@@ -285,8 +285,8 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
 
 def cleared_engines(chain, record, log=print):
     """The engines of the chain that may fuse customer text: those with a passing parity entry
-    for exactly this CLI version and model (G9.1, G9.2). Each one turned off gets a log line.
-    A pass made with older prompts, gate or skill still counts, but the log says to run it again."""
+    for exactly this CLI version and model, made with today's prompts, gate and skill (G9.1,
+    G9.2). Each one turned off gets a log line."""
     kept = []
     for engine in chain:
         version, model = engine.version(), engine.model
@@ -297,8 +297,9 @@ def cleared_engines(chain, record, log=print):
                 f"model {model or 'not set'}. To clear it, {again}")
             continue
         if entry.get("fingerprint") != evals.fingerprint():
-            log(f"{engine.name}: the prompts, the gate or the skill changed since its parity pass. "
-                f"To check it, {again}")
+            log(f"{engine.name} is off: the prompts, the gate or the skill changed since its parity pass. "
+                f"To clear it, {again}")
+            continue
         kept.append(engine)
     return kept
 

@@ -2,7 +2,7 @@
 
 worker/evals/parity.json is written by `python -m worker.evals.parity --engine <name>`
 and committed. An engine fuses customer text only when the record has a passing entry
-with the same engine name, CLI version and model. This module only reads the record, so
+with the same engine name, CLI version, model and fingerprint (prompts, gate, skill). This module only reads the record, so
 worker/fuse.py can import it. The eval itself is in parity.py.
 """
 import hashlib
