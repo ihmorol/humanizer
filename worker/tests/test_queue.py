@@ -540,11 +540,32 @@ def test_a_sweep_failure_is_logged_and_orders_still_run(tmp_path, monkeypatch, c
     monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
     monkeypatch.setattr(queue, "Supabase", lambda url, key: object())
     monkeypatch.setattr(queue, "sweep", broken_sweep)
+    monkeypatch.setattr(queue, "fuser", lambda cfg: None)  # no real engine CLI in this test
     monkeypatch.setattr(queue, "run_orders", lambda *a, **k: ran.append(1) or 0)
     assert queue.main(["--config", str(cfg)]) == 0
     assert ran == [1]
     out = capsys.readouterr().out
     assert "Traceback" in out and "boom" in out
+
+
+def test_main_runs_no_order_without_a_cleared_engine(tmp_path, monkeypatch, capsys):
+    """No engine has a parity pass (G9.1): retention still runs, but no order is claimed."""
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('supabase_url = "https://x.supabase.co"\n', encoding="utf-8")
+    swept = []
+
+    def no_engine(cfg):
+        raise queue.FuseError("no fusion engine has a parity pass (G9.1)")
+
+    monkeypatch.setattr(queue, "LOCK_PORT", 0)
+    monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: object())
+    monkeypatch.setattr(queue, "sweep", lambda *a, **k: swept.append(1) or 0)
+    monkeypatch.setattr(queue, "fuser", no_engine)
+    monkeypatch.setattr(queue, "run_orders", lambda *a, **k: pytest.fail("ran orders"))
+    assert queue.main(["--config", str(cfg)]) == 1
+    assert swept == [1]
+    assert "no fusion engine has a parity pass" in capsys.readouterr().out
 
 
 def test_main_refuses_a_jobs_dir_inside_the_project(tmp_path, monkeypatch):

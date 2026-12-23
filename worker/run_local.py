@@ -27,7 +27,10 @@ def main():
         check_job(args.job)  # before any StealthWriter scan is spent
     except FuseError as err:
         ap.error(f"--job: {err}")
-    fuse_fn = fuser(cfg)
+    try:
+        fuse_fn = fuser(cfg)
+    except FuseError as err:
+        ap.error(str(err))
     with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
         report = process(args.job, args.input, sw, fuse_fn, cfg)
     print(json.dumps(report, indent=1))

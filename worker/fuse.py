@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 
-from worker import ROOT, engines as engine_registry, gate
+from worker import ROOT, engines as engine_registry, evals, gate
 from worker.engines.base import EngineError, EngineLimit, EnginesPaused, EngineUnavailable, FuseError
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
@@ -283,8 +283,34 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
     raise FuseError(failed)
 
 
-def fuser(cfg):
-    """fuse() with the engine chain, cooldowns and state file from the worker config."""
+def cleared_engines(chain, record, log=print):
+    """The engines of the chain that may fuse customer text: those with a passing parity entry
+    for exactly this CLI version and model, made with today's prompts, gate and skill (G9.1,
+    G9.2). Each one turned off gets a log line."""
+    kept = []
+    for engine in chain:
+        version, model = engine.version(), engine.model
+        again = f"run: python -m worker.evals.parity --engine {engine.name}"
+        entry = evals.passing_entry(record, engine.name, version, model)
+        if entry is None:
+            log(f"{engine.name} is off: no parity pass for version {version or 'unknown'}, "
+                f"model {model or 'not set'}. To clear it, {again}")
+            continue
+        if entry.get("fingerprint") != evals.fingerprint():
+            log(f"{engine.name} is off: the prompts, the gate or the skill changed since its parity pass. "
+                f"To clear it, {again}")
+            continue
+        kept.append(engine)
+    return kept
+
+
+def fuser(cfg, record=None, log=print):
+    """fuse() with the engine chain, cooldowns and state file from the worker config. Only
+    engines with a matching parity pass stay in the chain; with none left, FuseError.
+    record: the parity record (default: worker/evals/parity.json)."""
     chain = [engine_registry.get(n, cfg) for n in cfg["fusion_engines"]]
+    chain = cleared_engines(chain, evals.load_record() if record is None else record, log)
+    if not chain:
+        raise FuseError("no fusion engine has a parity pass (G9.1)")
     return partial(fuse, engines=chain, state=Path(cfg["jobs_dir"]) / "engine_state.json",
                    cooldown_minutes=cfg["engine_cooldown_minutes"])

@@ -243,7 +243,11 @@ def main(argv=None):
         except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
             print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
             cleaned = 0
-        fuse_fn = fuser(cfg)
+        try:
+            fuse_fn = fuser(cfg)
+        except FuseError as err:  # no order is claimed: paid orders wait for a cleared engine (G9.1)
+            print(f"retention: {cleaned} order(s) cleaned; no orders run: {err}")
+            return 1
 
         def make_sw(job):
             return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])
