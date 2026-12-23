@@ -253,6 +253,11 @@ export function downloadName(filename: string): string {
   return `${filename.replace(/\.(docx|pdf)$/i, "")} (humanized).docx`;
 }
 
+/** The operator may replace a result with a corrected file, until it is delivered. */
+export function canReplaceResult(o: Pick<Order, "status" | "output_path" | "files_deleted_at" | "delete_requested_at">): boolean {
+  return o.status === "review" && canDownload(o, true);
+}
+
 /** The customer's own document, so the operator can compare the result with it. */
 export function canDownloadOriginal(o: Pick<Order, "files_deleted_at" | "delete_requested_at">, isAdmin: boolean): boolean {
   return isAdmin && !o.files_deleted_at && !o.delete_requested_at;

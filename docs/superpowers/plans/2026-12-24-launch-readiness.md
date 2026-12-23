@@ -139,6 +139,20 @@ Settings: `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password_file`, `mail_fro
 - [x] **Step 4: Run all tests, lint and build.**
 - [x] **Step 5: Commit.** `feat(web): sitemap, robots and response headers`
 
+### Task 9: Correct a result by hand
+
+Found in Task 8: the operator could only deliver a result or refund it. A wrong word had no fix.
+
+**Files:** create `web/app/(app)/admin/orders/[id]/correct-result.tsx`. Modify `web/app/(app)/admin/actions.ts`, `web/app/(app)/admin/orders/[id]/page.tsx`, `web/lib/orders.ts`, `web/local/supabase.ts`, tests.
+
+The operator downloads the result, fixes it in Word and uploads it. The browser sends the file straight to storage with a one-time link that only an admin gets, and only while the order is in review.
+
+- [x] **Step 1: Write the failing tests:** when a result may be replaced; an upload link made for replacing works a second time on the same file; the action checks for an admin.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all web tests, lint and build, and try it in the browser.**
+- [x] **Step 5: Commit.** `feat(web): the operator can replace a result with a corrected file`
+
 ### Task 8: Full orders, review and docs
 
 - [ ] **Step 1:** On the local stack, in a browser: a DOCX, a PDF and pasted text; payment, rejection, processing, review, delivery, download, refund, early deletion, the pause switch, a full queue, a phone-size screen. Fix what breaks, test first.

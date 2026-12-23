@@ -1,0 +1,67 @@
+"use client";
+
+import { useState, useTransition, type FormEvent } from "react";
+import { startCorrection } from "@/app/(app)/admin/actions";
+import { kindOf, MAX_FILE_MB, MIME } from "@/lib/files";
+import { createClient } from "@/lib/supabase/browser";
+
+/** Returns what went wrong, or null when the corrected file is in place. */
+async function replaceResult(id: string, file: File): Promise<string | null> {
+  if (kindOf(file.name) !== "docx") return "Choose a .docx file.";
+  if (file.size > MAX_FILE_MB * 1024 * 1024) return `Files can be up to ${MAX_FILE_MB} MB.`;
+  const slot = await startCorrection(id);
+  if ("error" in slot) return slot.error;
+  const { error } = await createClient()
+    .storage.from("outputs")
+    .uploadToSignedUrl(slot.path, slot.token, file, { contentType: MIME.docx, upsert: true });
+  return error ? "The upload failed. Please try again." : null;
+}
+
+/** The operator fixes a small mistake in Word and puts the corrected file in place of the result. */
+export function CorrectResult({ id }: { id: string }) {
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const file = new FormData(form).get("corrected") as File;
+    setDone(false);
+    setError(null);
+    startTransition(async () => {
+      const problem = await replaceResult(id, file).catch(() => "Something went wrong. Check your connection and try again.");
+      setError(problem);
+      setDone(!problem);
+      if (!problem) form.reset();
+    });
+  }
+
+  return (
+    <details className="border-t border-line pt-4">
+      <summary className="cursor-pointer text-sm font-medium text-fg marker:text-fg-3">Correct the result</summary>
+      <form onSubmit={onSubmit} className="mt-3 space-y-3" aria-busy={pending}>
+        <label htmlFor="corrected" className="block max-w-[38rem] text-sm text-fg-2">
+          For a small mistake: download the result, fix it in Word and upload it here. It replaces the worker’s file. The
+          score stays as it was measured.
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <input id="corrected" name="corrected" type="file" accept=".docx" required className="max-w-full text-sm text-fg-2" />
+          <button type="submit" className="btn-quiet" disabled={pending}>
+            {pending ? "Uploading…" : "Replace the result"}
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {done && (
+          <p role="status" className="notice">
+            Replaced. Download the result once more to check it, then approve it.
+          </p>
+        )}
+      </form>
+    </details>
+  );
+}

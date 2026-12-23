@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { errorCode } from "@/lib/orders";
+import { requireAdmin } from "@/lib/auth";
+import { canReplaceResult, errorCode, ERRORS, type Order } from "@/lib/orders";
 import { safeNext } from "@/lib/paths";
 import { parseSetting, SETTING_KEYS } from "@/lib/settings";
+import { adminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /** Every admin change is a database function that checks admin rights itself. */
@@ -40,6 +42,17 @@ export async function requestDeletion(form: FormData) {
 export async function refund(form: FormData) {
   const n = Number(String(form.get("amount") ?? ""));
   await run(form, "refund", { amount: Number.isInteger(n) ? n : 0 });
+}
+
+/** A one-time link to put a corrected file in place of the result, only while the order waits for review. */
+export async function startCorrection(id: string): Promise<{ path: string; token: string } | { error: string }> {
+  await requireAdmin();
+  const { data } = await (await createClient()).rpc("admin_orders").select("*").eq("id", id).maybeSingle();
+  const order = data as Order | null;
+  if (!order || !canReplaceResult(order)) return { error: ERRORS.not_allowed };
+  const path = order.output_path as string;
+  const { data: link, error } = await adminClient().storage.from("outputs").createSignedUploadUrl(path, { upsert: true });
+  return error ? { error: "The upload isn’t available right now. Try again in a minute." } : { path, token: link.token };
 }
 
 export async function saveSettings(form: FormData) {

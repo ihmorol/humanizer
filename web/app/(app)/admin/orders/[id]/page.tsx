@@ -10,6 +10,7 @@ import {
   canDelete,
   canDownload,
   canDownloadOriginal,
+  canReplaceResult,
   engineLabel,
   errorMessage,
   formatDate,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/orders";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { CorrectResult } from "./correct-result";
 
 export default function AdminOrderPage(props: PageProps<"/admin/orders/[id]">) {
   return (
@@ -151,6 +153,7 @@ function Actions({ order }: { order: Order }) {
           )}
         </div>
       )}
+      {canReplaceResult(order) && <CorrectResult id={order.id} />}
       {refundable && (
         <form action={refund} className="space-y-2 border-t border-line pt-4">
           <input type="hidden" name="id" value={order.id} />

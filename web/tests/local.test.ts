@@ -164,6 +164,20 @@ describe("files", () => {
     expect((await browser.uploadToSignedUrl("u1/other.docx", data!.token, typed, {})).error).not.toBeNull();
   });
 
+  test("a link made for replacing overwrites the file; the server decides that, not the browser", async () => {
+    const out = admin.storage.from("outputs");
+    await out.upload("u2/r.docx", new Uint8Array([1]), { contentType: DOCX });
+    const browser = createClient(local.url, PUBLISHABLE).storage.from("outputs");
+    const send = async (upsert: boolean, bytes: number[]) => {
+      const { data } = await out.createSignedUploadUrl("u2/r.docx", { upsert });
+      return browser.uploadToSignedUrl("u2/r.docx", data!.token, new File([new Uint8Array(bytes)], "r.docx", { type: DOCX }), { upsert: true });
+    };
+    expect((await send(false, [2])).error).not.toBeNull();
+    expect((await send(true, [3])).error).toBeNull();
+    expect([...new Uint8Array(await (await out.download("u2/r.docx")).data!.arrayBuffer())]).toEqual([3]);
+    await out.remove(["u2/r.docx"]);
+  });
+
   test("the bucket's size limit holds", async () => {
     const big = await inputs().upload("u1/big.txt", new Uint8Array(10_485_761), { contentType: "text/plain" });
     expect(big.error).not.toBeNull();

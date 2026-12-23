@@ -4,6 +4,7 @@ import {
   canDelete,
   canDownload,
   canDownloadOriginal,
+  canReplaceResult,
   downloadName,
   engineLabel,
   errorCode,
@@ -234,6 +235,16 @@ test("the operator decides about failed and paused orders, not about running one
   expect(canDecide({ status: "processing", pause_reason: "budget" })).toBe(true);
   expect(canDecide({ status: "processing", pause_reason: null })).toBe(false);
   expect(canDecide({ status: "paid", pause_reason: null })).toBe(false);
+});
+
+test("the operator replaces a result only while it waits for review", () => {
+  const o = { output_path: "u/o.docx", files_deleted_at: null, delete_requested_at: null };
+  expect(canReplaceResult({ ...o, status: "review" })).toBe(true);
+  for (const status of ["awaiting_payment", "paid", "processing", "failed", "delivered", "refunded", "partially_refunded"] as const) {
+    expect(canReplaceResult({ ...o, status })).toBe(false);
+  }
+  expect(canReplaceResult({ ...o, status: "review", output_path: null })).toBe(false);
+  expect(canReplaceResult({ ...o, status: "review", files_deleted_at: "2026-12-20T10:00:00Z" })).toBe(false);
 });
 
 test("files can be deleted early once nobody works on the order", () => {

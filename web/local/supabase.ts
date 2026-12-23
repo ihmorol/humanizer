@@ -274,14 +274,14 @@ export async function startLocal({ port, dir, publishable, secret }: Options): P
     return { bytes: new Uint8Array(await file.arrayBuffer()), mime: (file.type || "application/octet-stream").split(";")[0] };
   }
 
-  async function store(req: Request, bucket: string, name: string): Promise<Response> {
+  async function store(req: Request, bucket: string, name: string, upsert: boolean): Promise<Response> {
     const { bytes, mime } = await fileOf(req);
     const { rows } = await db.query<{ size: number | null; types: string[] | null }>(
       "select file_size_limit as size, allowed_mime_types as types from storage.buckets where id = $1", [bucket]);
     if (!rows.length) return fileError(404, "Bucket not found", "Bucket not found");
     if (rows[0].size && bytes.length > Number(rows[0].size)) return fileError(413, "Payload too large", "The object exceeded the maximum allowed size");
     if (rows[0].types && !rows[0].types.includes(mime)) return fileError(415, "invalid_mime_type", `mime type ${mime} is not supported`);
-    const replace = req.headers.get("x-upsert") === "true" ? "do update set bytes = excluded.bytes, mime = excluded.mime" : "do nothing";
+    const replace = upsert ? "do update set bytes = excluded.bytes, mime = excluded.mime" : "do nothing";
     const saved = await db.query<{ id: string }>(
       `insert into local.files (bucket, name, mime, bytes) values ($1, $2, $3, $4) on conflict (bucket, name) ${replace} returning id`,
       [bucket, name, mime, bytes]);
@@ -305,12 +305,13 @@ export async function startLocal({ port, dir, publishable, secret }: Options): P
       const claims = verify(token, link[1], secret);
       if (claims?.bucket !== link[2] || claims.name !== link[3]) return fileError(400, "InvalidJWT", "the link is wrong or too old");
       if (link[1] === "sign" && req.method === "GET") return send(link[2], link[3], q.get("download"));
-      if (link[1] === "upload/sign" && req.method === "PUT") return store(req, link[2], link[3]);
+      if (link[1] === "upload/sign" && req.method === "PUT") return store(req, link[2], link[3], claims.upsert === true);
     }
     if (caller(req).role !== "service_role") return fileError(403, "Unauthorized", "new row violates row-level security policy");
+    const replace = req.headers.get("x-upsert") === "true"; // for a link: decided when it is made, not when it is used
     if (link && req.method === "POST") {
       const seconds = link[1] === "sign" ? ((await req.json()) as { expiresIn: number }).expiresIn : 2 * HOUR;
-      const url = `/object/${link[1]}/${link[2]}/${encodeURI(link[3])}?token=${sign({ use: link[1], bucket: link[2], name: link[3] }, seconds, secret)}`;
+      const url = `/object/${link[1]}/${link[2]}/${encodeURI(link[3])}?token=${sign({ use: link[1], bucket: link[2], name: link[3], upsert: replace }, seconds, secret)}`;
       return json(link[1] === "sign" ? { signedURL: url } : { url });
     }
     const list = /^list\/([^/]+)$/.exec(path);
@@ -336,7 +337,7 @@ export async function startLocal({ port, dir, publishable, secret }: Options): P
       return json((await db.query("delete from local.files where bucket = $1 and name = any($2) returning name", [bucket, prefixes])).rows);
     }
     if (name && req.method === "GET") return send(bucket, name, null);
-    if (name && (req.method === "POST" || req.method === "PUT")) return store(req, bucket, name);
+    if (name && (req.method === "POST" || req.method === "PUT")) return store(req, bucket, name, replace);
     return fileError(404, "not_found", `this stand-in has no ${req.method} object/${path}`);
   }
 
