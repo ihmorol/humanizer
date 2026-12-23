@@ -27,6 +27,8 @@ DEFAULTS = {
     "claude_timeout_s": 1800,                            # older name of [engines.claude] timeout_s
     "fusion_engines": ["claude"],  # the order to try; only engines that passed parity (G8.2, G9.1)
     "engine_cooldown_minutes": 60,  # a limited engine rests this long, unless it says when it resets
+    "max_fuse_calls_per_chunk": 6,  # 3 rounds, each with one retry (G8.5)
+    "max_scans_per_order": 0,  # 0: max_rounds for each chunk, and one spare for each
     "engines": {},  # per engine: [engines.<name>] cmd, timeout_s, model
     "supabase_url": "",
     "secret_key_file": str(Path.home() / ".humanizer" / "supabase_secret_key"),

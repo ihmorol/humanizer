@@ -83,3 +83,8 @@ def test_other_secrets_follow_the_same_rules(tmp_path):
         read_secret({"smtp_password_file": str(ROOT / "mail.txt")}, "smtp_password_file", "mail password")
     with pytest.raises(ValueError, match="no mail password"):
         read_secret({"smtp_password_file": str(tmp_path / "none")}, "smtp_password_file", "mail password")
+
+
+def test_budgets_have_defaults(tmp_path):
+    cfg = load_config(tmp_path / "none.toml")
+    assert (cfg["max_fuse_calls_per_chunk"], cfg["max_scans_per_order"]) == (6, 0)

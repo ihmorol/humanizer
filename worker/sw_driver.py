@@ -24,7 +24,12 @@ CAPTCHA = "iframe[src*='captcha'], iframe[src*='turnstile'], iframe[title*='chal
 
 
 class SWStop(RuntimeError):
-    """The operator has to act: log in, complete a check, or wait for the daily reset."""
+    """The operator has to act: log in, complete a check, or wait for the daily reset.
+    scan_used: the detector ran, but no score came back."""
+
+    def __init__(self, message, scan_used=False):
+        super().__init__(message)
+        self.scan_used = scan_used
 
 
 def outcome(status):
@@ -113,7 +118,7 @@ class StealthWriter:
         except PlaywrightError as err:
             raise SWStop(f"{name}: the browser failed ({err})") from None
         if s.get("pct") is None:  # daily scan limit, timeout, or a disabled button
-            raise SWStop(f"{name}: no score ({s.get('by')})")
+            raise SWStop(f"{name}: no score ({s.get('by')})", scan_used=s.get("by") == "timeout")
         return s["pct"]
 
 

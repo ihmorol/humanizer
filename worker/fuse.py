@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from worker import ROOT, engines as engine_registry, evals, gate
+from worker.budget import Budget
 from worker.engines.base import EngineError, EngineLimit, EnginesPaused, EngineUnavailable, FuseError
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
@@ -195,7 +196,7 @@ def _failure(round_no, tries):
     return "\n".join(ln for ln in lines if ln)
 
 
-def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_minutes=60, now=None):
+def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_minutes=60, now=None, max_calls=6):
     """Write round `round_no` of a chunk and return its paragraphs. scores: {round: % human}.
     engines: the chain, in the order to try (fusion_engines). state: engine_state.json.
 
@@ -203,7 +204,8 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
     retries once on the same engine with the findings, then the next engine. A limit rests
     that engine and moves on; an unreachable engine is skipped until the next pass. When
     every engine left is resting or unreachable, EnginesPaused (the order waits); when
-    every engine failed, FuseError with each engine's findings. The round's
+    every engine failed, FuseError with each engine's findings. max_calls: the chunk's budget
+    of engine calls over all rounds; over it, BudgetPause (G8.5). The round's
     tries are kept in round-N.meta.json, so a paused round never spends an engine twice."""
     job = check_job(job)  # resolved: an engine's shell may be Git Bash, it needs absolute POSIX paths
     clock = (lambda: now) if now else (lambda: datetime.now(timezone.utc))
@@ -224,6 +226,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
     meta = _load(meta_path) or {"round": round_no, "tries": []}
     inputs = snapshot(job, chunk)  # before any engine runs in this call
     cooldowns = Cooldowns(state)
+    budget, calls = Budget(job), f"fusion calls of {chunk}"
     resting, last_limit = [], None
     for engine in engines:
         until = cooldowns.until(engine.name)
@@ -234,6 +237,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
         while not _spent(mine):
             fails = [t for t in mine if t.get("result") == "gate_fail"]
             findings = fails[-1].get("findings") if fails else None  # for the one retry
+            budget.spend(calls, max_calls)
             # Files left by an earlier try must not pass as new output.
             out.unlink(missing_ok=True)
             draft.unlink(missing_ok=True)
@@ -243,6 +247,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
             try:
                 usage = engine.run(render(name, gate_findings=findings, **values), job, engine.timeout)
             except EngineLimit as err:
+                budget.give_back(calls)
                 t = clock()
                 until = err.retry_after if err.retry_after and err.retry_after > t else \
                     t + timedelta(minutes=cooldown_minutes)
@@ -253,6 +258,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
                 _save(meta_path, meta)
                 break
             except EngineUnavailable as err:  # not reached: no cooldown, a later pass tries again
+                budget.give_back(calls)
                 resting.append(f"{engine.name} unreachable")
                 tried.update(result="unavailable", detail=str(err))
                 _save(meta_path, meta)
@@ -313,4 +319,4 @@ def fuser(cfg, record=None, log=print):
     if not chain:
         raise FuseError("no fusion engine has a parity pass (G9.1)")
     return partial(fuse, engines=chain, state=Path(cfg["jobs_dir"]) / "engine_state.json",
-                   cooldown_minutes=cfg["engine_cooldown_minutes"])
+                   cooldown_minutes=cfg["engine_cooldown_minutes"], max_calls=cfg["max_fuse_calls_per_chunk"])

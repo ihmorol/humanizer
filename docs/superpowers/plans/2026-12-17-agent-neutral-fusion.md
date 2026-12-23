@@ -217,15 +217,17 @@ Write the permission profile (`opencode.json`) into the job folder for each run,
 
 ### Task 9: Order budgets and the operator's view (G8.5, G7.4)
 
+Done in Plan 5, Task 6 (`2026-12-24-launch-readiness.md`), with two changes: the default scan budget has one spare scan per chunk, and a spent budget does not end the pass for the other orders.
+
 **Files:** modify `worker/pipeline.py`, `worker/queue.py`, `worker/__init__.py`, `worker/config.example.toml`, the admin review page in `web/app/admin/`, `web/lib/orders.ts`, `worker/tests/test_pipeline.py`, `worker/tests/test_queue.py`, `web/tests/orders.test.ts`.
 
 Settings: `max_fuse_calls_per_chunk = 6` (3 rounds, each with one retry), `max_scans_per_order` (default: chunks times `max_rounds`). Counts live in the job folder (`budget.json`). Going over raises `BudgetPause`: the order stays `processing` with the reason, and the operator decides. `report.json` gets, per chunk, the engine, model, tokens, cost and gate warnings. The review page shows engine and model per chunk.
 
-- [ ] **Step 1: Write the failing tests:** `test_a_spent_budget_pauses_the_order`, `test_the_report_carries_engine_model_and_usage`, `test_gate_warnings_reach_things_to_check`, and in `web/tests/orders.test.ts` a test for the engine and model label on the review page.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker and web tests, lint and build.**
-- [ ] **Step 5: Commit.** `feat: order budgets pause instead of burning limits; the review shows each engine`
+- [x] **Step 1: Write the failing tests:** `test_a_spent_budget_pauses_the_order`, `test_the_report_carries_engine_model_and_usage`, `test_gate_warnings_reach_things_to_check`, and in `web/tests/orders.test.ts` a test for the engine and model label on the review page.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker and web tests, lint and build.**
+- [x] **Step 5: Commit.** `feat: order budgets pause instead of burning limits; the review shows each engine`
 
 ### Task 10: Docs
 

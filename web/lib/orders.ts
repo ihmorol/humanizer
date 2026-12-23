@@ -18,6 +18,11 @@ export type ChunkReport = {
   score: number;
   below_target: boolean;
   checks?: string;
+  /** Who fused the round we kept, and what all rounds of the chunk used (Plan 4, Task 9). */
+  engine?: string | null;
+  model?: string | null;
+  tokens?: number;
+  cost_usd?: number;
 };
 export type Report = { words: number; score: number; chunks: ChunkReport[] };
 
@@ -190,6 +195,11 @@ export function queueCounts(read: {
   const counts = { payments: 0, review: 0, failed: 0, progress: 0 };
   for (const id of read.data.map(queueOf)) if (id) counts[id] += 1;
   return counts;
+}
+
+/** Which engine and model fused a chunk, for the operator (G7.4). */
+export function engineLabel(c: ChunkReport): string {
+  return [c.engine, c.model].filter(Boolean).join(", ") || "not recorded";
 }
 
 /** Failed and paused orders wait for the operator: back to the queue, or the money back. */

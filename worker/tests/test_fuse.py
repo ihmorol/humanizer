@@ -191,7 +191,7 @@ def test_a_gate_failure_is_never_scored(tmp_path):
     sw = FakeSW(job, [95])
     fuse_fn = partial(fuse.fuse, engines=[claude.Claude(engine_writing(BAD), timeout=60)])
     with pytest.raises(fuse.FuseError):
-        pipeline._rounds(job, "chunk_01", 2, sw, fuse_fn, dict(max_rounds=3, target_human=90))
+        pipeline._rounds(job, "chunk_01", 2, sw, fuse_fn, dict(max_rounds=3, target_human=90), max_scans=4)
     assert [c for c in sw.calls if c[0] == "check"] == []
     folder = job / "chunk_01"
     assert (folder / "round-1.rejected.txt").read_text(encoding="utf-8") == BAD

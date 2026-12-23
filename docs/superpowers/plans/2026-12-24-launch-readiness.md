@@ -13,7 +13,7 @@
 - G1.1, G1.3: no student copy, no detector promise. G2.1, G2.2: only synthetic text in tests. G3.1: secrets in files outside the project. G5.1: the practice worker never opens StealthWriter. G7.3: nothing is delivered without the operator. G8.1, G8.5: a limit or a spent budget pauses, it never fails an order early. G9.1: the practice engine can never run against a real project. G10.1: test first. G10.4: no merge.
 - `worker/gate.py`, `worker/prompts/` and the skill stay unchanged, so a parity pass made before this plan stays valid (G9.2).
 - The migration runs in Supabase before this branch is merged, after `20261218120000_operator_columns.sql`.
-- An email holds an order code, a status and a link. Never a file name, never document text (G2.2).
+- An email holds an order code, a status, an amount and a link. Never a file name, never document text (G2.2).
 
 ## Decisions made without the owner (change them here first)
 
@@ -121,13 +121,13 @@ Settings: `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password_file`, `mail_fro
 
 **Files:** create `worker/budget.py`, `worker/tests/test_budget.py`. Modify `worker/fuse.py`, `worker/pipeline.py`, `worker/queue.py`, `worker/__init__.py`, `worker/config.example.toml`, `web/lib/orders.ts`, `web/app/(app)/admin/orders/[id]/page.tsx`, their tests.
 
-`max_fuse_calls_per_chunk = 6`, `max_scans_per_order = 0` (0: chunks times `max_rounds`). A call is counted in `budget.json` before it starts, so a worker that dies during the call still counts it. A limit or an unreachable engine gives the call back. A spent budget pauses that order only: the queue goes on.
+`max_fuse_calls_per_chunk = 6`, `max_scans_per_order = 0` (0: `max_rounds` for each chunk, and one spare for each). A call is counted in `budget.json` before it starts, so a worker that dies during the call still counts it. A limit or an unreachable engine gives the call back. A spent budget pauses that order only: the queue goes on.
 
-- [ ] **Step 1: Write the failing tests:** `test_a_spent_budget_pauses_the_order`, `test_a_limit_does_not_use_the_budget`, `test_a_crash_during_a_call_counts`, `test_retry_gives_a_fresh_budget`, `test_the_report_carries_engine_model_and_usage`, `test_gate_warnings_reach_things_to_check`, and the engine label in `web/tests/orders.test.ts`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker and web tests, lint and build.**
-- [ ] **Step 5: Commit.** `feat: order budgets pause instead of burning limits; the review shows each engine`
+- [x] **Step 1: Write the failing tests:** `test_a_spent_budget_pauses_the_order`, `test_a_limit_does_not_use_the_budget`, `test_a_crash_during_a_call_counts`, `test_retry_gives_a_fresh_budget`, `test_the_report_carries_engine_model_and_usage`, `test_gate_warnings_reach_things_to_check`, and the engine label in `web/tests/orders.test.ts`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker and web tests, lint and build.**
+- [x] **Step 5: Commit.** `feat: order budgets pause instead of burning limits; the review shows each engine`
 
 ### Task 7: Small launch gaps
 

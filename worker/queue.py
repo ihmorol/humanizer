@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
+from worker.budget import Budget, BudgetPause
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.fuse import FuseError, check_job, fuser
 from worker.supa import Supabase, SupaError
@@ -34,6 +35,22 @@ def checks(log):
     if len(parts) < 2:
         return ""
     return re.split(r"(?m)^#", parts[-1], maxsplit=1)[0].strip()[:2000]
+
+
+def kept_as_written(warnings):
+    """The gate's warnings in plain words: text that no copy could replace faithfully (G6.2)."""
+    paras = {}
+    for w in warnings:
+        found = re.match(r"S\d+", w["detail"])
+        paras.setdefault(w["para"] + 1, []).append(found.group(0) if found else None)
+    parts = [f"paragraph {n}" + (f" ({', '.join(s)})" if all(s) else "") for n, s in sorted(paras.items())]
+    return f"Kept exactly as the customer wrote it: {', '.join(parts)}" if parts else ""
+
+
+def fresh(job):
+    """A newly paid order, or one the operator sent back with Retry: every count starts again."""
+    for name in ("budget.json", "stopped_since", "paused_since", "attempts.txt"):
+        (Path(job) / name).unlink(missing_ok=True)
 
 
 def _fail(db, order, reason, log=print):
@@ -134,6 +151,7 @@ def handle(db, order, job, make_sw, fuse, cfg):
     if order.get("files_deleted_at"):
         raise ValueError("the files were deleted after 14 days")
     job.mkdir(parents=True, exist_ok=True)
+    Budget(job).check()  # before the browser opens
     src = job / f"input.{EXT[order['kind']]}"
     if not src.exists():  # via .tmp: a torn write must not pass as the input next pass
         tmp = src.with_name(src.name + ".tmp")
@@ -148,7 +166,7 @@ def handle(db, order, job, make_sw, fuse, cfg):
             pipeline.process(job, src, sw, fuse, cfg)
     report = json.loads((job / "report.json").read_text(encoding="utf-8"))
     for row in report["chunks"]:
-        row["checks"] = checks(job / row["chunk"] / "log.md")
+        row["checks"] = "\n".join(filter(None, [checks(job / row["chunk"] / "log.md"), kept_as_written(row.pop("warnings", []))]))
     out = f"{order['user_id']}/{order['id']}.docx"
     db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
     if db.update_order(order["id"], "processing",
@@ -167,6 +185,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     done = 0
     for order in db.orders(status="processing") + db.orders(status="paid"):
         if order["status"] == "paid":
+            fresh(Path(jobs_dir) / order["id"])
             order = db.update_order(order["id"], "paid", {"status": "processing"})
         elif order.get("pause_reason"):  # it runs again: from here the operator can't retry or refund it
             order = db.update_order(order["id"], "processing", {"pause_reason": None})
@@ -194,6 +213,15 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             _fail(db, order, f"every fusion engine stayed limited for 36 hours: {err}", log)
             (job / "paused_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
             log(f"{order['id']}: failed: the fusion engines stayed limited")
+            continue
+        except BudgetPause as err:  # G8.5: this order waits for the operator, the queue goes on
+            t = now or datetime.now(timezone.utc)
+            if t - _paused_since(job, t) < STOP_LIMIT:
+                log(f"{order['id']}: {err}, the operator must decide")
+                _pause(db, order, "budget_spent", str(err), log)
+                continue
+            _fail(db, order, f"nobody decided for 36 hours: {err}", log)
+            log(f"{order['id']}: failed: {err}")
             continue
         except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
             if _transient(err):  # network: the order stays processing; the next one goes on

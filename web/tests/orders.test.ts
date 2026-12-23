@@ -4,6 +4,7 @@ import {
   canDelete,
   canDownload,
   downloadName,
+  engineLabel,
   errorCode,
   errorMessage,
   filesDeletedOn,
@@ -200,6 +201,13 @@ test("each open order waits in one operator queue; unpaid and closed orders in n
   expect([q("paid"), q("processing"), q("review"), q("failed")]).toEqual(["progress", "progress", "review", "failed"]);
   expect([q("delivered"), q("refunded"), q("partially_refunded")]).toEqual([null, null, null]);
   expect(q("processing", null, "StealthWriter needs a login")).toBe("failed"); // it may need the operator
+});
+
+test("the review names the engine and model of each chunk", () => {
+  const chunk = { chunk: "chunk_01", words: 900, best_round: 2, score: 94, below_target: false };
+  expect(engineLabel({ ...chunk, engine: "claude", model: "claude-opus-5-5" })).toBe("claude, claude-opus-5-5");
+  expect(engineLabel({ ...chunk, engine: "claude", model: null })).toBe("claude");
+  expect(engineLabel(chunk)).toBe("not recorded"); // an order from before the engine was kept
 });
 
 test("a failed count is unknown, never zero", () => {

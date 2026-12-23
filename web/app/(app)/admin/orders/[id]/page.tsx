@@ -9,6 +9,7 @@ import {
   canDecide,
   canDelete,
   canDownload,
+  engineLabel,
   errorMessage,
   formatDate,
   num,
@@ -208,7 +209,7 @@ function ReportView({ report }: { report: Report }) {
         </span>
       </h2>
       <div role="region" aria-label="Scores by chunk" tabIndex={0} className="card overflow-x-auto">
-        <table className="w-full min-w-[34rem] text-left text-sm">
+        <table className="w-full min-w-[44rem] text-left text-sm">
           <thead className="bg-muted text-[13px] text-fg-3">
             <tr>
               <th scope="col" className={th}>
@@ -225,6 +226,9 @@ function ReportView({ report }: { report: Report }) {
               </th>
               <th scope="col" className={th}>
                 Target
+              </th>
+              <th scope="col" className={th}>
+                Engine
               </th>
             </tr>
           </thead>
@@ -246,6 +250,7 @@ function ReportView({ report }: { report: Report }) {
                   </span>
                 </td>
                 <td className={td}>{c.below_target ? <span className="text-warn">Below target</span> : <span className="text-fg-3">Met</span>}</td>
+                <td className={`${td} text-fg-2`}>{engineLabel(c)}</td>
               </tr>
             ))}
           </tbody>

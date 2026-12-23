@@ -18,6 +18,11 @@ claude_timeout_s = 1800
 fusion_engines = ["claude"]
 engine_cooldown_minutes = 60  # unless the engine says when its limit resets
 
+# Each order's budget. When it is spent the order pauses, you get an email, and you decide on
+# its page: Retry (a fresh budget) or refund.
+max_fuse_calls_per_chunk = 6  # 3 rounds, each with one retry
+max_scans_per_order = 0       # 0: max_rounds for each chunk, and one spare for each
+
 # Plan 3: the order queue (python -m worker.queue)
 supabase_url = "https://YOUR-PROJECT-REF.supabase.co"
 # The Supabase secret key goes in a file OUTSIDE this project folder (never in git, never in an env var).

@@ -381,7 +381,7 @@ def test_the_attempt_count_survives_a_failed_fail(tmp_path):
                 raise SupaError("PATCH /orders -> 503: down", status=503)
             return super().update_order(oid, expect, values)
 
-    db = DownEverywhere([order(1)])
+    db = DownEverywhere([order(1, status="processing")])  # a newly paid order starts at 0
     job = tmp_path / "jobs" / "o1"
     job.mkdir(parents=True)
     (job / "attempts.txt").write_text("4", encoding="utf-8")
