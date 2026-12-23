@@ -10,6 +10,7 @@ import {
   priceBdt,
   queueOf,
   quote,
+  rows,
   sidebarGroups,
   statusLabel,
   statusTone,
@@ -163,4 +164,11 @@ test("each open order waits in one operator queue; unpaid and closed orders in n
   expect(q("awaiting_payment", "9AB3CD45EF")).toBe("payments");
   expect([q("paid"), q("processing"), q("review"), q("failed")]).toEqual(["progress", "progress", "review", "failed"]);
   expect([q("delivered"), q("refunded"), q("partially_refunded")]).toEqual([null, null, null]);
+});
+
+test("a failed read is an error, never an empty list", () => {
+  // An empty queue tells the operator that nobody waits. A database error must not look like that.
+  expect(() => rows({ data: null, error: { message: "function admin_orders does not exist" } })).toThrow(/admin_orders/);
+  expect(rows({ data: [1, 2], error: null })).toEqual([1, 2]);
+  expect(rows({ data: null, error: null })).toEqual([]);
 });

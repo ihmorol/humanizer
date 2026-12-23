@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Download } from "@/app/icons";
 import { LoadingRows, PageHead, StatusBadge } from "@/app/ui";
 import { requireUser } from "@/lib/auth";
-import { canDownload, CUSTOMER_COLUMNS, formatDate, num, orderCode, taka, type CustomerOrder } from "@/lib/orders";
+import { canDownload, CUSTOMER_COLUMNS, formatDate, num, orderCode, rows, taka, type CustomerOrder } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "My orders" };
@@ -34,12 +34,12 @@ const ROW =
 async function OrderList() {
   const user = await requireUser();
   // Filter by user too: RLS lets an admin read every order, but this page is the admin's own list.
-  const { data } = await (await createClient())
+  const result = await (await createClient())
     .from("orders")
     .select(CUSTOMER_COLUMNS)
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
-  const orders = (data ?? []) as unknown as CustomerOrder[];
+  const orders = rows(result) as unknown as CustomerOrder[];
   if (orders.length === 0) {
     return (
       <div className="card dots flex justify-center px-6 py-16">

@@ -115,6 +115,12 @@ export function statusTone(o: Pick<Order, "status" | "trx_id">): Tone {
   }
 }
 
+/** The rows of a list read. A failed read throws, so the page says so instead of showing an empty list. */
+export function rows<T>({ data, error }: { data: T[] | null; error: { message: string } | null }): T[] {
+  if (error) throw new Error(`Reading orders failed: ${error.message}`);
+  return data ?? [];
+}
+
 /** The sidebar's order list: what waits for the customer first, then our work, then what is closed. Empty groups are left out. */
 export function sidebarGroups<T extends Pick<Order, "status" | "trx_id">>(orders: T[]): { title: string; orders: T[] }[] {
   const tone = (...tones: Tone[]) => orders.filter((o) => tones.includes(statusTone(o)));

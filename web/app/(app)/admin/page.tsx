@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ActionButton, LoadingRows, PageHead } from "@/app/ui";
-import { errorMessage, formatDate, num, orderCode, queueOf, QUEUES, taka, type Order, type QueueId } from "@/lib/orders";
+import { errorMessage, formatDate, num, orderCode, queueOf, QUEUES, rows, taka, type Order, type QueueId } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/server";
 import { markPaid, rejectPayment } from "./actions";
 
@@ -16,12 +16,12 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
 async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
   const { error } = await searchParams;
   // admin_orders(): every column (report, fail_reason), admins only. The orders table hides those from customers.
-  const { data } = await (await createClient())
+  const result = await (await createClient())
     .rpc("admin_orders")
     .select("*")
     .in("status", ["awaiting_payment", "paid", "processing", "review", "failed"])
     .order("created_at", { ascending: true });
-  const orders = (data ?? []) as Order[];
+  const orders = rows(result) as Order[];
   const message = errorMessage(error);
 
   return (
