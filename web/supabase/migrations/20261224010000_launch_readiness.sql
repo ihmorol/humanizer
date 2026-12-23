@@ -90,6 +90,13 @@ begin
       when 'partially_refunded' then 'refunded'
     end;
   end if;
+  -- A customer can change the TrxID as often as they like: one notice an hour, but always a
+  -- new one after a rejection.
+  if k = 'payment_to_check' and exists (
+    select 1 from public.notices n where n.order_id = new.id and n.kind = k
+       and n.created_at > greatest(now() - interval '1 hour', coalesce(old.trx_rejected_at, '-infinity'))) then
+    k := null;
+  end if;
   if k is not null then
     insert into public.notices (kind, order_id) values (k, new.id);
   end if;

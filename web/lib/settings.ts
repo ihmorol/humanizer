@@ -40,9 +40,14 @@ export function isOpen(s: Settings): boolean {
   return s.price_per_1000_bdt > 0 && s.max_words > 0 && s.max_queue_words > 0 && s.bkash_number !== "";
 }
 
+/** Less room than this is no room: hardly any document is shorter. */
+const MIN_ROOM = 100;
+
 /** The largest order we can take right now, in words. `queued`: the words that wait for the worker. */
 export function roomFor(s: Settings, queued: number): number {
-  return s.orders_paused ? 0 : Math.max(0, Math.min(s.max_words, s.max_queue_words - queued));
+  const free = s.max_queue_words - queued;
+  if (s.orders_paused || free < Math.min(MIN_ROOM, s.max_words)) return 0;
+  return Math.min(s.max_words, free);
 }
 
 /** A value from the admin form, as it is stored, or null when it isn't valid. */

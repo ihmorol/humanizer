@@ -1,10 +1,11 @@
+import re
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email import message_from_bytes, policy
 
 import pytest
 
-from worker import mail
+from worker import ROOT, mail
 
 NOW = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
 CFG = {"operator_email": "owner@example.com", "site_url": "https://example.com/", "mail_from": "Humanizer <hi@example.com>",
@@ -74,8 +75,10 @@ def test_no_email_holds_anything_from_the_document(kind):
     assert "merger" not in text and "Northwind" not in text
 
 
-def test_every_kind_has_a_message():
-    assert set(mail.MESSAGES) == set(CUSTOMER) | set(OPERATOR)
+def test_every_kind_the_database_allows_has_a_message():
+    sql = (ROOT / "web" / "supabase" / "migrations" / "20261224010000_launch_readiness.sql").read_text(encoding="utf-8")
+    kinds = re.search(r"kind text not null check \(kind in \((.+?)\)\)", sql, re.S).group(1)
+    assert set(mail.MESSAGES) == set(re.findall(r"'(\w+)'", kinds)) == set(CUSTOMER) | set(OPERATOR)
 
 
 def test_the_workers_reason_reaches_the_operator():

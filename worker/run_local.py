@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from worker import load_config
+from worker.budget import Budget, BudgetPause
 from worker.fuse import FuseError, check_job, fuser
 from worker.pipeline import process
 from worker.sw_driver import StealthWriter
@@ -31,8 +32,12 @@ def main():
         fuse_fn = fuser(cfg)
     except FuseError as err:
         ap.error(str(err))
-    with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
-        report = process(args.job, args.input, sw, fuse_fn, cfg)
+    try:
+        Budget(args.job).check()  # before the browser opens
+        with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
+            report = process(args.job, args.input, sw, fuse_fn, cfg)
+    except BudgetPause as err:
+        ap.exit(1, f"{err}. To go on with a new budget, delete {args.job / 'budget.json'}\n")
     print(json.dumps(report, indent=1))
     print(f"-> {args.job / 'result.docx'}")
 

@@ -361,6 +361,15 @@ describe("notices", () => {
     expect(await kinds(a)).toEqual(["payment_to_check"]);
   });
 
+  test("changing the TrxID again and again tells the operator once an hour", async () => {
+    const a = await addOrder(db, A);
+    for (const trx of ["NW2C3D4E51", "NW2C3D4E52", "NW2C3D4E53"]) await call(A, "submit_trx", a, trx);
+    expect(await kinds(a)).toEqual(["payment_to_check"]);
+    await db.query("update public.notices set created_at = now() - interval '61 minutes' where order_id = $1", [a]);
+    await call(A, "submit_trx", a, "NW2C3D4E54");
+    expect(await kinds(a)).toEqual(["payment_to_check", "payment_to_check"]);
+  });
+
   test("the worker adds its own; nobody else reads or writes them", async () => {
     await asService(db, "insert into public.notices (kind, detail) values ('stealthwriter_stopped', 'needs a login')");
     await asService(db, "update public.notices set closed_at = now(), result = 'sent', tries = 1");

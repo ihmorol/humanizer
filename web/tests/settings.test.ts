@@ -29,6 +29,9 @@ test("the largest order right now is what the queue still takes, up to the order
   expect(roomFor(SET, 3000)).toBe(5000);
   expect(roomFor(SET, 6500)).toBe(1500);
   expect(roomFor(SET, 9000)).toBe(0);
+  expect(roomFor(SET, 7900)).toBe(100);
+  expect(roomFor(SET, 7901)).toBe(0); // no document has 99 words: say that we are full
+  expect(roomFor({ ...SET, max_words: 50 }, 0)).toBe(50); // unless the operator wants it that way
   expect(roomFor({ ...SET, orders_paused: true }, 0)).toBe(0);
 });
 

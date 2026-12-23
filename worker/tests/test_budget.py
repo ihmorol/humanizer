@@ -160,3 +160,20 @@ def test_gate_warnings_reach_things_to_check(tmp_path):
     queue.run_orders(db, tmp_path / "jobs", fake_sw(), chain(Engine()), CFG, log=lambda m: None)
     checks = db.rows["o1"]["report"]["chunks"][0]["checks"]
     assert "Kept exactly as the customer wrote it: paragraph 1, paragraph 2" in checks
+
+
+def test_a_local_run_says_how_to_go_on(tmp_path, monkeypatch, capsys):
+    from worker import run_local
+    job = tmp_path / "job"
+    with pytest.raises(budget.BudgetPause):
+        budget.Budget(job).spend("scans", 0)
+    cfg = tmp_path / "c.toml"
+    cfg.write_text("", encoding="utf-8")
+    monkeypatch.setattr(run_local, "fuser", lambda cfg: fake_fuse)
+    monkeypatch.setattr(run_local, "StealthWriter", lambda *a, **k: pytest.fail("opened StealthWriter"))
+    monkeypatch.setattr("sys.argv", ["run_local", str(make_docx(tmp_path / "in.docx")), "--job", str(job), "--config", str(cfg)])
+    with pytest.raises(SystemExit) as stop:
+        run_local.main()
+    assert stop.value.code == 1
+    err = capsys.readouterr().err
+    assert "the budget is spent: 0 scans" in err and "budget.json" in err
