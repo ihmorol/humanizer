@@ -133,11 +133,11 @@ Settings: `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password_file`, `mail_fro
 
 **Files:** create `web/app/robots.ts`, `web/app/sitemap.ts`. Modify `web/next.config.ts`, `web/app/layout.tsx`, `worker/engines/claude.py`, tests.
 
-- [ ] **Step 1: Write the failing tests:** the sitemap lists every public page and no private one; Claude runs with `DISABLE_AUTOUPDATER=1` (an update would turn the engine off, G9.2).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** Response headers: no framing, no type sniffing, a short referrer.
-- [ ] **Step 4: Run all tests, lint and build.**
-- [ ] **Step 5: Commit.** `feat(web): sitemap, robots and response headers`
+- [x] **Step 1: Write the failing tests:** the sitemap lists every public page and no private one; Claude runs with `DISABLE_AUTOUPDATER=1` (an update would turn the engine off, G9.2).
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** Response headers: no framing, no type sniffing, a short referrer.
+- [x] **Step 4: Run all tests, lint and build.**
+- [x] **Step 5: Commit.** `feat(web): sitemap, robots and response headers`
 
 ### Task 8: Full orders, review and docs
 

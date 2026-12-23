@@ -120,12 +120,13 @@ open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
 
-def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
-    import json
+def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path, monkeypatch):
+    monkeypatch.delenv("DISABLE_AUTOUPDATER", raising=False)  # set inside Claude Code itself
     make_job(tmp_path)
     fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)])
     env = json.loads((tmp_path / "chunk_01" / "seen.env").read_text(encoding="utf-8"))
     assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
+    assert env["DISABLE_AUTOUPDATER"] == "1"  # a new CLI version has no parity pass (G9.2)
     assert env.get("PATH")  # the rest of the environment is kept
 
 

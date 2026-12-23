@@ -1,10 +1,13 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import robots from "@/app/robots";
+import sitemap from "@/app/sitemap";
 import { FAQ } from "@/lib/faq";
 import { REFUNDS } from "@/lib/legal";
 import { FOOTER, SITE_NAV } from "@/lib/nav";
 import { needsLogin } from "@/lib/paths";
+import nextConfig from "@/next.config";
 
 const pageFile = (group: string, href: string) =>
   fileURLToPath(new URL(`../app/(${group})${href}/page.tsx`, import.meta.url));
@@ -31,4 +34,32 @@ test("questions and refund rules stay inside what the service promises (G1.1, G7
   expect(all).toMatch(/StealthWriter/);
   expect(all).toMatch(/Anthropic/);
   expect(all).not.toMatch(/Turnitin|undetectable|bypass|100%/i);
+});
+
+test("the sitemap lists every public page and no private one", () => {
+  const folders = readdirSync(fileURLToPath(new URL("../app/(site)/", import.meta.url)), { withFileTypes: true });
+  const pages = ["/", ...folders.filter((f) => f.isDirectory()).map((f) => `/${f.name}`)];
+  const listed = sitemap().map((e) => new URL(e.url).pathname);
+  expect(listed.sort()).toEqual(pages.sort());
+  expect(listed.some(needsLogin)).toBe(false);
+});
+
+test("search engines are kept out of the signed-in pages", () => {
+  const { rules, sitemap: map } = robots();
+  const { disallow } = rules as { disallow: string[] };
+  for (const path of ["/new", "/orders", "/admin"]) {
+    expect(needsLogin(path)).toBe(true);
+    expect(disallow).toContain(path);
+  }
+  expect(map).toMatch(/^https?:.*\/sitemap\.xml$/);
+});
+
+test("no other site can frame ours, and links out don't leak order pages", async () => {
+  const [{ source, headers }] = await nextConfig.headers!();
+  expect(source).toBe("/:path*");
+  expect(Object.fromEntries(headers.map((h) => [h.key, h.value]))).toMatchObject({
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+  });
 });

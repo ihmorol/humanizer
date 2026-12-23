@@ -161,8 +161,9 @@ class Claude:
     def run(self, prompt, job, timeout):
         """One fusion run, its scripts jailed to the job folder (C4). Returns its Usage."""
         start = time.monotonic()
-        out = run_claude(prompt, self.cmd, timeout, env={**os.environ, "STEALTH_JAIL": str(job)},
-                         deny=self.deny, add_dirs=[job], model=self.model)
+        # No self-update: a new CLI version has no parity pass, so it would stop every order (G9.2).
+        env = {**os.environ, "STEALTH_JAIL": str(job), "DISABLE_AUTOUPDATER": "1"}
+        out = run_claude(prompt, self.cmd, timeout, env=env, deny=self.deny, add_dirs=[job], model=self.model)
         return self.usage(out, time.monotonic() - start)
 
     def usage(self, out, seconds):
