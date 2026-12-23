@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import robots from "@/app/robots";
@@ -62,4 +62,12 @@ test("no other site can frame ours, and links out don't leak order pages", async
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
   });
+});
+
+test("every admin page checks for itself that an admin asks", () => {
+  // Next renders a page beside its layout, so a check in the layout alone still sends the page's content.
+  const root = fileURLToPath(new URL("../app/(app)/admin/", import.meta.url));
+  const pages = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith("page.tsx"));
+  expect(pages.length).toBeGreaterThanOrEqual(3);
+  for (const page of pages) expect(readFileSync(`${root}${page}`, "utf8"), page).toMatch(/await requireAdmin\(\);/);
 });

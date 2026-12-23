@@ -9,6 +9,7 @@ import {
   canDecide,
   canDelete,
   canDownload,
+  canDownloadOriginal,
   engineLabel,
   errorMessage,
   formatDate,
@@ -18,6 +19,7 @@ import {
   type Order,
   type Report,
 } from "@/lib/orders";
+import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export default function AdminOrderPage(props: PageProps<"/admin/orders/[id]">) {
@@ -29,6 +31,7 @@ export default function AdminOrderPage(props: PageProps<"/admin/orders/[id]">) {
 }
 
 async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id]">) {
+  await requireAdmin();
   const { id } = await params;
   const { error } = await searchParams;
   const { data } = await (await createClient()).rpc("admin_orders").select("*").eq("id", id).maybeSingle();
@@ -105,7 +108,8 @@ function Actions({ order }: { order: Order }) {
   const back = `/admin/orders/${order.id}`;
   const s = order.status;
   const refundable = s === "paid" || s === "review" || canDecide(order);
-  const anything = (s === "awaiting_payment" && order.trx_id) || canDownload(order, true) || refundable;
+  const original = canDownloadOriginal(order, true);
+  const anything = (s === "awaiting_payment" && order.trx_id) || canDownload(order, true) || original || refundable;
   return (
     <section className="card space-y-4 p-5" aria-labelledby="actions">
       <h2 id="actions" className="text-[15px]">
@@ -127,6 +131,12 @@ function Actions({ order }: { order: Order }) {
             <a href={`/orders/${order.id}/download`} className="btn-quiet">
               <Download />
               Download result
+            </a>
+          )}
+          {original && (
+            <a href={`/orders/${order.id}/download?original`} className="btn-quiet">
+              <Download />
+              Download original
             </a>
           )}
           {s === "review" && (

@@ -218,6 +218,7 @@ export function canDelete(o: Pick<Order, "status" | "trx_id" | "files_deleted_at
 export function workerNote(seenAt: string | null, now: Date, busy: boolean): { late: boolean; text: string } {
   if (!seenAt) return { late: true, text: "The worker has never run." };
   const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(seenAt)) / 60_000));
+  if (minutes === 0) return { late: false, text: "The worker ran just now." };
   const [n, unit] = minutes < 120 ? [minutes, "minute"] : [Math.floor(minutes / 60), "hour"];
   return { late: minutes > (busy ? 240 : 45), text: `The worker last ran ${num(n)} ${unit}${n === 1 ? "" : "s"} ago.` };
 }
@@ -252,10 +253,19 @@ export function downloadName(filename: string): string {
   return `${filename.replace(/\.(docx|pdf)$/i, "")} (humanized).docx`;
 }
 
-/** A signed link that saves the result under our name. supabase-js can add the name itself, but
+/** The customer's own document, so the operator can compare the result with it. */
+export function canDownloadOriginal(o: Pick<Order, "files_deleted_at" | "delete_requested_at">, isAdmin: boolean): boolean {
+  return isAdmin && !o.files_deleted_at && !o.delete_requested_at;
+}
+
+export function originalName(o: Pick<Order, "kind" | "filename">): string {
+  return o.kind === "text" ? `${o.filename}.txt` : o.filename;
+}
+
+/** A signed link that saves the file under `name`. supabase-js can add the name itself, but
  * 2.120 encodes it twice: "Report (humanized)" was saved as "Report %28humanized%29". */
-export function downloadUrl(signedUrl: string, filename: string): string {
-  return `${signedUrl}&download=${encodeURIComponent(downloadName(filename))}`;
+export function downloadUrl(signedUrl: string, name: string): string {
+  return `${signedUrl}&download=${encodeURIComponent(name)}`;
 }
 
 export function filesDeletedOn(createdAt: string): Date {

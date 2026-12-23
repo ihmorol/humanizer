@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { SubmitButton } from "@/app/client-ui";
 import { LoadingRows, PageHead } from "@/app/ui";
+import { requireAdmin } from "@/lib/auth";
 import { errorMessage, num } from "@/lib/orders";
 import { getSettings, isOpen } from "@/lib/settings";
 import { queuedWords } from "@/lib/supabase/admin";
@@ -19,6 +20,7 @@ export default function SettingsPage({ searchParams }: PageProps<"/admin/setting
 }
 
 async function SettingsForm({ searchParams }: Pick<PageProps<"/admin/settings">, "searchParams">) {
+  await requireAdmin();
   const { error, saved } = await searchParams;
   const [s, queued] = await Promise.all([createClient().then(getSettings), queuedWords()]);
   const message = errorMessage(error);

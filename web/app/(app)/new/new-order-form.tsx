@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { countWords, kindOf, MAX_FILE_MB, MIME } from "@/lib/files";
 import { num, priceBdt, taka } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/browser";
@@ -35,6 +35,15 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
   const [words, setWords] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const form = useRef<HTMLFormElement>(null);
+
+  // On a slow connection people tap before this script runs. The browser then already changed the
+  // radio button or holds a file, and no event tells React: the tab would stay dead. Take it over once.
+  useEffect(() => {
+    const early = new FormData(form.current!);
+    if (early.get("mode") === "text") setMode("text");
+    else setFileName((early.get("file") as File | null)?.name || null);
+  }, []);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -56,7 +65,7 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
   }
 
   return (
-    <form onSubmit={onSubmit} className="card space-y-5 p-5 sm:p-6" aria-busy={pending}>
+    <form ref={form} onSubmit={onSubmit} className="card space-y-5 p-5 sm:p-6" aria-busy={pending}>
       <fieldset>
         <legend className="sr-only">What are you sending?</legend>
         <div className="inline-flex gap-1 rounded-xl bg-muted p-1">

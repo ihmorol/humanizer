@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { startLocal, USERS, type Local } from "@/local/supabase";
-import { downloadUrl } from "@/lib/orders";
+import { downloadName, downloadUrl } from "@/lib/orders";
 
 // The local stand-in, driven by the real supabase-js client: what the app does to Supabase.
 const PUBLISHABLE = "sb_publishable_local";
@@ -179,7 +179,7 @@ describe("files", () => {
     await out.upload("u1/o.docx", new Uint8Array([1]), { contentType: DOCX });
     await out.upload("u1/o.docx", new Uint8Array([1, 2]), { contentType: DOCX, upsert: true });
     const { data } = await out.createSignedUrl("u1/o.docx", 60);
-    const res = await fetch(downloadUrl(data!.signedUrl, "Q3 & প্রতিবেদন.docx"));
+    const res = await fetch(downloadUrl(data!.signedUrl, downloadName("Q3 & প্রতিবেদন.docx")));
     const name = res.headers.get("content-disposition")!.split("UTF-8''")[1];
     expect(decodeURIComponent(name)).toBe("Q3 & প্রতিবেদন (humanized).docx");
     expect((await res.arrayBuffer()).byteLength).toBe(2);

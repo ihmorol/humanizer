@@ -48,8 +48,10 @@ async function OrderForm() {
           <p className="mt-1.5 text-fg-2">per 1,000 words, rounded up</p>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-line pt-4">
-          <dt className="text-fg-3">{room < s.max_words ? "Largest order right now" : "Largest order"}</dt>
-          <dd className="figure text-fg">{num(room)} words</dd>
+          <dt className="text-fg-3">Largest order</dt>
+          <dd className="figure text-fg">
+            {num(room)} words{room < s.max_words && " right now"}
+          </dd>
           <dt className="text-fg-3">Delivery</dt>
           <dd className="text-fg">within 24 hours of payment</dd>
           <dt className="text-fg-3">Payment</dt>

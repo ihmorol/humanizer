@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ActionButton, LoadingRows, PageHead } from "@/app/ui";
 import { errorMessage, formatDate, num, orderCode, queueOf, QUEUES, rows, taka, workerNote, type Order, type QueueId } from "@/lib/orders";
+import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { markPaid, rejectPayment } from "./actions";
 
@@ -14,6 +15,7 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
 }
 
 async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
+  await requireAdmin();
   const { error } = await searchParams;
   // admin_orders(): every column (report, fail_reason), admins only. The orders table hides those from customers.
   const supabase = await createClient();

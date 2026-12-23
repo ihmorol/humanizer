@@ -3,6 +3,7 @@ import {
   canDecide,
   canDelete,
   canDownload,
+  canDownloadOriginal,
   downloadName,
   engineLabel,
   errorCode,
@@ -11,6 +12,7 @@ import {
   formatDate,
   holdReason,
   orderCode,
+  originalName,
   priceBdt,
   queueCounts,
   queueOf,
@@ -71,6 +73,7 @@ describe("taking work", () => {
     const now = new Date("2026-12-24T12:00:00Z");
     const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
     expect(workerNote(null, now, false)).toEqual({ late: true, text: "The worker has never run." });
+    expect(workerNote(ago(0.2), now, false)).toEqual({ late: false, text: "The worker ran just now." });
     expect(workerNote(ago(3), now, false)).toEqual({ late: false, text: "The worker last ran 3 minutes ago." });
     expect(workerNote(ago(1), now, false).text).toBe("The worker last ran 1 minute ago.");
     expect(workerNote(ago(50), now, false).late).toBe(true);
@@ -142,6 +145,16 @@ describe("download", () => {
     expect(canDownload({ ...ready, output_path: null }, true)).toBe(false);
     expect(canDownload({ ...ready, files_deleted_at: "2026-12-28T10:00:00Z" }, true)).toBe(false);
     expect(canDownload({ ...ready, delete_requested_at: "2026-12-20T10:00:00Z" }, true)).toBe(false);
+  });
+
+  test("the operator also gets the original, to compare; customers and deleted orders don't", () => {
+    const o = { files_deleted_at: null, delete_requested_at: null };
+    expect(canDownloadOriginal(o, true)).toBe(true);
+    expect(canDownloadOriginal(o, false)).toBe(false);
+    expect(canDownloadOriginal({ ...o, files_deleted_at: "2026-12-28T10:00:00Z" }, true)).toBe(false);
+    expect(canDownloadOriginal({ ...o, delete_requested_at: "2026-12-28T10:00:00Z" }, true)).toBe(false);
+    expect(originalName({ kind: "docx", filename: "Q3 report.docx" })).toBe("Q3 report.docx");
+    expect(originalName({ kind: "text", filename: "Pasted text" })).toBe("Pasted text.txt");
   });
 
   test("the file keeps the customer's name", () => {

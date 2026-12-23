@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { LoadingRows } from "@/app/ui";
-import { isAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -14,8 +13,8 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   );
 }
 
-/** Hides admin pages from everyone else. The database checks admin rights again on every read and change. */
+/** The "not found" page for everyone else. Each page checks again before it reads anything. */
 async function AdminOnly({ children }: { children: ReactNode }) {
-  if (!(await isAdmin())) notFound();
+  await requireAdmin();
   return children;
 }
