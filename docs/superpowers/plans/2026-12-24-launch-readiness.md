@@ -79,11 +79,11 @@ worker_seen(id, seen_at)                   -- service_role writes; admin_worker_
 
 **Interfaces:** `startLocal({ port, dir?, publishable, secret }) -> Promise<{ url, db, close() }>`. It listens on 127.0.0.1 only. The sign-in page at `/auth/v1/authorize` offers a test customer, a second customer and a test operator, so the app itself gets no test login.
 
-- [ ] **Step 1: Write the failing tests** with the real `@supabase/supabase-js` client: the PKCE sign-in; row-level security for two customers; `single`, `maybeSingle`, `in`, `order`, `limit`; an insert and an update that return rows; error codes `23505` and `not_allowed`; a signed upload, the size and type limits, list, download, a signed download with a file name, remove; the calls `worker/supa.py` makes.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all web tests and lint.**
-- [ ] **Step 5: Commit.** `feat(web): a local Supabase stand-in with the real migrations`
+- [x] **Step 1: Write the failing tests** with the real `@supabase/supabase-js` client: the PKCE sign-in; row-level security for two customers; `single`, `maybeSingle`, `in`, `order`, `limit`; an insert and an update that return rows; error codes `23505` and `not_allowed`; a signed upload, the size and type limits, list, download, a signed download with a file name, remove; the calls `worker/supa.py` makes.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all web tests and lint.**
+- [x] **Step 5: Commit.** `feat(web): a local Supabase stand-in with the real migrations`
 
 ### Task 3: The practice worker and `npm run local`
 

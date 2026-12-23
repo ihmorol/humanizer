@@ -185,6 +185,12 @@ export function downloadName(filename: string): string {
   return `${filename.replace(/\.(docx|pdf)$/i, "")} (humanized).docx`;
 }
 
+/** A signed link that saves the result under our name. supabase-js can add the name itself, but
+ * 2.120 encodes it twice: "Report (humanized)" was saved as "Report %28humanized%29". */
+export function downloadUrl(signedUrl: string, filename: string): string {
+  return `${signedUrl}&download=${encodeURIComponent(downloadName(filename))}`;
+}
+
 export function filesDeletedOn(createdAt: string): Date {
   return new Date(Date.parse(createdAt) + RETENTION_DAYS * 86_400_000);
 }

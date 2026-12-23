@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getUser, isAdmin } from "@/lib/auth";
-import { canDownload, CUSTOMER_COLUMNS, downloadName, type CustomerOrder } from "@/lib/orders";
+import { canDownload, CUSTOMER_COLUMNS, downloadUrl, type CustomerOrder } from "@/lib/orders";
 import { adminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,7 +15,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/orders/[id]
   if (!order || !canDownload(order, await isAdmin())) return new Response("Not found", { status: 404 });
   const { data: signed, error } = await adminClient()
     .storage.from("outputs")
-    .createSignedUrl(order.output_path as string, SIGNED_URL_SECONDS, { download: downloadName(order.filename) });
+    .createSignedUrl(order.output_path as string, SIGNED_URL_SECONDS);
   if (error) return new Response("Download isn’t available right now. Try again in a minute.", { status: 503 });
-  return Response.redirect(signed.signedUrl, 303);
+  return Response.redirect(downloadUrl(signed.signedUrl, order.filename), 303);
 }
