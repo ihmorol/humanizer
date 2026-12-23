@@ -1,10 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
-
-const HERE = fileURLToPath(new URL("./", import.meta.url));
-const MIGRATIONS = fileURLToPath(new URL("../../supabase/migrations/", import.meta.url));
+import type { PGlite } from "@electric-sql/pglite";
+import { openDb } from "@/local/db";
 
 export type Who = { sub: string; email: string };
 export const A: Who = { sub: "a0000000-0000-4000-8000-000000000001", email: "a@example.com" };
@@ -14,11 +10,7 @@ export const OWNER: Who = { sub: "c0000000-0000-4000-8000-000000000003", email: 
 
 /** A new database: the Supabase stub, every migration, three users, OWNER as admin. */
 export async function freshDb(): Promise<PGlite> {
-  const db = new PGlite();
-  await db.exec(readFileSync(`${HERE}supabase-stub.sql`, "utf8"));
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(`${MIGRATIONS}${file}`, "utf8"));
-  }
+  const db = await openDb();
   for (const u of [A, B, OWNER]) {
     await db.query("insert into auth.users (id, email) values ($1, $2)", [u.sub, u.email]);
   }

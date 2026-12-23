@@ -1,4 +1,4 @@
--- The parts of a Supabase database the migrations rely on, for PGlite tests.
+-- The parts of a Supabase database the migrations rely on, for PGlite: tests and `npm run local`.
 -- ponytail: a stub, not Supabase. Roles, auth.uid(), auth.jwt() and the default grants
 -- match Supabase's; the owner runs the real migration on the project before launch.
 create role anon nologin;

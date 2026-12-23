@@ -67,11 +67,11 @@ notices(id, kind, order_id, detail, created_at, closed_at, result, tries)  -- se
 worker_seen(id, seen_at)                   -- service_role writes; admin_worker_seen() -> timestamptz
 ```
 
-- [ ] **Step 1: Write the failing tests** in `web/tests/db.test.ts`: the queue count, the upload claim under a full cap, notices for each status change (and none for a retry), the pause reason hidden from customers, retry and refund of a paused order, who may request a deletion and in which states, no TrxID and no payment after a deletion request.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all web tests.**
-- [ ] **Step 5: Commit.** `feat(web): database rules for the pause switch, the work limit, notices and early deletion`
+- [x] **Step 1: Write the failing tests** in `web/tests/db.test.ts`: the queue count, the upload claim under a full cap, notices for each status change (and none for a retry), the pause reason hidden from customers, retry and refund of a paused order, who may request a deletion and in which states, no TrxID and no payment after a deletion request.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all web tests.**
+- [x] **Step 5: Commit.** `feat(web): database rules for the pause switch, the work limit, notices and early deletion`
 
 ### Task 2: The Supabase stand-in
 
