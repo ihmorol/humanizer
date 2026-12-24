@@ -25,6 +25,7 @@ class FakeDB:
     def __init__(self, orders, files=None):
         self.rows = {o["id"]: dict(o) for o in orders}
         self.files = dict(files or {})
+        self.notices, self.seen_at = [], []
 
     def orders(self, **f):
         rows = sorted(self.rows.values(), key=lambda o: o["created_at"])
@@ -42,6 +43,16 @@ class FakeDB:
 
     def upload(self, bucket, path, data, ctype):
         self.files[f"{bucket}/{path}"] = data
+
+    def recent_notices(self, kind, since_iso):
+        return [n for n in self.notices if n["kind"] == kind and n["created_at"] > since_iso]
+
+    def add_notice(self, kind, detail, order_id=None):
+        self.notices.append({"kind": kind, "detail": detail, "order_id": order_id,
+                             "created_at": datetime.now(timezone.utc).isoformat()})
+
+    def seen(self, when_iso):
+        self.seen_at.append(when_iso)
 
 
 def docx_bytes(tmp_path, name="in.docx"):
@@ -370,7 +381,7 @@ def test_the_attempt_count_survives_a_failed_fail(tmp_path):
                 raise SupaError("PATCH /orders -> 503: down", status=503)
             return super().update_order(oid, expect, values)
 
-    db = DownEverywhere([order(1)])
+    db = DownEverywhere([order(1, status="processing")])  # a newly paid order starts at 0
     job = tmp_path / "jobs" / "o1"
     job.mkdir(parents=True)
     (job / "attempts.txt").write_text("4", encoding="utf-8")
@@ -444,6 +455,9 @@ class StoreDB(FakeDB):
         cutoff = datetime.fromisoformat(cutoff_iso)
         return [dict(o) for o in self.rows.values()
                 if datetime.fromisoformat(o["created_at"]) < cutoff and not o.get("files_deleted_at")]
+
+    def deletion_requests(self):
+        return [dict(o) for o in self.rows.values() if o.get("delete_requested_at") and not o.get("files_deleted_at")]
 
     def set_files_deleted(self, oid, when):
         self.rows[oid]["files_deleted_at"] = when
@@ -538,13 +552,40 @@ def test_a_sweep_failure_is_logged_and_orders_still_run(tmp_path, monkeypatch, c
 
     monkeypatch.setattr(queue, "LOCK_PORT", 0)
     monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
-    monkeypatch.setattr(queue, "Supabase", lambda url, key: object())
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: FakeDB([]))
     monkeypatch.setattr(queue, "sweep", broken_sweep)
+    monkeypatch.setattr(queue, "fuser", lambda cfg: None)  # no real engine CLI in this test
     monkeypatch.setattr(queue, "run_orders", lambda *a, **k: ran.append(1) or 0)
     assert queue.main(["--config", str(cfg)]) == 0
     assert ran == [1]
     out = capsys.readouterr().out
     assert "Traceback" in out and "boom" in out
+
+
+def test_main_runs_no_order_without_a_cleared_engine(tmp_path, monkeypatch, capsys):
+    """No engine has a parity pass (G9.1): retention still runs, but no order is claimed."""
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('supabase_url = "https://x.supabase.co"\n', encoding="utf-8")
+    swept = []
+
+    def no_engine(cfg):
+        raise queue.FuseError("no fusion engine has a parity pass (G9.1)")
+
+    monkeypatch.setattr(queue, "LOCK_PORT", 0)
+    monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
+    db = FakeDB([order(1)])
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: db)
+    monkeypatch.setattr(queue, "sweep", lambda *a, **k: swept.append(1) or 0)
+    monkeypatch.setattr(queue, "fuser", no_engine)
+    monkeypatch.setattr(queue, "run_orders", lambda *a, **k: pytest.fail("ran orders"))
+    assert queue.main(["--config", str(cfg)]) == 1
+    assert swept == [1]
+    assert "no fusion engine has a parity pass" in capsys.readouterr().out
+    assert [n["kind"] for n in db.notices] == ["no_engine"]  # a paid order waits: tell the operator
+    db.rows.clear()
+    db.notices.clear()
+    assert queue.main(["--config", str(cfg)]) == 1
+    assert db.notices == []  # nobody waits: the log is enough
 
 
 def test_main_refuses_a_jobs_dir_inside_the_project(tmp_path, monkeypatch):
@@ -587,3 +628,97 @@ def test_schedule_runs_python_in_utf8_mode():
     # stdout redirected to the log file is cp1252 on Windows without -X utf8
     script = (queue.ROOT / "worker" / "schedule.ps1").read_text(encoding="utf-8")
     assert "-X utf8 -m worker.queue" in script
+
+
+# Plan 5, Task 5: the operator hears about a stop, and sees why an order waits.
+def stopped_sw(job):
+    raise SWStop("StealthWriter needs a login")
+
+
+def test_a_stop_shows_its_reason_and_adds_one_notice(tmp_path):
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    for h in (0, 1, 2):
+        queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=lambda m: None, now=T0 + timedelta(hours=h))
+    assert db.rows["o1"]["pause_reason"] == "StealthWriter needs a login"
+    assert [(n["kind"], n["detail"], n["order_id"]) for n in db.notices] == [
+        ("stealthwriter_stopped", "StealthWriter needs a login", "o1")]
+
+
+def test_a_limited_engine_shows_its_reason_too(tmp_path):
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None, now=T0)
+    assert "usage limit" in db.rows["o1"]["pause_reason"]
+    assert [n["kind"] for n in db.notices] == ["engines_paused"]
+
+
+def test_the_same_stop_is_told_again_after_12_hours(tmp_path):
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=lambda m: None)
+    db.notices[0]["created_at"] = (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat()
+    queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=lambda m: None)
+    assert len(db.notices) == 2
+
+
+def test_the_reason_goes_away_when_work_goes_on(tmp_path):
+    db = FakeDB([order(1, status="processing", pause_reason="StealthWriter needs a login")],
+                {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    seen = []
+
+    def fuse(job, *a):
+        seen.append(db.rows["o1"]["pause_reason"])  # the operator can't retry or refund a running order
+        return fake_fuse(job, *a)
+
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fuse, CFG, log=lambda m: None) == 1
+    assert seen == [None]
+
+
+def test_an_order_the_operator_took_back_is_left_alone(tmp_path):
+    class Refunded(FakeDB):
+        def update_order(self, oid, expect, values):
+            return None  # refunded between the read and the resume
+
+    db = Refunded([order(1, status="processing", pause_reason="x")])
+    assert queue.run_orders(db, tmp_path / "jobs", no_sw, no_fuse_, CFG, log=lambda m: None) == 0
+
+
+def no_fuse_(*a):
+    raise AssertionError("fused")
+
+
+def test_a_failed_alert_never_stops_the_queue(tmp_path):
+    class NoNotices(FakeDB):
+        def recent_notices(self, *a):
+            raise SupaError("down", status=503)
+
+    db = NoNotices([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    logs = []
+    queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=logs.append)
+    assert db.rows["o1"]["status"] == "processing"
+    assert any("operator" in m for m in logs)
+
+
+def test_an_early_deletion_happens_on_the_next_pass(tmp_path):
+    asked = order(1, status="delivered", created_at="2026-12-29T00:00:00+00:00", output_path="u1/o1.docx",
+                  delete_requested_at="2026-12-29T12:00:00+00:00")
+    db = StoreDB([asked], {"inputs/u1/in1.docx": "2026-12-29T00:00:00Z", "outputs/u1/o1.docx": "2026-12-29T02:00:00Z"})
+    (tmp_path / "jobs" / "o1").mkdir(parents=True)
+    assert queue.sweep(db, tmp_path / "jobs", 14, now=NOW) == 1
+    assert db.objects == {}
+    assert db.rows["o1"]["files_deleted_at"] == NOW.isoformat()
+    assert not (tmp_path / "jobs" / "o1").exists()
+    assert queue.sweep(db, tmp_path / "jobs", 14, now=NOW) == 0
+
+
+def test_a_pass_records_that_the_worker_ran(tmp_path, monkeypatch):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'supabase_url = "https://x.supabase.co"\njobs_dir = "{(tmp_path / "jobs").as_posix()}"\n', encoding="utf-8")
+    db = StoreDB([order(1)], {})
+    db.files["inputs/u1/in1.docx"] = docx_bytes(tmp_path)
+    monkeypatch.setattr(queue, "LOCK_PORT", 0)
+    monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: db)
+    monkeypatch.setattr(queue, "fuser", lambda cfg: fake_fuse)
+    monkeypatch.setattr(queue, "StealthWriter", lambda job, *a, **k: fake_sw()(job))
+    assert queue.main(["--config", str(cfg)]) == 0
+    assert db.rows["o1"]["status"] == "review"
+    assert len(db.seen_at) == 2  # at the start, and at each fusion of a long order

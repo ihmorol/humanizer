@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from worker import ROOT, load_config, pipeline, read_secret
+from worker.budget import Budget, BudgetPause
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.fuse import FuseError, check_job, fuser
 from worker.supa import Supabase, SupaError
@@ -34,6 +35,22 @@ def checks(log):
     if len(parts) < 2:
         return ""
     return re.split(r"(?m)^#", parts[-1], maxsplit=1)[0].strip()[:2000]
+
+
+def kept_as_written(warnings):
+    """The gate's warnings in plain words: text that no copy could replace faithfully (G6.2)."""
+    paras = {}
+    for w in warnings:
+        found = re.match(r"S\d+", w["detail"])
+        paras.setdefault(w["para"] + 1, []).append(found.group(0) if found else None)
+    parts = [f"paragraph {n}" + (f" ({', '.join(s)})" if all(s) else "") for n, s in sorted(paras.items())]
+    return f"Kept exactly as the customer wrote it: {', '.join(parts)}" if parts else ""
+
+
+def fresh(job):
+    """A newly paid order, or one the operator sent back with Retry: every count starts again."""
+    for name in ("budget.json", "stopped_since", "paused_since", "attempts.txt"):
+        (Path(job) / name).unlink(missing_ok=True)
 
 
 def _fail(db, order, reason, log=print):
@@ -61,6 +78,36 @@ def _attempt(job):
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(str(n), encoding="utf-8")
     return n
+
+
+NOTICE_GAP = timedelta(hours=12)  # one email per kind of stop, not one per pass
+
+
+def _tell(db, kind, reason, order_id=None, log=print):
+    """Queue an email for the operator (worker/mail.py sends it), once per kind in 12 hours.
+    Best effort: a failed alert never stops the work."""
+    try:
+        if not db.recent_notices(kind, (datetime.now(timezone.utc) - NOTICE_GAP).isoformat()):
+            db.add_notice(kind, reason[:300], order_id)
+    except SupaError as err:
+        log(f"the operator was not told about {kind}: {err}")
+
+
+def _pause(db, order, kind, reason, log=print):
+    """The order waits in processing: show the operator why, and send one email."""
+    try:
+        db.update_order(order["id"], "processing", {"pause_reason": reason[:300]})
+    except SupaError as err:
+        log(f"{order['id']}: the pause reason was not saved: {err}")
+    _tell(db, kind, reason, order["id"], log)
+
+
+def _seen(db):
+    """Best effort: the admin pages show when the worker last ran."""
+    try:
+        db.seen(datetime.now(timezone.utc).isoformat())
+    except SupaError as err:
+        print(f"the last run was not recorded: {err}")
 
 
 STOP_LIMIT = timedelta(hours=36)  # longer than the daily-limit reset: the order itself is the problem
@@ -104,6 +151,7 @@ def handle(db, order, job, make_sw, fuse, cfg):
     if order.get("files_deleted_at"):
         raise ValueError("the files were deleted after 14 days")
     job.mkdir(parents=True, exist_ok=True)
+    Budget(job).check()  # before the browser opens
     src = job / f"input.{EXT[order['kind']]}"
     if not src.exists():  # via .tmp: a torn write must not pass as the input next pass
         tmp = src.with_name(src.name + ".tmp")
@@ -118,7 +166,7 @@ def handle(db, order, job, make_sw, fuse, cfg):
             pipeline.process(job, src, sw, fuse, cfg)
     report = json.loads((job / "report.json").read_text(encoding="utf-8"))
     for row in report["chunks"]:
-        row["checks"] = checks(job / row["chunk"] / "log.md")
+        row["checks"] = "\n".join(filter(None, [checks(job / row["chunk"] / "log.md"), kept_as_written(row.pop("warnings", []))]))
     out = f"{order['user_id']}/{order['id']}.docx"
     db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
     if db.update_order(order["id"], "processing",
@@ -137,9 +185,12 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     done = 0
     for order in db.orders(status="processing") + db.orders(status="paid"):
         if order["status"] == "paid":
+            fresh(Path(jobs_dir) / order["id"])
             order = db.update_order(order["id"], "paid", {"status": "processing"})
-            if order is None:  # an admin changed it meanwhile
-                continue
+        elif order.get("pause_reason"):  # it runs again: from here the operator can't retry or refund it
+            order = db.update_order(order["id"], "processing", {"pause_reason": None})
+        if order is None:  # an admin changed it meanwhile
+            continue
         job = Path(jobs_dir) / order["id"]
         try:
             handle(db, order, job, make_sw, fuse, cfg)
@@ -147,6 +198,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             t = now or datetime.now(timezone.utc)
             if t - _stopped_since(job, t) < STOP_LIMIT:
                 log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
+                _pause(db, order, "stealthwriter_stopped", str(err), log)
                 break
             _fail(db, order, f"StealthWriter kept stopping for 36 hours: {err}", log)
             (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
@@ -156,10 +208,20 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             t = now or datetime.now(timezone.utc)
             if t - _paused_since(job, t) < STOP_LIMIT:
                 log(f"{order['id']}: no fusion engine can run now, the order waits: {err}")
+                _pause(db, order, "engines_paused", str(err), log)
                 break
             _fail(db, order, f"every fusion engine stayed limited for 36 hours: {err}", log)
             (job / "paused_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
             log(f"{order['id']}: failed: the fusion engines stayed limited")
+            continue
+        except BudgetPause as err:  # G8.5: this order waits for the operator, the queue goes on
+            t = now or datetime.now(timezone.utc)
+            if t - _paused_since(job, t) < STOP_LIMIT:
+                log(f"{order['id']}: {err}, the operator must decide")
+                _pause(db, order, "budget_spent", str(err), log)
+                continue
+            _fail(db, order, f"nobody decided for 36 hours: {err}", log)
+            log(f"{order['id']}: failed: {err}")
             continue
         except Exception as err:  # noqa: BLE001 - one bad order must not stop the queue
             if _transient(err):  # network: the order stays processing; the next one goes on
@@ -188,14 +250,15 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
 
 
 def sweep(db, jobs_dir, days, now=None, log=print):
-    """Delete customer files `days` after the order: storage objects, the local job
-    folder, and uploads that never became an order. Returns how many orders were cleaned.
+    """Delete customer files `days` after the order, or on the next pass when the customer
+    asked for it: storage objects, the local job folder, and uploads that never became an
+    order. Returns how many orders were cleaned.
     Every step is idempotent and files_deleted_at is set last, so a crash just means the
     next pass repeats the removals."""
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=days)
-    expired = db.expired_orders(cutoff.isoformat())
-    for o in expired:
+    expired = {o["id"]: o for o in db.expired_orders(cutoff.isoformat()) + db.deletion_requests()}
+    for o in expired.values():
         db.remove("inputs", [o["input_path"]])
         if o.get("output_path"):
             db.remove("outputs", [o["output_path"]])
@@ -219,6 +282,46 @@ def sweep(db, jobs_dir, days, now=None, log=print):
 LOCK_PORT = 8764  # holding this port is the lock: the OS frees it if the worker crashes
 
 
+def one_pass(cfg, make_sw, make_fuse, port):
+    """Retention, then every waiting order, by one worker at a time. make_fuse raises
+    FuseError when no engine may run: then no order is claimed (G9.1). Returns the exit code."""
+    try:
+        check_job(cfg["jobs_dir"])
+    except FuseError as err:
+        sys.exit(f"jobs_dir: {err}")
+    lock = socket.socket()
+    try:
+        lock.bind(("127.0.0.1", port))
+    except OSError:
+        print("another worker is running")
+        return 0
+    try:
+        db = Supabase(cfg["supabase_url"], read_secret(cfg))
+        _seen(db)
+        try:
+            cleaned = sweep(db, cfg["jobs_dir"], cfg["retention_days"])
+        except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
+            print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
+            cleaned = 0
+        try:
+            fuse_fn = make_fuse()
+        except FuseError as err:  # paid orders wait for a cleared engine
+            print(f"retention: {cleaned} order(s) cleaned; no orders run: {err}")
+            if db.orders(status="paid") or db.orders(status="processing"):
+                _tell(db, "no_engine", str(err))
+            return 1
+
+        def fuse_and_beat(*args, **kwargs):
+            _seen(db)  # a long order keeps a pass busy for hours
+            return fuse_fn(*args, **kwargs)
+
+        done = run_orders(db, cfg["jobs_dir"], make_sw, fuse_and_beat, cfg)
+        print(f"retention: {cleaned} order(s) cleaned; {done} order(s) ready for review")
+        return 0
+    finally:
+        lock.close()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path)
@@ -226,33 +329,11 @@ def main(argv=None):
     cfg = load_config(args.config) if args.config else load_config()
     if not cfg["supabase_url"]:
         sys.exit("set supabase_url in worker/config.toml")
-    try:
-        check_job(cfg["jobs_dir"])
-    except FuseError as err:
-        sys.exit(f"jobs_dir: {err}")
-    lock = socket.socket()
-    try:
-        lock.bind(("127.0.0.1", LOCK_PORT))
-    except OSError:
-        print("another worker is running")
-        return 0
-    try:
-        db = Supabase(cfg["supabase_url"], read_secret(cfg))
-        try:
-            cleaned = sweep(db, cfg["jobs_dir"], cfg["retention_days"])
-        except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
-            print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
-            cleaned = 0
-        fuse_fn = fuser(cfg)
 
-        def make_sw(job):
-            return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])
+    def make_sw(job):
+        return StealthWriter(job, cfg["browser_profile"], headless=cfg["headless"])
 
-        done = run_orders(db, cfg["jobs_dir"], make_sw, fuse_fn, cfg)
-        print(f"retention: {cleaned} order(s) cleaned; {done} order(s) ready for review")
-        return 0
-    finally:
-        lock.close()
+    return one_pass(cfg, make_sw, lambda: fuser(cfg), LOCK_PORT)
 
 
 if __name__ == "__main__":

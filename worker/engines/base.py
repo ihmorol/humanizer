@@ -54,6 +54,7 @@ class Usage:
 class Engine(Protocol):
     name: str
     timeout: int
+    model: str  # the model asked for; "" means the CLI's own default (never cleared, G9.2)
 
     def version(self) -> str: ...
 

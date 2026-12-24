@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { Check, Copy } from "./icons";
@@ -44,25 +42,10 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex size-8 items-center justify-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-raised hover:text-fg"
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-(--radius-control) text-fg-3 transition-[background-color,color,scale] duration-150 hover:bg-muted hover:text-fg active:scale-[0.94]"
       aria-label={copied ? `${label} copied` : `Copy ${label}`}
     >
-      {copied ? <Check className="text-accent" /> : <Copy />}
+      {copied ? <Check className="text-ok" /> : <Copy />}
     </button>
-  );
-}
-
-/** Link that marks the section you are in (with `exact`, only that page). */
-export function NavLink({ href, exact, children }: { href: string; exact?: boolean; children: ReactNode }) {
-  const path = usePathname();
-  const current = path === href || (!exact && path.startsWith(`${href}/`));
-  return (
-    <Link
-      href={href}
-      aria-current={current ? "page" : undefined}
-      className={`transition-colors duration-150 ${current ? "text-fg" : "text-fg-2 hover:text-fg"}`}
-    >
-      {children}
-    </Link>
   );
 }

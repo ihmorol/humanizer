@@ -182,13 +182,14 @@ Fixtures: 3 synthetic business chunks written for this eval (a quarterly report 
 
 Metrics per case: gate result, the share of sentences taken unchanged from the base copy, mean edited words per sentence, NOT HUMANIZED paragraphs, seconds, tokens. Pass: every case passes the gate, base-copy share at least Claude's baseline minus 5 points, mean edits at most the baseline plus 1 word, NOT HUMANIZED no more than the baseline. Claude's first run sets the baseline. When scans are spare, also score each fused case with V2 and record it. The target is at least Claude's score minus 5 points.
 
-At run time, `fuse()` uses an engine only when `parity.json` has a passing entry with the same engine, CLI version and model (G9.2). A mismatch turns that engine off with a log line.
+At run time, `fuse()` uses an engine only when `parity.json` has a passing entry with the same engine, CLI version, model, prompts, gate and skill (G9.2). A mismatch turns that engine off with a log line.
 
-- [ ] **Step 1: Write the failing tests:** `test_metrics_of_a_known_fusion` (a hand-made fused fixture gives known numbers), `test_an_engine_without_a_pass_is_refused`, `test_a_new_cli_version_turns_the_engine_off`, `test_a_new_model_turns_the_engine_off`. In `web/tests/legal.test.ts`: `the privacy policy names every provider in the parity record`.
-- [ ] **Step 2: Run them and see them fail.**
+- [x] **Step 1: Write the failing tests:** `test_metrics_of_a_known_fusion` (a hand-made fused fixture gives known numbers), `test_an_engine_without_a_pass_is_refused`, `test_a_new_cli_version_turns_the_engine_off`, `test_a_new_model_turns_the_engine_off`. In `web/tests/legal.test.ts`: `the privacy policy names every provider in the parity record`.
+- [x] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Implement**, then run the eval for Claude to set the baseline: `python -m worker.evals.parity --engine claude`.
-- [ ] **Step 4: Run all worker and web tests.**
-- [ ] **Step 5: Commit.** `feat: the parity eval decides which engines may fuse customer text`
+  Handoff: the code and the 3 fixtures are in. Still open, for the operator: `python -m worker.evals.parity --make-copies` (StealthWriter), then the Claude run above (needs a signed-in `claude`), then commit the copies and `parity.json`. Until then no engine is cleared, so the worker runs no order (G9.1). Do not merge this branch before the baseline is in.
+- [x] **Step 4: Run all worker and web tests.**
+- [x] **Step 5: Commit.** `feat: the parity eval decides which engines may fuse customer text`
 
 ### Task 7: Codex adapter (only if Task 0 cleared Codex)
 
@@ -216,23 +217,25 @@ Write the permission profile (`opencode.json`) into the job folder for each run,
 
 ### Task 9: Order budgets and the operator's view (G8.5, G7.4)
 
+Done in Plan 5, Task 6 (`2026-12-24-launch-readiness.md`), with two changes: the default scan budget has one spare scan per chunk, and a spent budget does not end the pass for the other orders.
+
 **Files:** modify `worker/pipeline.py`, `worker/queue.py`, `worker/__init__.py`, `worker/config.example.toml`, the admin review page in `web/app/admin/`, `web/lib/orders.ts`, `worker/tests/test_pipeline.py`, `worker/tests/test_queue.py`, `web/tests/orders.test.ts`.
 
 Settings: `max_fuse_calls_per_chunk = 6` (3 rounds, each with one retry), `max_scans_per_order` (default: chunks times `max_rounds`). Counts live in the job folder (`budget.json`). Going over raises `BudgetPause`: the order stays `processing` with the reason, and the operator decides. `report.json` gets, per chunk, the engine, model, tokens, cost and gate warnings. The review page shows engine and model per chunk.
 
-- [ ] **Step 1: Write the failing tests:** `test_a_spent_budget_pauses_the_order`, `test_the_report_carries_engine_model_and_usage`, `test_gate_warnings_reach_things_to_check`, and in `web/tests/orders.test.ts` a test for the engine and model label on the review page.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker and web tests, lint and build.**
-- [ ] **Step 5: Commit.** `feat: order budgets pause instead of burning limits; the review shows each engine`
+- [x] **Step 1: Write the failing tests:** `test_a_spent_budget_pauses_the_order`, `test_the_report_carries_engine_model_and_usage`, `test_gate_warnings_reach_things_to_check`, and in `web/tests/orders.test.ts` a test for the engine and model label on the review page.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker and web tests, lint and build.**
+- [x] **Step 5: Commit.** `feat: order budgets pause instead of burning limits; the review shows each engine`
 
 ### Task 10: Docs
 
 **Files:** modify `AGENTS.md`, `docs/agents/guardrails.md`, `docs/agents/humanization-playbook.md`, `docs/agents/engines.md`, `worker/config.example.toml`, `docs/SPEC.md`.
 
-- [ ] **Step 1:** In `docs/agents/guardrails.md`, change every "Plan 4, Task N" cell to the test or code that now checks the rule.
+- [x] **Step 1:** In `docs/agents/guardrails.md`, change every "Plan 4, Task N" cell to the test or code that now checks the rule.
 - [ ] **Step 2:** Update the agent table in `AGENTS.md` with the engines that passed parity.
-- [ ] **Step 3:** In `docs/SPEC.md`, describe the engine chain, the gate and the parity record. Keep the privacy text in step with the parity record.
+- [x] **Step 3:** In `docs/SPEC.md`, describe the engine chain, the gate and the parity record. Keep the privacy text in step with the parity record.
 - [ ] **Step 4:** Run all tests (the package test checks the docs).
 - [ ] **Step 5: Commit.** `docs: guardrails point at the checks Plan 4 added`
 

@@ -7,3 +7,10 @@ export function adminClient() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
+
+/** The words that wait for the worker. Customers can't read this from the database; pages show only what it means for them. */
+export async function queuedWords(): Promise<number> {
+  const { data, error } = await adminClient().rpc("queue_words");
+  if (error) throw new Error(`Reading the queue failed: ${error.message}`);
+  return Number(data);
+}

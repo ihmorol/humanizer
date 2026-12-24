@@ -76,3 +76,15 @@ def test_unknown_engine_names_are_refused(tmp_path, text, bad):
 def test_the_example_config_loads():
     cfg = load_config(ROOT / "worker" / "config.example.toml")
     assert cfg["fusion_engines"] == ["claude"]
+
+
+def test_other_secrets_follow_the_same_rules(tmp_path):
+    with pytest.raises(ValueError, match="inside the project folder"):
+        read_secret({"smtp_password_file": str(ROOT / "mail.txt")}, "smtp_password_file", "mail password")
+    with pytest.raises(ValueError, match="no mail password"):
+        read_secret({"smtp_password_file": str(tmp_path / "none")}, "smtp_password_file", "mail password")
+
+
+def test_budgets_have_defaults(tmp_path):
+    cfg = load_config(tmp_path / "none.toml")
+    assert (cfg["max_fuse_calls_per_chunk"], cfg["max_scans_per_order"]) == (6, 0)

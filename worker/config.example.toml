@@ -18,6 +18,11 @@ claude_timeout_s = 1800
 fusion_engines = ["claude"]
 engine_cooldown_minutes = 60  # unless the engine says when its limit resets
 
+# Each order's budget. When it is spent the order pauses, you get an email, and you decide on
+# its page: Retry (a fresh budget) or refund.
+max_fuse_calls_per_chunk = 6  # 3 rounds, each with one retry
+max_scans_per_order = 0       # 0: max_rounds for each chunk, and one spare for each
+
 # Plan 3: the order queue (python -m worker.queue)
 supabase_url = "https://YOUR-PROJECT-REF.supabase.co"
 # The Supabase secret key goes in a file OUTSIDE this project folder (never in git, never in an env var).
@@ -27,8 +32,22 @@ supabase_url = "https://YOUR-PROJECT-REF.supabase.co"
 # jobs_dir = "E:/humanizer-jobs"
 retention_days = 14
 
+# Plan 5: emails to you and to the customer (python -m worker.mail, every 5 minutes).
+# For Gmail: turn on 2-step verification, make an app password (myaccount.google.com/apppasswords)
+# and put it in a file OUTSIDE this project folder. Off while smtp_user and mail_dir are empty.
+# smtp_user = "you@gmail.com"
+# smtp_password_file = "C:/Users/YOU/.humanizer/smtp_password"
+# smtp_host = "smtp.gmail.com"
+# smtp_port = 587
+# mail_from = "Humanizer <you@gmail.com>"   # default: smtp_user
+# operator_email = "you@gmail.com"          # who hears about payments, reviews and stops
+# site_url = "https://your-site.example"    # for the links
+# mail_dir = "C:/Users/YOU/humanizer-mail"  # write .eml files here instead of sending, to look first
+
 # Per-engine settings go LAST in this file (a TOML table takes every line below it).
 # For Claude, cmd and timeout_s default to claude_cmd and claude_timeout_s above.
 # Never set a smaller or untested model to get past a limit (G8.3).
-# [engines.claude]
-# model = "claude-opus-5-5"   # empty: Claude Code's default model
+# model is required: an engine fuses only with a parity pass for its exact CLI version and
+# model (worker/evals/parity.json). After a change, run: python -m worker.evals.parity --engine claude
+[engines.claude]
+model = "claude-opus-5-5"

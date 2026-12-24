@@ -3,6 +3,11 @@ export type FileKind = "docx" | "pdf";
 
 export const MAX_FILE_MB = 10;
 
+/** Documents one customer may send in a day, uploads and pasted text together. Without a cap, a
+ * script could fill the storage with 10 MB uploads that never become orders. The database
+ * counts them (claim_upload), so many requests at once can't pass it. */
+export const MAX_UPLOADS_PER_DAY = 10;
+
 export const MIME: Record<FileKind | "text", string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   pdf: "application/pdf",

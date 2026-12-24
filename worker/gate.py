@@ -123,7 +123,7 @@ def _distance(a, b, limit):
     return min(prev[-1], limit + 1)
 
 
-class _Sources:
+class Sources:
     """Every sentence the copies offer: their text, the shown sentences and the alternatives."""
 
     def __init__(self, copies):
@@ -155,6 +155,26 @@ class _Sources:
                     return True
         return False
 
+    def fewest_edits(self, sent):
+        """The fewest edited words between sent and any copy sentence or alternative (the
+        parity eval's edit measure). Candidates closest in length come first, and the bag
+        bound skips the ones that cannot beat the best so far."""
+        bag, best = Counter(sent), None
+        for n in sorted(self.by_len, key=lambda n: abs(n - len(sent))):
+            if best is not None and abs(n - len(sent)) >= best:
+                break
+            for cand, cbag in self.by_len[n]:
+                longest = max(n, len(sent))
+                if best is not None and longest - sum((bag & cbag).values()) >= best:
+                    continue
+                limit = longest if best is None else best - 1
+                d = _distance(sent, cand, limit)
+                if d <= limit:
+                    best = d
+                if best == 0:
+                    return 0
+        return len(sent) if best is None else best
+
 
 def _names(sentence):
     """Capitalised words after the first, and acronyms anywhere."""
@@ -170,7 +190,7 @@ def check(original, fused, copies, terms, max_edit_words=3):
     if len(fused) != len(original):
         report.errors.append(Finding(-1, "contract", f"{len(fused)} paragraphs, expected {len(original)}"))
         return report
-    sources = _Sources(copies)
+    sources = Sources(copies)
     vocab = {w.lower() for p in original for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", p)}
     patterns = [(t, term_pattern(t)) for t in terms if t.strip()]
     for k, (orig, text) in enumerate(zip(original, fused)):

@@ -13,7 +13,7 @@ This file is for every agent that works in this repo: Claude Code, Codex, OpenCo
 | Picking a skill or tool | `docs/agents/skills.md` |
 | Web app | `web/AGENTS.md` (Next.js 16 rules), `PRODUCT.md`, `DESIGN.md` |
 | A planned feature | its plan in `docs/superpowers/plans/` |
-| Continuing someone else's work | the plan's unticked steps and the PR's handoff note (G11.3) |
+| Continuing someone else's work | `docs/handoff.md`, then the plan's unticked steps and the PR's handoff note (G11.3) |
 
 The index of the agent docs is `docs/agents/README.md`.
 
@@ -34,6 +34,7 @@ A paid, done-for-you humanizing service for **business professionals** (reports,
 | `.claude/skills/stealth-humanizer/` | Vendored copy of github.com/Omlan14/stealth-humanizer @ 4acf558. The fusion rules and scripts. Changes here are upstream candidates. |
 | `.agents/skills/stealth-humanizer` | Link to the folder above, for agents that read `.agents/skills/` (Codex, OpenCode) |
 | `worker/` | Python worker: file in, chunks, StealthWriter copies, fusion, scored DOCX out, order queue |
+| `web/local/` | The whole product on one PC without accounts: a Supabase stand-in and `npm run local` |
 | `web/` | Next.js 16 + Supabase app: Google login, upload, price, bKash TrxID, orders, admin review |
 | `docs/SPEC.md`, `docs/superpowers/plans/` | Spec and the plans, one per feature |
 | `~/humanizer-jobs/` | Per-order work folders (`jobs_dir`), outside the project. Customer text never goes in git. |
@@ -46,7 +47,9 @@ python -m unittest discover -s .claude/skills/stealth-humanizer/tests   # skill 
 python -m worker.sw_driver --login                                      # log in to StealthWriter once per machine
 python -m worker.run_local input.docx --job ~/humanizer-jobs/test-1     # one document end to end
 python -m worker.queue                                                  # one pass: retention, then every paid order
-powershell -ExecutionPolicy Bypass -File worker\schedule.ps1            # run that pass every 15 minutes (Task Scheduler)
+python -m worker.mail                                                   # one pass: the waiting emails
+powershell -ExecutionPolicy Bypass -File worker\schedule.ps1            # run both passes on a schedule (Task Scheduler)
+cd web && npm run local                                                 # the whole product on this PC: test users, simulated results, no account
 cd web && npm test                                                      # web tests (Vitest; PGlite runs the migrations)
 cd web && npm run lint && npm run build                                 # what CI's web job runs after the tests
 ```

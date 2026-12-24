@@ -120,17 +120,19 @@ open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
 
-def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path):
-    import json
+def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path, monkeypatch):
+    monkeypatch.delenv("DISABLE_AUTOUPDATER", raising=False)  # set inside Claude Code itself
     make_job(tmp_path)
     fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)])
     env = json.loads((tmp_path / "chunk_01" / "seen.env").read_text(encoding="utf-8"))
     assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
+    assert env["DISABLE_AUTOUPDATER"] == "1"  # a new CLI version has no parity pass (G9.2)
     assert env.get("PATH")  # the rest of the environment is kept
 
 
 def _cfg(tmp_path):
     return {"secret_key_file": str(tmp_path / "keys" / "supabase_secret_key"),
+            "smtp_password_file": str(tmp_path / "keys" / "smtp_password"),
             "browser_profile": str(tmp_path / "sw-profile")}
 
 
@@ -190,7 +192,7 @@ def test_a_gate_failure_is_never_scored(tmp_path):
     sw = FakeSW(job, [95])
     fuse_fn = partial(fuse.fuse, engines=[claude.Claude(engine_writing(BAD), timeout=60)])
     with pytest.raises(fuse.FuseError):
-        pipeline._rounds(job, "chunk_01", 2, sw, fuse_fn, dict(max_rounds=3, target_human=90))
+        pipeline._rounds(job, "chunk_01", 2, sw, fuse_fn, dict(max_rounds=3, target_human=90), max_scans=4)
     assert [c for c in sw.calls if c[0] == "check"] == []
     folder = job / "chunk_01"
     assert (folder / "round-1.rejected.txt").read_text(encoding="utf-8") == BAD
@@ -386,13 +388,15 @@ def test_round_meta_records_engine_model_and_usage(tmp_path):
 
 def test_fuser_builds_the_chain_from_the_config(tmp_path):
     from worker import load_config
+    from worker.tests.test_parity import entry
+    cmd = [sys.executable, "-c", "print('2.1.220 (Claude Code)')"]  # a fake claude: --version only
     f = tmp_path / "c.toml"
     f.write_text(f'jobs_dir = "{(tmp_path / "jobs").as_posix()}"\nengine_cooldown_minutes = 30\n'
-                 '[engines.claude]\ncmd = ["my-claude"]\ntimeout_s = 99\nmodel = "claude-opus-5-5"\n',
+                 f'[engines.claude]\ncmd = {json.dumps(cmd)}\ntimeout_s = 99\nmodel = "claude-opus-5-5"\n',
                  encoding="utf-8")
-    fn = fuse.fuser(load_config(f))
+    fn = fuse.fuser(load_config(f), record={"entries": [entry()]})  # a parity pass for 2.1.220 (G9.1)
     (engine,) = fn.keywords["engines"]
-    assert (engine.name, engine.cmd, engine.timeout, engine.model) == ("claude", ["my-claude"], 99, "claude-opus-5-5")
+    assert (engine.name, engine.cmd, engine.timeout, engine.model) == ("claude", cmd, 99, "claude-opus-5-5")
     assert fn.keywords["state"] == tmp_path / "jobs" / "engine_state.json"
     assert fn.keywords["cooldown_minutes"] == 30
 

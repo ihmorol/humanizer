@@ -14,6 +14,7 @@ from pathlib import Path
 
 from textparts import word_count
 from worker import chunker, docio
+from worker.budget import Budget
 from worker.fuse import FuseError, read_fused
 
 
@@ -51,7 +52,19 @@ def prepare(job, src, cfg):
     return source, chunks
 
 
-def _rounds(job, name, n_paras, sw, fuse, cfg):
+def _scan(job, path, sw, max_scans):
+    """One detector scan, inside the order's budget (G8.5)."""
+    budget = Budget(job)
+    budget.spend("scans", max_scans)
+    try:
+        return sw.check(path)
+    except Exception as err:  # a login page or the daily limit uses no scan
+        if not getattr(err, "scan_used", False):
+            budget.give_back("scans")
+        raise
+
+
+def _rounds(job, name, n_paras, sw, fuse, cfg, max_scans):
     """Fuse, score, revise until the target or max_rounds. Returns (best round, score)."""
     folder = job / name
     scores = {int(r): s for r, s in (_load(folder / "scores.json") or {}).items()}
@@ -61,7 +74,7 @@ def _rounds(job, name, n_paras, sw, fuse, cfg):
                 read_fused(folder / f"round-{r}.txt", n_paras)
             except FuseError:
                 fuse(job, name, n_paras, r, scores)
-            pct = sw.check(f"{name}/round-{r}.txt")
+            pct = _scan(job, f"{name}/round-{r}.txt", sw, max_scans)
             if pct is None:
                 raise RuntimeError(f"{name} round {r}: StealthWriter gave no score")
             scores[r] = pct
@@ -72,12 +85,25 @@ def _rounds(job, name, n_paras, sw, fuse, cfg):
     return best, scores[best]
 
 
+def _engine_details(folder, best):
+    """Who fused the round we kept, what every round used, and the text the gate let through
+    unchanged (G7.4). Empty for a job from before the meta files."""
+    metas = {int(p.name.split("-")[1].split(".")[0]): _load(p) for p in folder.glob("round-*.meta.json") if ".failed." not in p.name}
+    usages = [t["usage"] for m in metas.values() for t in m.get("tries", []) if t.get("usage")]
+    kept = metas.get(best) or {}
+    return {"engine": kept.get("engine"), "model": kept.get("model"), "version": kept.get("version"),
+            "tokens": sum((u.get("input_tokens") or 0) + (u.get("output_tokens") or 0) for u in usages),
+            "cost_usd": round(sum(u.get("cost_usd") or 0 for u in usages), 4),
+            "warnings": (kept.get("gate") or {}).get("warnings", [])}
+
+
 def process(job, src, sw, fuse, cfg):
     job = Path(job)
     job.mkdir(parents=True, exist_ok=True)
     source, chunks = prepare(job, src, cfg)
     if not chunks:
         raise ValueError("no paragraphs long enough to humanize")
+    max_scans = cfg.get("max_scans_per_order") or len(chunks) * (cfg["max_rounds"] + 1)
     fused, rows = [], []
     for k, chunk in enumerate(chunks, 1):
         name = f"chunk_{k:02d}"
@@ -85,10 +111,10 @@ def process(job, src, sw, fuse, cfg):
         have = len(list((job / name).glob("v*.json")))
         if have < cfg["copies"]:
             sw.copies(name, cfg["copies"], have + 1)
-        best, score = _rounds(job, name, len(chunk), sw, fuse, cfg)
+        best, score = _rounds(job, name, len(chunk), sw, fuse, cfg, max_scans)
         fused.append(read_fused(job / name / f"round-{best}.txt", len(chunk)))
         rows.append({"chunk": name, "words": sum(word_count(t) for _, t in chunk), "best_round": best,
-                     "score": score, "below_target": score < cfg["target_human"]})
+                     "score": score, "below_target": score < cfg["target_human"], **_engine_details(job / name, best)})
     docio.rebuild(source, chunker.assemble(chunks, fused), job / "result.docx")
     words = sum(r["words"] for r in rows)
     report = {"words": words, "score": round(sum(r["score"] * r["words"] for r in rows) / words, 1),

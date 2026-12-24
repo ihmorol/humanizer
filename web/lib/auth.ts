@@ -1,5 +1,5 @@
 import "server-only";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,9 +16,15 @@ export async function requireUser() {
   return user;
 }
 
-/** For showing admin pages. The database checks admin rights again on every read and change. */
+/** For showing admin pages. The database checks admin rights again on every read and change it does for the user. */
 export const isAdmin = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.rpc("is_admin");
   return data === true;
 });
+
+/** First line of every admin page. A check in the layout is not enough: Next renders the page
+ * beside it, so its content would still reach the browser. */
+export async function requireAdmin() {
+  if (!(await isAdmin())) notFound();
+}

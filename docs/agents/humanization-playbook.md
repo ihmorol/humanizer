@@ -22,7 +22,7 @@ Never trade 1 or 2 for 3.
 | 4. Freeze terms: the terms that must not change, kept per order. | Engine, through `freeze_terms.py` | job folder |
 | 5. Align the copies against the original and mark the base copy. | Engine, through `align_versions.py` | job folder |
 | 6. Fuse: one faithful sentence per original sentence, from the base copy first. | Engine | `worker/prompts/fuse.md` |
-| 7. Gate: the deterministic checks below (Plan 4). | Worker | Plan 4, Task 1 |
+| 7. Gate: the deterministic checks below. | Worker | `worker/gate.py` |
 | 8. Score the fused text with V2 "Check for AI". | Worker | `worker/sw_driver.py` |
 | 9. Revise: up to 3 rounds, keep the best. | Engine | `worker/prompts/revise.md` |
 | 10. Rebuild the DOCX in place and write the report. | Worker | `worker/pipeline.py` |
@@ -73,7 +73,7 @@ Never trade 1 or 2 for 3.
 
 The aligner flags many of these (`NUM`, `NEW`, `TERM`, `DASH`, `SEMI`, `GLUED`, `HARD`). A missing flag does not prove a sentence is faithful. Read it.
 
-## The gate (Plan 4, Task 1)
+## The gate (`worker/gate.py`)
 
 Every engine's output passes the same checks before any scan is spent (G5.4, G7.2). The gate is code, so it does not depend on the engine or on its budget. It checks against the original, the copies and the freeze terms as they were before the engine ran, so an engine cannot change them to pass.
 
@@ -103,9 +103,9 @@ Before approving an order, the operator checks:
 - every chunk's score, and any chunk below the target,
 - each chunk's "Things to check" list and every NOT HUMANIZED paragraph,
 - a side-by-side read of numbers, names and amounts in the result against the original,
-- which engine and model fused each round (Plan 4, Task 9).
+- which engine and model fused the round that was kept.
 
-Deliver, refund part of the order, or send it back for another round. Never deliver text you would not sign yourself (G7.3).
+Then deliver it, correct a small mistake in Word and upload the corrected file, or refund the order. Never deliver text you would not sign yourself (G7.3).
 
 ## When limits hit
 

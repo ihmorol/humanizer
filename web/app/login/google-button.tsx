@@ -34,7 +34,7 @@ export function GoogleButton() {
           {failed ? "We couldn’t reach Google. Check your connection and try again." : "Sign-in didn’t finish. Please try again."}
         </p>
       )}
-      <button type="button" className="btn w-full" onClick={signIn} disabled={busy}>
+      <button type="button" className="btn btn-lg w-full" onClick={signIn} disabled={busy}>
         {busy ? "Opening Google…" : "Continue with Google"}
       </button>
     </div>

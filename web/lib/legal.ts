@@ -3,7 +3,8 @@ import { SITE } from "@/lib/site";
 
 export type Section = { title: string; body: string[] };
 
-export const UPDATED = "14 December 2026";
+export const PRIVACY_UPDATED = "24 December 2026";
+export const TERMS_UPDATED = "14 December 2026";
 
 export const PRIVACY: Section[] = [
   {
@@ -25,6 +26,7 @@ export const PRIVACY: Section[] = [
     body: [
       "To do the work, the text of your document passes through two outside services. StealthWriter writes several rewritten versions of each part of your text and scores how human it reads. Anthropic’s Claude, an AI model, combines the best of those versions and checks every number, name and term against your original.",
       "The site runs on Vercel, and your files are kept in private cloud storage (Supabase) and on the computer that runs the work. A person on our side reads the result before it is delivered.",
+      "We email you about your order: when the payment is confirmed or not found, when the result is ready, and when we refund you. These emails go through Gmail (Google). They hold your order code and a link, and they never hold your document or its name.",
       "Each of these services handles the text under its own terms. Please don’t send us documents you aren’t allowed to share with them.",
     ],
   },
@@ -33,6 +35,7 @@ export const PRIVACY: Section[] = [
     body: [
       `Your uploaded file, the result and every copy we hold are deleted ${RETENTION_DAYS} days after you place the order. Download your result before then.`,
       "We keep the order record (date, word count, price, status, score and TrxID) for our accounts, but not the document.",
+      "You can ask us to delete the files earlier. Write to us with your order code.",
     ],
   },
   {
@@ -82,6 +85,44 @@ export const TERMS: Section[] = [
   },
   {
     title: "Changes",
-    body: ["We may update these terms. The date below shows the current version."],
+    body: ["We may update these terms. The date on this page shows the current version."],
+  },
+];
+
+export const REFUNDS_UPDATED = "23 December 2026";
+
+/** The refund page. It explains the refund rule in TERMS in steps, and promises nothing more than TERMS does. */
+export const REFUNDS: Section[] = [
+  {
+    title: "When we refund",
+    body: [
+      "If we can’t produce a result we are willing to deliver, we refund all or part of the price.",
+      "A person on our side decides this after checking the result. You don’t have to ask for it.",
+    ],
+  },
+  {
+    title: "How the money comes back",
+    body: [
+      "We send it by hand to the bKash number you paid from. Your order page then shows the order as refunded, with the amount.",
+      "A refunded order has no file to download.",
+    ],
+  },
+  {
+    title: "If we can’t find your payment",
+    body: [
+      "Your order page tells you. Check the TrxID in your bKash message and enter it again. Nothing is lost: the order stays open while you do.",
+    ],
+  },
+  {
+    title: "If something in the result looks wrong",
+    body: [
+      `Write to us with your order code and the sentence. Please do it within ${RETENTION_DAYS} days of placing the order, because after that the files are deleted and we can’t compare them.`,
+    ],
+  },
+  {
+    title: "If you change your mind",
+    body: [
+      "You can leave an order unpaid and nothing happens. If you have already paid, write to us with your order code as soon as you can, because work starts once the payment is confirmed.",
+    ],
   },
 ];

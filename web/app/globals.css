@@ -1,137 +1,328 @@
 @import "tailwindcss";
 
-/* Design tokens: one graphite ramp, three text roles, one ice cyan accent. */
+/* The app: colours, corners and motion adapted from OpenBot's design system (MIT, github.com/CopilotKit/openbot).
+   The public pages: a dark stage after openbot.run, with our own content and marks.
+   Three surfaces, darkest to lightest: the frame (sidebar), the page, the cards on it. One near-black for
+   text and the main action. Indigo marks what is selected or kept, green what a person approved. */
 @theme {
-  --color-sunken: #0f0f10;
-  --color-page: #141415;
-  --color-surface: #19191b;
-  --color-raised: #232325;
-  --color-raised-hover: #2a2a2d;
-  --color-line: rgb(237 237 237 / 0.08);
-  --color-line-strong: rgb(237 237 237 / 0.16);
+  --color-frame: oklch(0.96 0.004 272);
+  --color-page: oklch(0.986 0 0);
+  --color-surface: oklch(1 0 0);
+  --color-tint: oklch(0.963 0.006 272);
+  --color-muted: oklch(0.937 0.0054 272);
 
-  --color-fg: #ededed;
-  --color-fg-2: #a1a1a6;
-  --color-fg-3: #8a8a90;
+  --color-fg: oklch(0.179 0.0108 272);
+  --color-fg-2: oklch(0.34 0.01 272);
+  --color-fg-3: oklch(0.46 0.0078 272);
+  --color-line: oklch(0.179 0.0108 272 / 10%);
+  --color-line-lit: oklch(0.179 0.0108 272 / 6%);
+  --color-line-strong: oklch(0.179 0.0108 272 / 24%);
 
-  --color-accent: #8bdcf4;
-  --color-accent-hover: #ace7f8;
-  --color-accent-ink: #08161c;
-  --color-accent-soft: rgb(139 220 244 / 0.1);
+  --color-ink: oklch(0.179 0.0108 272);
+  --color-ink-hover: oklch(0.32 0.012 272);
+  --color-ink-fg: oklch(1 0 0);
 
-  --color-ok: #4cc38a;
-  --color-warn: #e2b05a;
-  --color-bad: #f07479;
-  --color-bad-soft: rgb(240 116 121 / 0.08);
-  --color-bad-text: #f6b3b6;
+  --color-ring: oklch(0.567 0.1585 275.2);
+  --color-select: oklch(0.767 0.0951 275.2 / 30%);
+  --color-ok: oklch(0.451 0.0903 168.6);
+  --color-warn: oklch(0.477 0.143 44);
+  --color-bad: oklch(0.46 0.173 22.6);
+  --color-busy: oklch(0.448 0.189 261.7);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+  /* The colour blocks of the public pages; text on them is `night`. Lilac: kept. Green: approved. */
+  --color-lilac: #d3b0f2;
+  --color-leaf: #7fce93;
+  --color-honey: #ecbd62;
+  --color-ember: #f28a5c;
+  --color-cream: #efeae1;
+  --color-night: #141414;
 
-  --radius-control: 10px;
-  --radius-card: 14px;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: var(--font-inter), var(--font-anek-bangla), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --shadow-menu: 0 10px 15px -3px oklch(0.179 0.0108 272 / 10%), 0 4px 6px -4px oklch(0.179 0.0108 272 / 10%);
+  --shadow-key: inset 0 2px 0 rgb(255 255 255 / 0.55), inset 0 -5px 0 rgb(20 20 20 / 0.2), 0 6px 14px rgb(0 0 0 / 0.4);
+  --shadow-key-down: inset 0 3px 5px rgb(20 20 20 / 0.35);
+}
+
+:root {
+  --radius-card: 12px;
+  --radius-control: 9.6px;
+}
+
+/* Dark values: the public pages always, the app when the system is dark. */
+.site {
+  color-scheme: dark;
+  --color-frame: #161616;
+  --color-page: #1a1a1a;
+  --color-surface: #232323;
+  --color-tint: #1f1f1f;
+  --color-muted: #2e2e2e;
+  --color-fg: #ffffff;
+  --color-fg-2: #dcdcdc;
+  --color-fg-3: #a6a6a6;
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-line-lit: rgb(255 255 255 / 0.18);
+  --color-line-strong: rgb(255 255 255 / 0.24);
+  --color-ink: #f2f2f2;
+  --color-ink-hover: #ffffff;
+  --color-ink-fg: #141414;
+  --color-ring: #c9a0ee;
+  --color-select: rgb(211 176 242 / 0.2);
+  --color-ok: #7fce93;
+  --color-warn: #ecbd62;
+  --color-bad: #ff9f87;
+  --color-busy: #a3c0ff;
+}
+@media (prefers-color-scheme: dark) {
+  .app {
+    color-scheme: dark;
+    --color-frame: oklch(0.14 0.002 286);
+    --color-page: oklch(0.172 0.0032 286);
+    --color-surface: oklch(0.203 0.0031 286);
+    --color-tint: oklch(0.246 0.0028 286);
+    --color-muted: oklch(0.29 0.0026 286);
+    --color-fg: oklch(0.962 0.002 286);
+    --color-fg-2: oklch(0.86 0.002 286);
+    --color-fg-3: oklch(0.719 0.0022 286);
+    --color-line: oklch(0.962 0.002 286 / 12%);
+    --color-line-lit: oklch(0.962 0.002 286 / 20%);
+    --color-line-strong: oklch(0.962 0.002 286 / 26%);
+    --color-ink: oklch(0.962 0.002 286);
+    --color-ink-hover: oklch(1 0 0);
+    --color-ink-fg: oklch(0.172 0.0032 286);
+    --color-ring: oklch(0.7 0.13 275.2);
+    --color-select: oklch(0.832 0.0951 275.2 / 18%);
+    --color-ok: oklch(0.782 0.1307 173);
+    --color-warn: oklch(0.783 0.156 60.7);
+    --color-bad: oklch(0.77 0.135 22);
+    --color-busy: oklch(0.821 0.089 262.1);
+    --shadow-menu: 0 10px 24px rgb(0 0 0 / 0.5);
+  }
 }
 
 @layer base {
-  html {
-    color-scheme: dark;
+  html:has(.site) {
+    background-color: #1a1a1a;
+  }
+  .site,
+  .app {
     background-color: var(--color-page);
-    scrollbar-color: #3a3a3e transparent;
+    color: var(--color-fg);
+  }
+  html {
+    color-scheme: light dark;
+    background-color: var(--color-page);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-fg-3) transparent;
   }
   body {
     background-color: var(--color-page);
     color: var(--color-fg);
     font-family: var(--font-sans);
     font-size: 15px;
-    line-height: 1.55;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background-color: rgb(139 220 244 / 0.3);
-    color: var(--color-fg);
+    background-color: var(--color-select);
   }
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-ring);
     outline-offset: 2px;
   }
   h1,
   h2,
   h3 {
-    font-weight: 500;
+    font-weight: 600;
     text-wrap: balance;
   }
-  a {
-    text-underline-offset: 3px;
+  p,
+  dd {
+    text-wrap: pretty;
   }
-  input,
-  textarea {
-    caret-color: var(--color-accent);
+  a {
+    text-underline-offset: 4px;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
   }
 }
 
 @layer components {
-  .btn {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-(--radius-control) bg-accent px-4 text-sm font-medium whitespace-nowrap text-accent-ink transition-[background-color,transform] duration-150 ease-(--ease-out) select-none hover:bg-accent-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
+  /* Public pages: large type, pill buttons, round blocks. */
+  .site {
+    --radius-card: 20px;
+    --radius-control: 999px;
+    font-size: 16px;
+    line-height: 1.55;
   }
-  .btn-quiet {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-(--radius-control) border border-line bg-raised px-4 text-sm font-medium whitespace-nowrap text-fg transition-[background-color,transform] duration-150 ease-(--ease-out) select-none hover:bg-raised-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
-  }
-  .btn-lg {
-    @apply h-12 px-5 text-[15px];
-  }
-  .link {
-    @apply text-fg underline decoration-line-strong transition-colors duration-150 hover:decoration-fg;
-  }
-  .input {
-    @apply h-10 w-full rounded-(--radius-control) border border-line bg-sunken px-3 text-sm text-fg transition-colors duration-150 outline-none placeholder:text-fg-3 hover:border-line-strong focus:border-accent focus:ring-1 focus:ring-accent;
-  }
-  textarea.input {
-    @apply h-auto py-3 leading-6;
+  .wrap {
+    @apply mx-auto w-full max-w-[78rem] px-5 sm:px-8;
   }
   .card {
-    @apply rounded-(--radius-card) border border-line bg-surface p-6;
+    @apply rounded-(--radius-card) border border-line border-t-line-lit bg-surface;
+  }
+  .btn,
+  .btn-quiet {
+    @apply inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-(--radius-control) border border-transparent px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,scale] duration-150 ease-(--ease-out) select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 md:h-9 md:px-3.5;
+  }
+  .btn {
+    @apply bg-ink text-ink-fg hover:bg-ink-hover;
+  }
+  .btn-quiet {
+    @apply border-line-strong bg-surface text-fg hover:bg-muted;
+  }
+  .site .btn,
+  .site .btn-quiet {
+    @apply h-11 px-5 font-medium;
+  }
+  .site .btn-quiet {
+    @apply border-line-lit bg-muted shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-[#3a3a3a];
+  }
+  .site .btn-lg {
+    @apply h-12 px-6 text-base;
+  }
+  .link {
+    @apply font-medium text-fg underline decoration-line-strong transition-colors duration-150 hover:decoration-fg;
+  }
+  .more {
+    @apply inline-flex items-center gap-2 text-sm font-semibold text-fg underline decoration-1 hover:decoration-2;
+  }
+  .input {
+    @apply h-11 w-full rounded-(--radius-control) border border-line-strong bg-surface px-3 text-base text-fg transition-colors duration-150 outline-none placeholder:text-fg-3 hover:border-fg-3 focus:border-ring focus:ring-3 focus:ring-ring/30 md:h-9 md:text-sm;
+  }
+  textarea.input {
+    @apply h-auto py-2.5 leading-6 md:h-auto md:text-[15px];
   }
   .label {
-    @apply text-xs text-fg-3;
+    @apply text-[13px] leading-5 text-fg-3;
   }
   .notice {
-    @apply rounded-(--radius-control) border border-line bg-raised px-4 py-3 text-sm text-fg-2;
+    @apply rounded-(--radius-control) bg-busy/10 px-3.5 py-2.5 text-sm text-fg;
   }
   .error {
-    @apply rounded-(--radius-control) border border-bad/30 bg-bad-soft px-4 py-3 text-sm text-bad-text;
+    @apply rounded-(--radius-control) bg-bad/10 px-3.5 py-2.5 text-sm text-bad;
   }
-  .page-title {
-    @apply text-[28px] leading-tight font-medium tracking-[-0.015em];
+  .display {
+    @apply text-[44px] leading-[1] font-medium tracking-[-0.055em] sm:text-[72px];
+  }
+  .section-title {
+    @apply text-[38px] leading-[1.02] font-medium tracking-[-0.05em] sm:text-[64px] sm:leading-none sm:tracking-[-0.055em];
+  }
+  .lead {
+    @apply text-[17px] leading-[1.55] text-fg-2 sm:text-[19px];
   }
   .figure {
-    @apply font-mono tabular-nums;
+    @apply tabular-nums;
   }
-  /* Kept figures, names and terms: the same in the draft and the result. */
+  /* Codes people copy or compare letter by letter: order codes, TrxIDs. */
+  .code {
+    @apply font-mono text-[0.95em];
+  }
+  /* A figure, name or term that is the same in the draft and the result. */
   .kept {
-    @apply bg-transparent text-inherit underline decoration-accent decoration-[1.5px] underline-offset-[5px];
+    @apply rounded-[3px] bg-select px-1 whitespace-nowrap py-px font-medium text-fg;
   }
   .kept-muted {
-    @apply bg-transparent text-inherit underline decoration-line-strong decoration-[1.5px] underline-offset-[5px];
+    @apply rounded-[3px] bg-transparent px-1 whitespace-nowrap py-px text-inherit ring-1 ring-line-strong ring-inset;
+  }
+  .site .kept {
+    @apply rounded-[6px] bg-lilac text-night;
+  }
+  /* Light from above, behind product pictures. */
+  .glow {
+    background:
+      radial-gradient(48% 34% at 50% 0%, rgb(211 176 242 / 0.5) 0%, transparent 100%),
+      radial-gradient(80% 60% at 50% 0%, rgb(242 138 92 / 0.16) 0%, transparent 100%);
+  }
+  .dots {
+    background-image: radial-gradient(oklch(0.746 0.1268 275.2 / 45%) 1px, transparent 1.2px);
+    background-size: 14px 14px;
   }
   .skip-link {
-    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-(--radius-control) focus:bg-raised focus:px-4 focus:py-2 focus:text-sm;
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-(--radius-control) focus:border focus:border-line focus:bg-surface focus:px-4 focus:py-2 focus:text-sm;
   }
+}
 
-  input[type="file"].file {
-    @apply block w-full cursor-pointer text-sm text-fg-2;
+/* The account menu and the phone drawer. */
+@layer base {
+  [popover] {
+    inset: auto;
+    margin: 0;
   }
-  input[type="file"].file::file-selector-button {
-    @apply mr-4 h-10 cursor-pointer rounded-(--radius-control) border border-line bg-raised px-4 text-sm font-medium text-fg transition-colors duration-150 hover:bg-raised-hover;
+}
+.drawer {
+  max-width: none;
+  max-height: none;
+  translate: 0 0;
+  transition:
+    translate 300ms var(--ease-out),
+    overlay 300ms allow-discrete,
+    display 300ms allow-discrete;
+}
+.drawer:not([open]) {
+  translate: -100% 0;
+}
+@starting-style {
+  .drawer[open] {
+    translate: -100% 0;
   }
+}
+.drawer::backdrop {
+  background: oklch(0.179 0.0108 272 / 32%);
+}
+
+/* A page arrives with a short fade. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+.arrive {
+  animation: arrive 200ms ease-out backwards;
+}
+/* Shown only when loading takes long enough to notice. */
+.arrive-late {
+  animation: arrive 200ms ease-out 250ms backwards;
+}
+
+/* The home page's first view: the words rise, then the figure is stamped as kept. Once. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+@keyframes stamp {
+  from {
+    background-color: transparent;
+    color: var(--color-fg);
+    transform: scale(1.08);
+  }
+}
+.rise {
+  animation: rise 700ms var(--ease-out) calc(var(--i, 0) * 110ms) backwards;
+}
+.stamp {
+  animation: stamp 420ms var(--ease-out) 900ms backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
   }
 }

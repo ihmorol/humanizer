@@ -1,169 +1,141 @@
 ---
 name: Humanizer
 colors:
-  sunken: "#0f0f10"
-  page: "#141415"
-  surface: "#19191b"
-  raised: "#232325"
-  raised-hover: "#2a2a2d"
-  line: "rgb(237 237 237 / 0.08)"
-  line-strong: "rgb(237 237 237 / 0.16)"
-  text-primary: "#ededed"
-  text-secondary: "#a1a1a6"
-  text-muted: "#8a8a90"
-  ice-cyan: "#8bdcf4"
-  ice-cyan-hover: "#ace7f8"
-  ice-cyan-ink: "#08161c"
-  positive: "#4cc38a"
-  caution: "#e2b05a"
-  negative: "#f07479"
-  negative-text: "#f6b3b6"
+  site-page: "#1a1a1a"
+  site-surface: "#232323"
+  site-text-secondary: "#dcdcdc"
+  site-text-muted: "#a6a6a6"
+  lilac: "#d3b0f2"
+  leaf: "#7fce93"
+  honey: "#ecbd62"
+  ember: "#f28a5c"
+  cream: "#efeae1"
+  night: "#141414"
+  frame: "oklch(0.96 0.004 272)"
+  page: "oklch(0.986 0 0)"
+  surface: "oklch(1 0 0)"
+  tint: "oklch(0.963 0.006 272)"
+  muted: "oklch(0.937 0.0054 272)"
+  ink: "oklch(0.179 0.0108 272)"
+  text-secondary: "oklch(0.34 0.01 272)"
+  text-muted: "oklch(0.46 0.0078 272)"
+  line: "oklch(0.179 0.0108 272 / 10%)"
+  ring: "oklch(0.567 0.1585 275.2)"
+  select: "oklch(0.767 0.0951 275.2 / 30%)"
+  ok: "oklch(0.451 0.0903 168.6)"
+  warn: "oklch(0.477 0.143 44)"
+  bad: "oklch(0.46 0.173 22.6)"
+  busy: "oklch(0.448 0.189 261.7)"
 typography:
-  display:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: 52px
+  hero:
+    fontFamily: "Inter, Anek Bangla, sans-serif"
+    fontSize: "clamp(2.9rem, 12.6vw, 6.5rem)"
     fontWeight: 500
     lineHeight: 1.06
-    letterSpacing: -0.025em
-  headline:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: 28px
+    letterSpacing: -0.06em
+  display:
+    fontFamily: "Inter, Anek Bangla, sans-serif"
+    fontSize: 72px
     fontWeight: 500
-    lineHeight: 1.2
-    letterSpacing: -0.015em
-  title:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: 18px
+    lineHeight: 1
+    letterSpacing: -0.055em
+  section:
+    fontFamily: "Inter, Anek Bangla, sans-serif"
+    fontSize: 64px
     fontWeight: 500
-    lineHeight: 1.4
-  body:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: 15px
-    fontWeight: 400
+    lineHeight: 1
+    letterSpacing: -0.055em
+  page-title:
+    fontFamily: "Inter, Anek Bangla, sans-serif"
+    fontSize: 22.5px
+    fontWeight: 600
+    letterSpacing: -0.02em
+  body-site:
+    fontFamily: "Inter, Anek Bangla, sans-serif"
+    fontSize: 16px
     lineHeight: 1.55
-  label:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: 12px
-    fontWeight: 400
-    lineHeight: 16px
-  figure:
-    fontFamily: "Geist Mono, ui-monospace, monospace"
-    fontWeight: 400
-    fontFeature: "tnum"
+  body-app:
+    fontFamily: "Inter, Anek Bangla, sans-serif"
+    fontSize: 15px
+    lineHeight: 1.5
+  code:
+    fontFamily: "IBM Plex Mono, monospace"
 rounded:
-  control: 10px
-  card: 14px
-  small: 8px
+  site-card: 20px
+  site-control: 999px
+  control: 9.6px
+  card: 12px
 spacing:
-  page-x-mobile: 20px
-  page-x: 32px
-  card: 24px
-  section: 64px
-components:
-  button-primary:
-    backgroundColor: "{colors.ice-cyan}"
-    textColor: "{colors.ice-cyan-ink}"
-    rounded: "{rounded.control}"
-    height: 40px
-    padding: 0 16px
-  button-primary-hover:
-    backgroundColor: "{colors.ice-cyan-hover}"
-  button-quiet:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.text-primary}"
-    rounded: "{rounded.control}"
-    height: 40px
-    padding: 0 16px
-  input:
-    backgroundColor: "{colors.sunken}"
-    textColor: "{colors.text-primary}"
-    rounded: "{rounded.control}"
-    height: 40px
-    padding: 0 12px
-  card:
-    backgroundColor: "{colors.surface}"
-    rounded: "{rounded.card}"
-    padding: 24px
+  site-width: 1248px
+  app-width: 1024px
+  section: 176px
+  rail: 64px
+  list: 248px
 ---
 
 # Design System: Humanizer
 
-Source of truth: the `@theme` block and `@layer components` in `web/app/globals.css`. Shared pieces live in `web/app/ui.tsx` (Item, ActionButton, ApprovalMark, Kept, StatusBadge, StatusTrack, PageHead), `web/app/client-ui.tsx` (SubmitButton, CopyButton, NavLink) and `web/app/icons.tsx`. Product truth: `PRODUCT.md`. Direction contract: `.impeccable/surfaces/web-app-page-tsx.md`.
+Source of truth: `web/app/globals.css`. Shared pieces: `web/app/ui.tsx`, `web/app/client-ui.tsx`, `web/app/icons.tsx`. Public pages: `web/app/(site)/`. Signed-in pages: `web/app/(app)/`. Product truth: `PRODUCT.md`.
 
 ## Overview
 
-**North star: the kept mark.** The customer's own document is the interface, and two marks carry the brand: a thin ice cyan underline under every figure, name and term that survived unchanged, and the approval mark (a seal with a check) wherever a person approved a delivery. Everything else stays quiet graphite, so those two marks read at once.
+Owner decision, 2026-12-23: two references, one for each place.
 
-The world is a night-shift reading desk, not a glowing AI console: near-black graphite surfaces stepped by tone, hairline borders, no shadows, no gradients, one cool accent. Restrained colour strategy: neutrals plus ice cyan on a few per cent of the screen.
+- **The landing page and the other public pages** follow openbot.run: a dark stage, one very large centered title, the app window under it, a machine with keys to press, a price as large as the screen, colored cards that slide over each other, and a wall of tiles at the end.
+- **The app** follows OpenBot's design system (github.com/CopilotKit/openbot, MIT): color scheme, type, spacing, corners, sidebar and motion.
 
-Anti-references: violet-to-blue gradients, sparkles for "AI", glowing borders, stat-card heroes, emoji, uppercase tracked labels.
+We did not take a mascot, logo, picture or sentence from either.
+
+**North star: the figure that doesn't move.** "14% stays 14%". Every colored block on the public pages holds a fact, a check or a result from this product.
+
+## Two places, one system
+
+- **Public pages** (`.site`): always dark. Large tight Inter, 20px cards, pill buttons. Home, how it works, pricing, your document, questions, contact, refunds, privacy, terms.
+- **The app** (`.app`): light or dark, as the computer is set. Inter at 15px, 12px cards, 9.6px controls, a sidebar. New order, my orders, one order, review, settings.
+- Sign in stands between them and uses the public style.
 
 ## Colors
 
-### Primary
-- **Ice Cyan** (#8bdcf4): the primary action on a screen, the current step of the status track, the kept-term underline, the approval mark, the focus ring and text selection. Text on it is **Ice Cyan Ink** (#08161c, 11.9:1).
-
-### Neutral
-- **Sunken Graphite** (#0f0f10): inputs, the drop zone, the document card footer.
-- **Page Graphite** (#141415): the page.
-- **Surface Graphite** (#19191b): cards and lists.
-- **Raised Graphite** (#232325, hover #2a2a2d): quiet buttons, the selected segment, copy-button hover.
-- **Hairline** (primary text at 8%, strong 16%): every border and divider.
-- **Primary text** (#ededed), **Secondary text** (#a1a1a6), **Muted text** (#8a8a90). Muted is for meta and captions; it stays ≥4.5:1 on every surface (lowest: 4.57:1 on Raised).
-
-### Semantic
-- **Positive** (#4cc38a): "Ordering is open".
-- **Caution** (#e2b05a): "Checking payment" dot, chunks below target.
-- **Negative** (#f07479, text #f6b3b6 on an 8% tint): errors and failure reasons.
-
-### Named Rules
-- One accent per screen region. If two things want the accent, the primary action keeps it.
-- Status is a dot plus words, never colour alone; delivered orders get the approval mark instead of a dot.
+- Three surfaces: **frame** (sidebar), **page**, **surface** (cards). Neighbors never match.
+- **Ink** is the text and the main action. Buttons are black or white, never colored.
+- **Lilac** on the public pages means: this fact was kept. In the app the same job, and selected or focused, is **indigo** (`select`, `ring`).
+- **Green** (`ok`, `leaf`) means it is right: a fact is the same, a part met the target, a person approved it.
+- **Ember** is refused, **honey** is passed over or being revised. In the app: **warn**, the reader has to do something, **busy**, we are working, **bad**, it failed. Always with words, never color alone.
+- Text on lilac, leaf, honey, ember and cream is always `night`.
+- `.glow` goes behind the app window on the home page and the sign-in example. Nowhere else.
 
 ## Typography
 
-Geist for the interface; Geist Mono with tabular figures (`.figure`) only for things people compare or copy: amounts, word counts, scores, order codes, TrxIDs, file names. Weights 400 and 500 only. Sentence case everywhere. JSX copy uses the typographic apostrophe ’.
+- Sentence case everywhere. JSX copy uses the typographic apostrophe ’.
+- Amounts use `.figure` (tabular numbers). Codes people compare letter by letter use `.code`.
+- Anek Bangla is only there for the ৳ sign. Large prices use `Price`, which keeps the sign clear of the first digit.
 
-### Hierarchy
-- **Display** (500, 38px mobile / 52px desktop, 1.06, -0.025em): the home headline only, second line in muted text.
-- **Headline** (500, 28px, 1.2, -0.015em): page titles (`.page-title`).
-- **Title** (500, 18px): card and section headings.
-- **Body** (400, 15px, 1.55; long text 28px line height, max 42rem): everything else.
-- **Label** (400, 12px, muted): field and summary labels (`.label`).
+## Depth
 
-## Layout
-
-- Content column max 1152px (`max-w-6xl`), page padding 20px mobile, 32px desktop. Customer order pages cap at 768px.
-- Header 56px, wraps to two rows on phones. Footer carries the business-only and deletion lines.
-- Home: split hero (text left, document card right), then claim-and-proof rows: each claim sits beside a small interface detail that proves it.
-- Lists (My orders, admin queues) are rows on a 4px rhythm that collapse to stacked cards below `md`; the status track switches from a row to a list in containers narrower than 24rem (`@container`).
-
-## Elevation & Depth
-
-Flat. Depth comes from tonal steps (sunken → page → surface → raised) and hairlines. No box shadows except the primary button's 1px inner top highlight.
-
-## Shapes
-
-Controls 10px, cards 14px, small icon buttons 8px. Status dots are 8px circles; the track uses 20px circles. Nothing is a pill except dots.
+In the page, a level is a color and a thin line, not a shadow. A card has a fainter top line, as if lit from above. Shadows are only for menus (`--shadow-menu`), the keys of the check machine (`--shadow-key`) and the cards that slide over each other.
 
 ## Components
 
-- **Buttons:** primary (ice cyan, 40px; `btn-lg` 48px for the home CTA) and quiet (raised + hairline). Press scales to 0.98. `SubmitButton` disables itself and shows a short progress label while a server action runs.
-- **Inputs:** sunken field, hairline, accent border plus 1px accent ring on focus, ice cyan caret.
-- **Cards:** surface, hairline, 24px padding; never nested.
-- **StatusTrack:** Placed → Paid → Processing → In review → Delivered; done steps checked, the current step in ice cyan, delivered shows the approval mark.
-- **StatusBadge:** dot plus the customer label from `statusLabel`.
-- **Kept:** `<mark class="kept">` underline (ice cyan; muted in the draft).
-- **ApprovalMark:** seal icon plus "Checked by a person".
-- **CopyButton:** 32px icon button next to the bKash number, amount and reference.
-- **Icons:** lucide paths, 16px, stroke 1.5, in the text colour of their role.
+- **Sidebar**: a 64px strip of sections and beside it the open section's list. Customers see their orders grouped by who acts next. The operator sees the queues with counts. Ctrl or ⌘ B folds the list, and a cookie remembers it. On phones both are in a drawer.
+- **CheckMachine** (home): five versions of one sentence. Press a key and see which facts it kept and what happens to it. The verdicts come from `web/lib/versions.ts`, and `web/tests/versions.test.ts` checks them against the sentences.
+- **AppPicture**, **BeforeAfter** (home): the product drawn in code, always labelled as an example.
+- **Closing**: the wall of facts and the last call to order.
+- **Kept**: a fact that is the same in the draft and the result. A lilac block, or an outline in the draft.
+- **Approved**: a green check. Only where a person approved a delivery.
+- **StatusBadge**, **StatusTrack**: the order's state in words, and its five steps.
+- **Calculator** (pricing): uses the same price rule as the order.
+
+## Motion
+
+- A page fades in over 200ms. Buttons shrink to 97% when pressed. The sidebar list folds in 300ms.
+- One moment on the home page: the words rise, then the second 14% is stamped in lilac. Once.
+- Curve: `cubic-bezier(0.23, 1, 0.32, 1)`. With reduced motion there is none.
 
 ## Do's and Don'ts
 
-- Do keep the chrome quiet so the kept underline and the approval mark carry the identity.
-- Do pair every claim on the home page with a small proof from the real interface.
-- Do put dynamic reads (`cookies`, `params`, `searchParams`, Supabase session) inside `<Suspense>`; the shared server client calls `io()` before Supabase reads the clock.
-- Don't add gradients, glows, coloured shadows, glass, emoji or "AI" sparkles.
-- Don't use the accent for decoration, or more than once in a row of controls.
-- Don't use mono for prose or labels, or weights above 500.
+- Do show the product with a worked example instead of describing it.
+- Do keep the public pages true to `lib/legal.ts` and the worker. `web/tests/site.test.ts` checks the main points.
+- Do put dynamic reads (`cookies`, `params`, `searchParams`, Supabase session) inside `<Suspense>`.
+- Don't invent customers, logos, numbers or reviews, and don't promise a detector score.
 - Don't add student, assignment or detector-bypass copy: the product is for business writing only.
+- Don't put a card inside a card, and don't add stat-card rows, emoji or sparkles.

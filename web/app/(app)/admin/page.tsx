@@ -1,0 +1,171 @@
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
+import { ActionButton, LoadingRows, PageHead } from "@/app/ui";
+import { errorMessage, formatDate, num, orderCode, queueOf, QUEUES, rows, taka, workerNote, type Order, type QueueId } from "@/lib/orders";
+import { requireAdmin } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { markPaid, rejectPayment } from "./actions";
+
+export default function AdminPage({ searchParams }: PageProps<"/admin">) {
+  return (
+    <Suspense fallback={<LoadingRows />}>
+      <Queues searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
+  await requireAdmin();
+  const { error } = await searchParams;
+  // admin_orders(): every column (report, fail_reason), admins only. The orders table hides those from customers.
+  const supabase = await createClient();
+  const [result, seen] = await Promise.all([
+    supabase
+      .rpc("admin_orders")
+      .select("*")
+      .in("status", ["awaiting_payment", "paid", "processing", "review", "failed"])
+      .order("created_at", { ascending: true }),
+    supabase.rpc("admin_worker_seen"),
+  ]);
+  const orders = rows(result) as Order[];
+  const message = errorMessage(error);
+  const busy = orders.some((o) => o.status === "processing" && !o.pause_reason);
+  const worker = seen.error ? null : workerNote(seen.data as string | null, new Date(), busy);
+
+  return (
+    <div className="space-y-10">
+      <div className="space-y-3">
+        <PageHead title="Review" description="Work from the top: payments, then results, then failures." />
+        <p className={`inline-flex items-center gap-2 text-sm ${worker && !worker.late ? "text-fg-3" : "text-warn"}`}>
+          <span aria-hidden="true" className={`size-2 rounded-full ${worker && !worker.late ? "bg-ok" : "bg-warn"}`} />
+          {worker ? worker.text : "We couldn’t read when the worker last ran."}
+          {worker?.late && " Check that the worker PC is on and signed in."}
+        </p>
+      </div>
+      {message && (
+        <p role="alert" className="error">
+          {message}
+        </p>
+      )}
+      <Queue
+        id="payments"
+        empty="No TrxIDs waiting"
+        orders={orders}
+      >
+        {(o) => (
+          <>
+            <Who order={o} />
+            <p className="text-sm text-fg-2">
+              <span className="figure text-fg">{taka(o.price_bdt)}</span> · TrxID{" "}
+              <span className="code text-fg">{o.trx_id}</span>
+            </p>
+            <div className="flex gap-2 lg:justify-end">
+              <ActionButton action={markPaid} id={o.id} back="/admin" trx={o.trx_id ?? ""}>
+                Mark paid
+              </ActionButton>
+              <ActionButton action={rejectPayment} id={o.id} back="/admin" trx={o.trx_id ?? ""} quiet>
+                Reject
+              </ActionButton>
+            </div>
+          </>
+        )}
+      </Queue>
+      <Queue id="review" empty="Nothing to review" orders={orders}>
+        {(o) => (
+          <>
+            <Who order={o} />
+            <p className="text-sm text-fg-2">
+              <span className="figure">{num(o.words)}</span> words ·{" "}
+              {o.score !== null ? <span className="figure text-fg">{Number(o.score)}%</span> : "no score"}
+              {belowTarget(o) > 0 && <span className="text-warn"> · {belowTarget(o)} below target</span>}
+            </p>
+            <div className="lg:text-right">
+              <Link href={`/admin/orders/${o.id}`} className="btn-quiet">
+                Review
+              </Link>
+            </div>
+          </>
+        )}
+      </Queue>
+      <Queue id="failed" empty="Nothing failed or paused" orders={orders}>
+        {(o) => (
+          <>
+            <Who order={o} />
+            {o.pause_reason ? (
+              <p className="text-sm text-warn">Paused: {o.pause_reason}</p>
+            ) : (
+              <p className="text-sm text-bad">Failed: {o.fail_reason ?? "no reason given"}</p>
+            )}
+            <div className="lg:text-right">
+              <Link href={`/admin/orders/${o.id}`} className="btn-quiet">
+                Open
+              </Link>
+            </div>
+          </>
+        )}
+      </Queue>
+      <Queue id="progress" empty="Nothing queued" orders={orders}>
+        {(o) => (
+          <>
+            <Who order={o} />
+            <p className="text-sm text-fg-2">{o.status === "paid" ? "Waiting for the worker" : "Processing"}</p>
+            <span />
+          </>
+        )}
+      </Queue>
+    </div>
+  );
+}
+
+function belowTarget(o: Order): number {
+  return o.report?.chunks.filter((c) => c.below_target).length ?? 0;
+}
+
+function Who({ order }: { order: Order }) {
+  return (
+    <div className="min-w-0">
+      <Link href={`/admin/orders/${order.id}`} className="code font-medium text-fg hover:underline">
+        {orderCode(order.id)}
+      </Link>
+      <p className="truncate text-sm text-fg-3">
+        {order.email} · {formatDate(order.created_at)}
+      </p>
+    </div>
+  );
+}
+
+function Queue({
+  id,
+  empty,
+  orders: all,
+  children,
+}: {
+  id: QueueId;
+  empty: string;
+  orders: Order[];
+  children: (o: Order) => ReactNode;
+}) {
+  const orders = all.filter((o) => queueOf(o) === id);
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-16 space-y-2.5">
+      <h2 id={`${id}-title`} className="flex items-baseline gap-2 text-[15px]">
+        {QUEUES.find((q) => q.id === id)?.title}
+        <span className="figure text-sm font-normal text-fg-3">{orders.length}</span>
+      </h2>
+      {orders.length === 0 ? (
+        <p className="rounded-(--radius-card) border border-dashed border-line-strong px-4 py-3.5 text-sm text-fg-3">{empty}</p>
+      ) : (
+        <ul className="card divide-y divide-line overflow-hidden">
+          {orders.map((o) => (
+            <li
+              key={o.id}
+              className="grid gap-x-6 gap-y-3 px-4 py-3.5 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto] lg:items-center"
+            >
+              {children(o)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

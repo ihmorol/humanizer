@@ -1,25 +1,37 @@
 import { describe, expect, test } from "vitest";
 import {
+  canDecide,
+  canDelete,
   canDownload,
+  canDownloadOriginal,
+  canReplaceResult,
   downloadName,
+  engineLabel,
   errorCode,
   errorMessage,
   filesDeletedOn,
   formatDate,
+  holdReason,
   orderCode,
+  originalName,
   priceBdt,
+  queueCounts,
+  queueOf,
   quote,
+  rows,
+  sidebarGroups,
   statusLabel,
   statusTone,
   TRACK,
   trackDone,
   taka,
+  workerNote,
   type Order,
   type Status,
 } from "@/lib/orders";
 import type { Settings } from "@/lib/settings";
 
-const OPEN: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678" };
+const OPEN: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678", orders_paused: false, max_queue_words: 8000 };
 
 describe("price", () => {
   test("is charged per started 1,000 words", () => {
@@ -30,14 +42,44 @@ describe("price", () => {
   });
 
   test("a quote prices a document within the limit", () => {
-    expect(quote(1200, OPEN)).toEqual({ words: 1200, price: 1000 });
-    expect(quote(5000, OPEN)).toEqual({ words: 5000, price: 2500 });
+    expect(quote(1200, OPEN, 0)).toEqual({ words: 1200, price: 1000 });
+    expect(quote(5000, OPEN, 0)).toEqual({ words: 5000, price: 2500 });
   });
 
   test("a quote refuses an empty document, one over the limit, and a closed shop", () => {
-    expect(quote(0, OPEN)).toEqual({ error: expect.stringMatching(/no text/) });
-    expect(quote(5001, OPEN)).toEqual({ error: expect.stringMatching(/5,001 words.*5,000 words/) });
-    expect(quote(1200, { ...OPEN, price_per_1000_bdt: 0 })).toEqual({ error: expect.stringMatching(/not open/) });
+    expect(quote(0, OPEN, 0)).toEqual({ error: expect.stringMatching(/no text/) });
+    expect(quote(5001, OPEN, 0)).toEqual({ error: expect.stringMatching(/5,001 words.*5,000 words/) });
+    expect(quote(1200, { ...OPEN, price_per_1000_bdt: 0 }, 0)).toEqual({ error: expect.stringMatching(/not open/) });
+  });
+});
+
+describe("taking work", () => {
+  test("a quote refuses new work while paused, and work the queue has no room for", () => {
+    expect(quote(1200, { ...OPEN, orders_paused: true }, 0)).toEqual({ error: expect.stringMatching(/paused/) });
+    expect(quote(1500, OPEN, 6500)).toEqual({ words: 1500, price: 1000 });
+    expect(quote(1501, OPEN, 6500)).toEqual({ error: expect.stringMatching(/up to 1,500 words right now.*1,501/) });
+    expect(quote(100, OPEN, 8000)).toEqual({ error: expect.stringMatching(/all the work/) });
+  });
+
+  test("an unpaid order that no longer fits is told not to pay yet", () => {
+    expect(holdReason(1500, OPEN, 6500)).toBeNull();
+    expect(holdReason(1501, OPEN, 6500)).toMatch(/all the work/);
+    expect(holdReason(100, { ...OPEN, orders_paused: true }, 0)).toMatch(/paused/);
+    expect(holdReason(100, { ...OPEN, bkash_number: "" }, 0)).toMatch(/paused/);
+    // The order was priced under an older limit: only the queue counts now.
+    expect(holdReason(6000, OPEN, 0)).toBeNull();
+  });
+
+  test("the operator sees a worker that stopped", () => {
+    const now = new Date("2026-12-24T12:00:00Z");
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+    expect(workerNote(null, now, false)).toEqual({ late: true, text: "The worker has never run." });
+    expect(workerNote(ago(0.2), now, false)).toEqual({ late: false, text: "The worker ran just now." });
+    expect(workerNote(ago(3), now, false)).toEqual({ late: false, text: "The worker last ran 3 minutes ago." });
+    expect(workerNote(ago(1), now, false).text).toBe("The worker last ran 1 minute ago.");
+    expect(workerNote(ago(50), now, false).late).toBe(true);
+    expect(workerNote(ago(50), now, true).late).toBe(false); // busy with a long order
+    expect(workerNote(ago(300), now, true)).toEqual({ late: true, text: "The worker last ran 5 hours ago." });
   });
 });
 
@@ -87,7 +129,7 @@ describe("errors", () => {
 });
 
 describe("download", () => {
-  const ready = { status: "delivered" as const, output_path: "u/o.docx", files_deleted_at: null };
+  const ready = { status: "delivered" as const, output_path: "u/o.docx", files_deleted_at: null, delete_requested_at: null };
 
   test("customers download only delivered results", () => {
     expect(canDownload(ready, false)).toBe(true);
@@ -103,6 +145,17 @@ describe("download", () => {
   test("nobody downloads a missing or deleted result", () => {
     expect(canDownload({ ...ready, output_path: null }, true)).toBe(false);
     expect(canDownload({ ...ready, files_deleted_at: "2026-12-28T10:00:00Z" }, true)).toBe(false);
+    expect(canDownload({ ...ready, delete_requested_at: "2026-12-20T10:00:00Z" }, true)).toBe(false);
+  });
+
+  test("the operator also gets the original, to compare; customers and deleted orders don't", () => {
+    const o = { files_deleted_at: null, delete_requested_at: null };
+    expect(canDownloadOriginal(o, true)).toBe(true);
+    expect(canDownloadOriginal(o, false)).toBe(false);
+    expect(canDownloadOriginal({ ...o, files_deleted_at: "2026-12-28T10:00:00Z" }, true)).toBe(false);
+    expect(canDownloadOriginal({ ...o, delete_requested_at: "2026-12-28T10:00:00Z" }, true)).toBe(false);
+    expect(originalName({ kind: "docx", filename: "Q3 report.docx" })).toBe("Q3 report.docx");
+    expect(originalName({ kind: "text", filename: "Pasted text" })).toBe("Pasted text.txt");
   });
 
   test("the file keeps the customer's name", () => {
@@ -135,4 +188,77 @@ describe("status display", () => {
     expect(trackDone("refunded")).toBeNull();
     expect(trackDone("partially_refunded")).toBeNull();
   });
+});
+
+test("the sidebar groups orders by who has to act next, and keeps their order", () => {
+  const o = (id: string, status: Status, trx_id: string | null = null) => ({ id, status, trx_id });
+  const groups = sidebarGroups([
+    o("a", "awaiting_payment"),
+    o("b", "awaiting_payment", "9AB3CD45EF"),
+    o("c", "failed"),
+    o("d", "delivered"),
+    o("e", "review"),
+    o("f", "refunded"),
+  ]);
+  expect(groups.map((g) => [g.title, g.orders.map((x) => x.id)])).toEqual([
+    ["Waiting for you", ["a"]],
+    ["In progress", ["b", "c", "e"]],
+    ["Finished", ["d", "f"]],
+  ]);
+  expect(sidebarGroups([o("d", "delivered")]).map((g) => g.title)).toEqual(["Finished"]);
+});
+
+test("each open order waits in one operator queue; unpaid and closed orders in none", () => {
+  const q = (status: Status, trx_id: string | null = null, pause_reason: string | null = null) => queueOf({ status, trx_id, pause_reason });
+  expect(q("awaiting_payment")).toBeNull();
+  expect(q("awaiting_payment", "9AB3CD45EF")).toBe("payments");
+  expect([q("paid"), q("processing"), q("review"), q("failed")]).toEqual(["progress", "progress", "review", "failed"]);
+  expect([q("delivered"), q("refunded"), q("partially_refunded")]).toEqual([null, null, null]);
+  expect(q("processing", null, "StealthWriter needs a login")).toBe("failed"); // it may need the operator
+});
+
+test("the review names the engine and model of each chunk", () => {
+  const chunk = { chunk: "chunk_01", words: 900, best_round: 2, score: 94, below_target: false };
+  expect(engineLabel({ ...chunk, engine: "claude", model: "claude-opus-5-5" })).toBe("claude, claude-opus-5-5");
+  expect(engineLabel({ ...chunk, engine: "claude", model: null })).toBe("claude");
+  expect(engineLabel(chunk)).toBe("not recorded"); // an order from before the engine was kept
+});
+
+test("a failed count is unknown, never zero", () => {
+  const order = { status: "review" as const, trx_id: null, pause_reason: null };
+  expect(queueCounts({ data: [order, order], error: null })).toMatchObject({ review: 2, payments: 0 });
+  expect(queueCounts({ data: null, error: { message: "no function" } })).toBeNull();
+});
+
+test("the operator decides about failed and paused orders, not about running ones", () => {
+  expect(canDecide({ status: "failed", pause_reason: null })).toBe(true);
+  expect(canDecide({ status: "processing", pause_reason: "budget" })).toBe(true);
+  expect(canDecide({ status: "processing", pause_reason: null })).toBe(false);
+  expect(canDecide({ status: "paid", pause_reason: null })).toBe(false);
+});
+
+test("the operator replaces a result only while it waits for review", () => {
+  const o = { output_path: "u/o.docx", files_deleted_at: null, delete_requested_at: null };
+  expect(canReplaceResult({ ...o, status: "review" })).toBe(true);
+  for (const status of ["awaiting_payment", "paid", "processing", "failed", "delivered", "refunded", "partially_refunded"] as const) {
+    expect(canReplaceResult({ ...o, status })).toBe(false);
+  }
+  expect(canReplaceResult({ ...o, status: "review", output_path: null })).toBe(false);
+  expect(canReplaceResult({ ...o, status: "review", files_deleted_at: "2026-12-20T10:00:00Z" })).toBe(false);
+});
+
+test("files can be deleted early once nobody works on the order", () => {
+  const o = { trx_id: null, files_deleted_at: null, delete_requested_at: null };
+  for (const status of ["awaiting_payment", "delivered", "refunded", "partially_refunded"] as const) expect(canDelete({ ...o, status })).toBe(true);
+  for (const status of ["paid", "processing", "review", "failed"] as const) expect(canDelete({ ...o, status })).toBe(false);
+  expect(canDelete({ ...o, status: "awaiting_payment", trx_id: "9AB3CD45EF" })).toBe(false);
+  expect(canDelete({ ...o, status: "delivered", files_deleted_at: "2026-12-20T10:00:00Z" })).toBe(false);
+  expect(canDelete({ ...o, status: "delivered", delete_requested_at: "2026-12-20T10:00:00Z" })).toBe(false);
+});
+
+test("a failed read is an error, never an empty list", () => {
+  // An empty queue tells the operator that nobody waits. A database error must not look like that.
+  expect(() => rows({ data: null, error: { message: "function admin_orders does not exist" } })).toThrow(/admin_orders/);
+  expect(rows({ data: [1, 2], error: null })).toEqual([1, 2]);
+  expect(rows({ data: null, error: null })).toEqual([]);
 });
