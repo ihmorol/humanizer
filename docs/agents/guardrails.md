@@ -19,7 +19,7 @@ These rules hold for every agent (Claude Code, Codex, OpenCode or any other) and
 
 | ID | Rule | Why | Checked by |
 |---|---|---|---|
-| G2.1 | Customer text and files NEVER go in git. Job folders live outside the project (`jobs_dir`, default `~/humanizer-jobs`). | The documents are confidential and the repo is public. | `.gitignore`; `check_job()` in `worker/fuse.py` refuses a job folder inside the project |
+| G2.1 | Customer text and files NEVER go in git. Job folders live outside the project (`jobs_dir`, default `~/humanizer-jobs`), and only the worker's own user can open them. | The documents are confidential and the repo is public. | `.gitignore`; `check_job()` in `worker/fuse.py` refuses a job folder inside the project; `private_folder()` in `worker/__init__.py` |
 | G2.2 | NEVER put customer text in issues, PR text, commit messages, CI logs, test fixtures, prompts to other services or chat. Test and eval data is synthetic. | Same. | Review; `worker/tests/test_mail.py` (no email holds a file name or anything else from the document) |
 | G2.3 | Customer files are deleted 14 days after the order, from storage and from the worker PC. | User story 9 in the spec. | `sweep()` in `worker/queue.py` and its tests. It also does an early deletion that a customer asked for. The engine keeps no transcript of its own (`FENCE` in `worker/engines/claude.py`). |
 | G2.4 | Customer text goes only to StealthWriter and to fusion engines the privacy page names. Before a new engine provider (for example OpenAI for Codex) sees customer text, the privacy page MUST name it. | The privacy page promises where documents go. | Review; `web/tests/legal.test.ts` (the privacy page names every provider in the parity record) |
@@ -56,7 +56,7 @@ The engine contract. Claude Code meets it today through the fence in `worker/eng
 | ID | Rule | Why | Checked by |
 |---|---|---|---|
 | G5.1 | One account, within its daily limits, at a slow pace. NEVER a second account, NEVER account rotation. | The site's terms and the account's safety. | `worker/sw_driver.py` |
-| G5.2 | On a login page, a CAPTCHA or a limit message the worker stops, the order pauses, and the operator acts. NEVER solve a CAPTCHA, NEVER type a password. | Same. | `SWStop` in `worker/sw_driver.py`; `run_orders()` in `worker/queue.py` |
+| G5.2 | On a login page, a CAPTCHA or a limit message the worker stops, the order pauses, and the operator acts. The browser then stays closed for `sw_rest_minutes`, or until a login. NEVER solve a CAPTCHA, NEVER type a password. | Same. | `SWStop` and `Rest` in `worker/sw_driver.py`; `run_orders()` in `worker/queue.py` |
 | G5.3 | Keep the same settings in every round of an order: Level 8, the same model, the V2 detector. | The level and model change both the score and how far the meaning drifts. | The operator, at `python -m worker.sw_driver --login` (the browser profile keeps them). Not checked in code. |
 | G5.4 | Spend a detector scan only on text that passed the gate. | About 10 scans a day. A scan on broken text is lost. | `check_round()` in `worker/fuse.py`: only gated text becomes `round-N.txt`, and only that is scanned (`worker/tests/test_fuse.py`) |
 

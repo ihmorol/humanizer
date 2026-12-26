@@ -10,7 +10,7 @@ import argparse
 import json
 from pathlib import Path
 
-from worker import load_config
+from worker import load_config, private_folder
 from worker.budget import Budget, BudgetPause
 from worker.fuse import FuseError, check_job, fuser
 from worker.pipeline import process
@@ -33,6 +33,7 @@ def main():
     except FuseError as err:
         ap.error(str(err))
     try:
+        private_folder(args.job)
         Budget(args.job).check()  # before the browser opens
         with StealthWriter(args.job, cfg["browser_profile"], headless=cfg["headless"]) as sw:
             report = process(args.job, args.input, sw, fuse_fn, cfg)

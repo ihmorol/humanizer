@@ -15,12 +15,12 @@ import traceback
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from worker import ROOT, load_config, pipeline, read_secret
+from worker import ROOT, load_config, pipeline, private_folder, read_secret
 from worker.budget import Budget, BudgetPause
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.fuse import FuseError, check_job, fuser
 from worker.supa import Supabase, SupaError
-from worker.sw_driver import StealthWriter, SWStop
+from worker.sw_driver import Rest, StealthWriter, SWStop, WhenNeeded
 
 EXT = {"docx": "docx", "pdf": "pdf", "text": "txt"}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -62,6 +62,7 @@ def fresh(job):
     """A newly paid order, or one the operator sent back with Retry: every count starts again."""
     for name in ("budget.json", "stopped_since", "paused_since", "attempts.txt"):
         (Path(job) / name).unlink(missing_ok=True)
+    Rest(job).end()
 
 
 def _fail(db, order, reason, log=print):
@@ -92,13 +93,15 @@ def _attempt(job):
 
 
 NOTICE_GAP = timedelta(hours=12)  # one email per kind of stop, not one per pass
+ABOUT_ONE_ORDER = ("budget_spent", "order_stuck")  # the operator decides about each: one email per order
 
 
 def _tell(db, kind, reason, order_id=None, log=print):
     """Queue an email for the operator (worker/mail.py sends it), once per kind in 12 hours.
     Best effort: a failed alert never stops the work."""
+    about = order_id if kind in ABOUT_ONE_ORDER else None
     try:
-        if not db.recent_notices(kind, (datetime.now(timezone.utc) - NOTICE_GAP).isoformat()):
+        if not db.recent_notices(kind, (datetime.now(timezone.utc) - NOTICE_GAP).isoformat(), about):
             db.add_notice(kind, reason[:300], order_id)
     except SupaError as err:
         log(f"the operator was not told about {kind}: {err}")
@@ -173,7 +176,7 @@ def handle(db, order, job, make_sw, fuse, cfg):
     if words > order["words"] * WORD_SLACK + 20:
         raise ValueError(f"the file has {words} words but was priced for {order['words']}")
     if not (job / "report.json").exists():
-        with make_sw(job) as sw:
+        with WhenNeeded(lambda: make_sw(job)) as sw:
             pipeline.process(job, src, sw, fuse, cfg)
     report = json.loads((job / "report.json").read_text(encoding="utf-8"))
     for row in report["chunks"]:
@@ -190,30 +193,41 @@ def handle(db, order, job, make_sw, fuse, cfg):
 
 def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     """Resume processing orders, then claim paid ones, oldest first. Returns how many
-    reached review. Stops at the first SWStop: StealthWriter needs the operator (a login,
-    a check, the daily limit); that order resumes on a later pass. An order that keeps
-    stopping for STOP_LIMIT (over the word limit, no score) fails and the queue goes on.
-    EnginesPaused (every fusion engine is limited or unreachable) also ends the pass with the order still
-    processing; it fails only after STOP_LIMIT without a new gated round (G8.1).
+    reached review.
+    SWStop about the account (a login, a check, the daily limit): the browser stays closed for
+    sw_rest_minutes, and until then only an order with a finished result goes on. SWStop about
+    one text: only that order rests and the next one goes on, but two of those in one pass
+    mean that the site has a problem. An order that keeps stopping for STOP_LIMIT fails.
+    EnginesPaused (every fusion engine is limited or unreachable) ends the pass with the order
+    still processing; it fails only after STOP_LIMIT without a new gated round (G8.1).
     now: the clock, for tests."""
-    done = 0
+    minutes, rest = cfg.get("sw_rest_minutes", 60), Rest(jobs_dir)
+    done = waiting = stops = 0
     for order in db.orders(status="processing") + db.orders(status="paid"):
+        job = Path(jobs_dir) / order["id"]
+        if not (job / "report.json").exists():
+            t = now or datetime.now(timezone.utc)
+            if rest.until(t) or (order["status"] == "processing" and Rest(job).until(t)):
+                waiting += 1  # a paid one is not claimed: for the customer nothing started yet
+                continue
         if order["status"] == "paid":
-            fresh(Path(jobs_dir) / order["id"])
+            fresh(job)
             order = db.update_order(order["id"], "paid", {"status": "processing"})
         elif order.get("pause_reason"):  # it runs again: from here the operator can't retry or refund it
             order = db.update_order(order["id"], "processing", {"pause_reason": None})
         if order is None:  # an admin changed it meanwhile
             continue
-        job = Path(jobs_dir) / order["id"]
         try:
             handle(db, order, job, make_sw, fuse, cfg)
-        except SWStop as err:  # usually the account's: the order stays processing, resumes next pass
+        except SWStop as err:  # the order stays processing and goes on after the rest
             t = now or datetime.now(timezone.utc)
             if t - _stopped_since(job, t) < STOP_LIMIT:
-                log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
-                _pause(db, order, "stealthwriter_stopped", str(err), log)
-                break
+                stops += 1
+                alone = err.order_only and stops == 1
+                Rest(job if alone else jobs_dir).start(t, minutes, str(err))
+                log(f"{order['id']}: StealthWriter stopped, {'this order rests' if alone else 'the operator must act'}: {err}")
+                _pause(db, order, "order_stuck" if alone else "stealthwriter_stopped", str(err), log)
+                continue
             _fail(db, order, f"StealthWriter kept stopping for 36 hours: {err}", log)
             (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
             log(f"{order['id']}: failed: StealthWriter kept stopping")
@@ -247,9 +261,9 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             elif isinstance(err, (ValueError, SupaError)):
                 reason = str(err) or type(err).__name__
             else:  # may quote the customer's document: keep it out of the database
-                reason = f"{type(err).__name__}: see the worker log"
+                reason = f"{type(err).__name__}: error.txt in the order's folder on the worker PC has the details"
                 try:
-                    (job / "error.txt").write_text(f"{type(err).__name__}: {err}\n", encoding="utf-8")
+                    (job / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
                 except OSError:
                     pass
             _fail(db, order, reason, log)
@@ -260,7 +274,29 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
         (job / "paused_since").unlink(missing_ok=True)
         done += 1
         log(f"{order['id']}: ready for review")
+    if waiting:
+        log(f"StealthWriter rests: {waiting} order(s) wait")
     return done
+
+
+def _abandoned(db, jobs_dir, cutoff, now):
+    """Delete uploads that never became an order. Once a day: this lists every customer's folder."""
+    mark = Path(jobs_dir) / "uploads_checked"
+    try:
+        if now - datetime.fromisoformat(mark.read_text(encoding="utf-8").strip()) < timedelta(days=1):
+            return
+    except (OSError, ValueError, TypeError):
+        pass
+    used = db.input_paths()
+    for folder in db.list("inputs"):
+        for obj in db.list("inputs", folder["name"]):
+            path = f"{folder['name']}/{obj['name']}"
+            # no created_at: age unknown, so keep it (an upload may be in progress)
+            if obj.get("id") and obj.get("created_at") and path not in used \
+                    and datetime.fromisoformat(obj["created_at"]) < cutoff:
+                db.remove("inputs", [path])
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(now.isoformat(), encoding="utf-8")
 
 
 def sweep(db, jobs_dir, days, now=None, log=print):
@@ -282,14 +318,7 @@ def sweep(db, jobs_dir, days, now=None, log=print):
             log(f"{o['id']}: job folder not fully deleted, retried next pass")
             continue
         db.set_files_deleted(o["id"], now.isoformat())
-    used = db.input_paths()
-    for folder in db.list("inputs"):
-        for obj in db.list("inputs", folder["name"]):
-            path = f"{folder['name']}/{obj['name']}"
-            # no created_at: age unknown, so keep it (an upload may be in progress)
-            if obj.get("id") and obj.get("created_at") and path not in used \
-                    and datetime.fromisoformat(obj["created_at"]) < cutoff:
-                db.remove("inputs", [path])
+    _abandoned(db, jobs_dir, cutoff, now)
     return len(expired)
 
 
@@ -303,6 +332,7 @@ def one_pass(cfg, make_sw, make_fuse, port):
         check_job(cfg["jobs_dir"])
     except FuseError as err:
         sys.exit(f"jobs_dir: {err}")
+    private_folder(cfg["jobs_dir"])
     lock = socket.socket()
     try:
         lock.bind(("127.0.0.1", port))

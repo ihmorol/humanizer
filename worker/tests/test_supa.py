@@ -135,6 +135,7 @@ def test_notices_and_the_heartbeat(server):
     db = Supabase(server.url, "k")
     db.add_notice("stealthwriter_stopped", "needs a login", "o1")
     db.recent_notices("stealthwriter_stopped", "2026-12-24T00:00:00+00:00")
+    db.recent_notices("budget_spent", "2026-12-24T00:00:00+00:00", "o1")
     db.open_notices()
     db.update_notice(7, {"result": "sent"})
     db.seen("2026-12-24T00:00:00+00:00")
@@ -143,6 +144,7 @@ def test_notices_and_the_heartbeat(server):
     assert sent == [
         ("POST", "/rest/v1/notices"),
         ("GET", "/rest/v1/notices?kind=eq.stealthwriter_stopped&created_at=gt.2026-12-24T00%3A00%3A00%2B00%3A00&limit=1"),
+        ("GET", "/rest/v1/notices?kind=eq.budget_spent&created_at=gt.2026-12-24T00%3A00%3A00%2B00%3A00&limit=1&order_id=eq.o1"),
         ("GET", "/rest/v1/notices?closed_at=is.null&order=id.asc&limit=100"),
         ("PATCH", "/rest/v1/notices?id=eq.7"),
         ("PATCH", "/rest/v1/worker_seen?id=is.true"),

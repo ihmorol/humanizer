@@ -69,9 +69,12 @@ class Supabase:
         q = urllib.parse.urlencode({"delete_requested_at": "not.is.null", "files_deleted_at": "is.null"})
         return self._call("GET", f"/rest/v1/orders?{q}")
 
-    def recent_notices(self, kind, since_iso):
-        q = urllib.parse.urlencode({"kind": f"eq.{kind}", "created_at": f"gt.{since_iso}", "limit": 1})
-        return self._call("GET", f"/rest/v1/notices?{q}")
+    def recent_notices(self, kind, since_iso, order_id=None):
+        """The last notice of this kind, about any order or about this one."""
+        q = {"kind": f"eq.{kind}", "created_at": f"gt.{since_iso}", "limit": 1}
+        if order_id:
+            q["order_id"] = f"eq.{order_id}"
+        return self._call("GET", f"/rest/v1/notices?{urllib.parse.urlencode(q)}")
 
     def add_notice(self, kind, detail, order_id=None):
         self._call("POST", "/rest/v1/notices", {"kind": kind, "detail": detail, "order_id": order_id})

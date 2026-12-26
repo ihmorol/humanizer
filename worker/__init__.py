@@ -23,6 +23,7 @@ DEFAULTS = {
     "chunk_max": 1000,
     "browser_profile": str(Path.home() / ".humanizer" / "sw-profile"),
     "headless": False,
+    "sw_rest_minutes": 60,  # after a login page, a check or the daily limit the browser stays closed this long
     "claude_cmd": [shutil.which("claude") or "claude"],  # older name of [engines.claude] cmd
     "claude_timeout_s": 1800,                            # older name of [engines.claude] timeout_s
     "fusion_engines": ["claude"],  # the order to try; only engines that passed parity (G8.2, G9.1)
@@ -61,6 +62,29 @@ def load_config(path=ROOT / "worker" / "config.toml"):
     return cfg
 
 
+def private_folder(path):
+    """A folder that only this user can open. From here on every new file of this process is
+    private too. Windows keeps a user's own folders private by itself."""
+    path = Path(path).expanduser()
+    path.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.umask(0o077)
+        try:
+            path.chmod(0o700)
+        except OSError as err:  # a drive that knows no permissions
+            print(f"{path} could not be made private: {err}")
+    return path
+
+
+def close_file(path, what):
+    """Only this user may read the file: a key that others can read is closed first."""
+    if os.name == "posix" and path.stat().st_mode & 0o077:
+        try:
+            path.chmod(0o600)
+        except OSError as err:
+            raise ValueError(f"other users of this PC can read the {what} at {path}: {err}") from None
+
+
 def secret_path(cfg, setting, what):
     """Where a secret is kept. Never inside the project folder: that one goes to git."""
     path = Path(cfg[setting]).expanduser().resolve()
@@ -75,6 +99,7 @@ def read_secret(cfg, setting="secret_key_file", what="Supabase secret key"):
     path = secret_path(cfg, setting, what)
     if not path.is_file():
         raise ValueError(f"no {what} at {path}")
+    close_file(path, what)
     key = path.read_text(encoding="utf-8").strip()
     if not key:
         raise ValueError(f"{path} is empty")

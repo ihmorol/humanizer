@@ -8,6 +8,7 @@ chunk_max = 1000      # never more than this per chunk
 # Set browser_profile only to keep the login cookies somewhere other than the default.
 # browser_profile = "C:/Users/YOU/.humanizer/sw-profile"   # StealthWriter login cookies: never share or commit
 headless = false      # StealthWriter may refuse headless Chrome
+sw_rest_minutes = 60  # after a login page, a check or the daily limit the browser stays closed this long; a login ends it
 # Set claude_cmd only if `claude` is not found on PATH.
 # claude_cmd = ["C:/Users/YOU/bin/claude.cmd"]              # output of: python -c "import shutil; print(shutil.which('claude'))"
 claude_timeout_s = 1800

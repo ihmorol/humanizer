@@ -112,12 +112,12 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 ### Task 4: The queue
 
-**Files:** modify `worker/queue.py`, `worker/supa.py`, `worker/sw_driver.py`, `worker/mail.py`, `worker/__init__.py`; tests in `worker/tests/test_queue.py`, `worker/tests/test_config.py`, `worker/tests/test_mail.py`.
+**Files:** modify `worker/queue.py`, `worker/supa.py`, `worker/sw_driver.py`, `worker/mail.py`, `worker/__init__.py`; create `web/supabase/migrations/20261227010000_review_fixes.sql` with the new notice kind; tests in `worker/tests/test_queue.py`, `worker/tests/test_config.py`, `worker/tests/test_mail.py`, `worker/tests/test_sw_driver.py`, `worker/tests/test_supa.py`.
 
-- [ ] **Step 1: Write the failing tests:** two orders with a spent budget give two notices; after a StealthWriter stop the browser stays closed for the rest time, and a login ends the rest; abandoned uploads are looked for once a day; new files are private on Linux and a key file others can read is closed; the failure reason names the file with the details.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests, commit.** `fix(worker): notices per order, a rest after a stop, private files`
+- [x] **Step 1: Write the failing tests:** two orders with a spent budget give two notices; after a StealthWriter stop the browser stays closed for the rest time, and a login ends the rest; a stop of one text rests only that order; an order that waits for the engine opens no browser; abandoned uploads are looked for once a day; new files are private on Linux and a key file others can read is closed; the failure reason names the file with the details.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests, commit.** `fix(worker): notices per order, a rest after a stop, private files`
 
 ### Task 5: The database
 

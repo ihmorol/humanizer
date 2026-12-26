@@ -1,6 +1,7 @@
 import socket
 import threading
 import types
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -115,6 +116,79 @@ def test_check_returns_the_score(tmp_path):
 def test_check_stops_on_a_login_page(tmp_path):
     with pytest.raises(sw_driver.SWStop, match="login"):
         driver(tmp_path, Page(url="https://stealthwriter.ai/sign-in")).check("chunk_01/round-1.txt")
+
+
+@pytest.mark.parametrize("status, order_only", [
+    ("chunk_01: stopped at copy 3: site says: Daily limit reached", False),
+    ("chunk_01: stopped at copy 1: site says: Too many requests", False),
+    ("chunk_01: stopped at copy 1: site says: Text over the word limit. Upgrade for longer texts", True),
+    ("chunk_01: stopped at copy 1: no Humanize button (disabled, empty input or over the word limit?)", True),
+    ("chunk_01: stopped at copy 2: no output before timeout", True),
+])
+def test_a_stop_says_if_it_is_about_the_account_or_one_text(tmp_path, status, order_only):
+    page = Page()
+    page.evaluate = lambda script, arg=None: status if "sw.status" in script else True
+    with pytest.raises(sw_driver.SWStop) as stop:
+        driver(tmp_path, page).copies("chunk_01", 5)
+    assert stop.value.order_only is order_only
+
+
+@pytest.mark.parametrize("by, order_only, scan_used", [
+    ("site says: Daily limit reached", False, False), ("timeout", True, True), ("Check for AI is disabled", True, False)])
+def test_a_missing_score_says_so_too(tmp_path, by, order_only, scan_used):
+    page = Page()
+    page.evaluate = lambda script, arg=None: {"pct": None, "by": by} if "checkFile" in script else True
+    with pytest.raises(sw_driver.SWStop) as stop:
+        driver(tmp_path, page).check("chunk_01/round-1.txt")
+    assert (stop.value.order_only, stop.value.scan_used) == (order_only, scan_used)
+
+
+def test_the_browser_opens_only_when_it_is_needed(tmp_path):
+    events = []
+
+    class SW:
+        def __enter__(self):
+            events.append("open")
+            return self
+
+        def __exit__(self, *exc):
+            events.append("close")
+
+        def copies(self, *a):
+            events.append(("copies", *a))
+
+        def check(self, name):
+            return 91
+
+    with sw_driver.WhenNeeded(SW):
+        pass
+    assert events == []
+    with sw_driver.WhenNeeded(SW) as sw:
+        sw.copies("chunk_01", 5, 2)
+        assert sw.check("chunk_01/round-1.txt") == 91
+    assert events == ["open", ("copies", "chunk_01", 5, 2), "close"]
+
+
+def test_a_broken_rest_file_means_no_rest(tmp_path):
+    rest = sw_driver.Rest(tmp_path)
+    for text in ("", "{", "[]", '{"until": 5}', '{"until": "soon"}'):
+        rest.path.write_text(text, encoding="utf-8")
+        assert rest.until(datetime(2026, 12, 27, tzinfo=timezone.utc)) is None
+
+
+def test_a_login_ends_the_rest(tmp_path, monkeypatch):
+    now = datetime(2026, 12, 27, 10, tzinfo=timezone.utc)
+    rest = sw_driver.Rest(tmp_path / "jobs")
+    assert rest.until(now) is None
+    rest.start(now, 60, "StealthWriter needs a login")
+    assert rest.until(now + timedelta(minutes=59)) == now + timedelta(minutes=60)
+    assert rest.until(now + timedelta(minutes=61)) is None
+    config = tmp_path / "c.toml"
+    config.write_text(f'jobs_dir = "{(tmp_path / "jobs").as_posix()}"\n', encoding="utf-8")
+    opened = []
+    monkeypatch.setattr(sw_driver, "login", opened.append)
+    sw_driver.main(["--login", "--config", str(config)])
+    assert opened and rest.until(now) is None
 
 
 def test_browser_errors_become_swstop(tmp_path):

@@ -48,6 +48,9 @@ MESSAGES = {
     "stealthwriter_stopped": (OPERATOR, "The worker stopped at StealthWriter",
                               "Order {code} waits: {detail}\n\nFor a login or a check, act on the worker PC. After a "
                               "daily limit it goes on by itself."),
+    "order_stuck": (OPERATOR, "StealthWriter gives no result for order {code}",
+                    "The worker tried it and stopped: {detail}\n\nThe other orders go on. This one is tried again "
+                    "every hour, and after 36 hours it fails. Look at its text, or refund it."),
     "engines_paused": (OPERATOR, "The worker waits for the AI engine",
                        "Order {code} waits: {detail}\n\nAfter a limit or a lost connection it goes on by itself. "
                        "For a login, a key or a model, do what the reason says on the worker PC."),

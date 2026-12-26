@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,9 +7,10 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from worker import queue
+from worker.budget import BudgetPause
 from worker.supa import SupaError
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
-from worker.sw_driver import SWStop
+from worker.sw_driver import Rest, SWStop
 from worker.tests.sample import LONG, LONG2, make_docx, make_pdf
 from worker.tests.test_pipeline import FakeSW, fake_fuse
 
@@ -44,8 +46,9 @@ class FakeDB:
     def upload(self, bucket, path, data, ctype):
         self.files[f"{bucket}/{path}"] = data
 
-    def recent_notices(self, kind, since_iso):
-        return [n for n in self.notices if n["kind"] == kind and n["created_at"] > since_iso]
+    def recent_notices(self, kind, since_iso, order_id=None):
+        return [n for n in self.notices if n["kind"] == kind and n["created_at"] > since_iso
+                and order_id in (None, n["order_id"])]
 
     def add_notice(self, kind, detail, order_id=None):
         self.notices.append({"kind": kind, "detail": detail, "order_id": order_id,
@@ -444,8 +447,9 @@ def test_document_text_stays_out_of_fail_reason(tmp_path):
 
     queue.run_orders(db, tmp_path / "jobs", fake_sw(), bad_fuse, CFG, log=lambda m: None)
     assert db.rows["o1"]["status"] == "failed"
-    assert db.rows["o1"]["fail_reason"] == "KeyError: see the worker log"
-    assert "ACME" in (tmp_path / "jobs" / "o1" / "error.txt").read_text(encoding="utf-8")
+    assert db.rows["o1"]["fail_reason"] == "KeyError: error.txt in the order's folder on the worker PC has the details"
+    details = (tmp_path / "jobs" / "o1" / "error.txt").read_text(encoding="utf-8")
+    assert "ACME" in details and "in bad_fuse" in details  # where it happened, not only what
 
 
 NOW = datetime(2026, 12, 30, tzinfo=timezone.utc)
@@ -520,6 +524,30 @@ def test_sweep_deletes_old_abandoned_uploads_only(tmp_path):
     db = StoreDB([], {"inputs/u9/old.docx": "2026-12-01T00:00:00Z", "inputs/u9/fresh.docx": "2026-12-29T23:00:00Z"})
     queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
     assert set(db.objects) == {"inputs/u9/fresh.docx"}
+
+
+def test_abandoned_uploads_are_looked_for_once_a_day(tmp_path):
+    # It lists the folder of every customer: too many calls for each pass.
+    db, listed = StoreDB([], {"inputs/u9/old.docx": "2026-12-01T00:00:00Z"}), []
+    real = db.list
+    db.list = lambda *a: listed.append(a) or real(*a)
+    queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
+    assert set(db.objects) == set() and listed
+    listed.clear()
+    queue.sweep(db, tmp_path / "jobs", 14, now=NOW + timedelta(hours=20))
+    assert listed == []
+    queue.sweep(db, tmp_path / "jobs", 14, now=NOW + timedelta(hours=25))
+    assert listed
+
+
+def test_a_failed_look_for_uploads_is_done_again_next_pass(tmp_path):
+    db = StoreDB([], {"inputs/u9/old.docx": "2026-12-01T00:00:00Z"})
+    real, db.list = db.list, lambda *a: (_ for _ in ()).throw(SupaError("down", 503))
+    with pytest.raises(SupaError):
+        queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
+    db.list = real
+    queue.sweep(db, tmp_path / "jobs", 14, now=NOW + timedelta(minutes=15))
+    assert set(db.objects) == set()
 
 
 def test_sweep_after_a_crash_is_retried_and_idempotent(tmp_path):
@@ -663,7 +691,8 @@ def test_the_same_stop_is_told_again_after_12_hours(tmp_path):
     db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
     queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=lambda m: None)
     db.notices[0]["created_at"] = (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat()
-    queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=lambda m: None)
+    queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=lambda m: None,
+                     now=datetime.now(timezone.utc) + timedelta(hours=1, minutes=1))  # the rest is over
     assert len(db.notices) == 2
 
 
@@ -703,6 +732,137 @@ def test_a_failed_alert_never_stops_the_queue(tmp_path):
     queue.run_orders(db, tmp_path / "jobs", stopped_sw, fake_fuse, CFG, log=logs.append)
     assert db.rows["o1"]["status"] == "processing"
     assert any("operator" in m for m in logs)
+
+
+def test_two_orders_with_a_spent_budget_give_two_notices(tmp_path):
+    # One order used to hide the other one's email for 12 hours.
+    def spent(job, *a):
+        raise BudgetPause("the budget is spent: 6 fusion calls of chunk_01")
+
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db = FakeDB([order(1), order(2)], files)
+    for _ in range(2):
+        queue.run_orders(db, tmp_path / "jobs", fake_sw(), spent, CFG, log=lambda m: None)
+    assert [(n["kind"], n["order_id"]) for n in db.notices] == [("budget_spent", "o1"), ("budget_spent", "o2")]
+
+
+def test_after_an_account_stop_the_browser_stays_closed_for_a_while(tmp_path):
+    # Every pass would open Chrome on the login page or on the spent daily limit.
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db, opened, logs = FakeDB([order(1), order(2)], files), [], []
+
+    @contextmanager
+    def needs_login(job):
+        opened.append(job.name)
+        raise SWStop("StealthWriter needs a login")
+        yield
+
+    def one_pass(minutes, make=needs_login):
+        return queue.run_orders(db, tmp_path / "jobs", make, fake_fuse, CFG, log=logs.append, now=T0 + timedelta(minutes=minutes))
+
+    one_pass(0)
+    one_pass(15)
+    one_pass(45)
+    assert opened == ["o1"]
+    assert db.rows["o1"]["pause_reason"] == "StealthWriter needs a login"  # still on the operator's page
+    assert db.rows["o2"]["status"] == "paid"  # not taken: for the customer nothing started yet
+    assert "2 order(s) wait" in logs[-1]
+    one_pass(61)
+    assert opened == ["o1", "o1"]
+    # A login ends the rest at once.
+    Rest(tmp_path / "jobs").end()
+    assert one_pass(62, fake_sw()) == 2
+
+
+def test_a_finished_order_is_uploaded_while_stealthwriter_rests(tmp_path):
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None, now=T0)
+    db.rows["o1"].update(status="processing")
+    Rest(tmp_path / "jobs").start(T0, 60, "daily limit")
+    assert queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None, now=T0) == 1
+
+
+def test_an_order_that_waits_for_the_engine_opens_no_browser(tmp_path):
+    # A usage limit lasts for hours: a Chrome window every 15 minutes helps nobody.
+    db = FakeDB([order(1)], {"inputs/u1/in1.docx": docx_bytes(tmp_path)})
+    queue.run_orders(db, tmp_path / "jobs", fake_sw(), paused_fuse, CFG, log=lambda m: None, now=T0)  # makes the copies
+    queue.run_orders(db, tmp_path / "jobs", no_sw, paused_fuse, CFG, log=lambda m: None, now=T0)
+    assert "usage limit" in db.rows["o1"]["pause_reason"]
+
+
+def test_a_stop_of_one_order_lets_the_next_one_go_on(tmp_path):
+    # A text over the word limit or without a score says nothing about the other orders.
+    @contextmanager
+    def make(job):
+        if job.name == "o1":
+            raise SWStop("chunk_01: no score (timeout)", order_only=True)
+        yield FakeSW(job, [95] * 10)
+
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db = FakeDB([order(1), order(2)], files)
+    assert queue.run_orders(db, tmp_path / "jobs", make, fake_fuse, CFG, log=lambda m: None, now=T0) == 1
+    assert (db.rows["o1"]["status"], db.rows["o2"]["status"]) == ("processing", "review")
+    assert db.rows["o1"]["pause_reason"] == "chunk_01: no score (timeout)"
+    assert Rest(tmp_path / "jobs").until(T0) is None
+    assert [(n["kind"], n["order_id"]) for n in db.notices] == [("order_stuck", "o1")]
+    # The order itself rests too, and a Retry by the operator ends that.
+    queue.run_orders(db, tmp_path / "jobs", no_sw, fake_fuse, CFG, log=lambda m: None, now=T0 + timedelta(minutes=15))
+    assert db.rows["o1"]["status"] == "processing"
+    db.rows["o1"]["status"] = "paid"
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None,
+                            now=T0 + timedelta(minutes=30)) == 1
+
+
+def test_a_stuck_order_does_not_hide_a_login_stop(tmp_path):
+    # The operator hears about the login at once, not 12 hours later.
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db = FakeDB([order(1), order(2)], files)
+
+    @contextmanager
+    def make(job):
+        raise SWStop("no score (timeout)", order_only=True) if job.name == "o1" else SWStop("needs a login")
+        yield
+
+    queue.run_orders(db, tmp_path / "jobs", make, fake_fuse, CFG, log=lambda m: None, now=T0)
+    assert [(n["kind"], n["order_id"]) for n in db.notices] == [("order_stuck", "o1"), ("stealthwriter_stopped", "o2")]
+
+
+def test_two_orders_stopped_in_one_pass_mean_the_site_has_a_problem(tmp_path):
+    seen = []
+
+    @contextmanager
+    def make(job):
+        seen.append(job.name)
+        raise SWStop("no output before timeout", order_only=True)
+        yield
+
+    files = {f"inputs/u1/in{i}.docx": docx_bytes(tmp_path, f"{i}.docx") for i in (1, 2, 3)}
+    db = FakeDB([order(1), order(2), order(3)], files)
+    queue.run_orders(db, tmp_path / "jobs", make, fake_fuse, CFG, log=lambda m: None, now=T0)
+    assert seen == ["o1", "o2"]
+    assert db.rows["o3"]["status"] == "paid"
+    assert Rest(tmp_path / "jobs").until(T0) is not None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows keeps a user's folders private by itself")
+def test_customer_files_are_private_on_the_worker_pc(tmp_path, monkeypatch):
+    jobs = tmp_path / "jobs"
+    jobs.mkdir(mode=0o755)
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'supabase_url = "https://x.supabase.co"\njobs_dir = "{jobs.as_posix()}"\n', encoding="utf-8")
+    monkeypatch.setattr(queue, "LOCK_PORT", 0)
+    monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: FakeDB([]))
+    monkeypatch.setattr(queue, "sweep", lambda *a, **k: 0)
+    monkeypatch.setattr(queue, "fuser", lambda cfg: None)
+    monkeypatch.setattr(queue, "run_orders", lambda *a, **k: (jobs / "new.txt").write_text("x") * 0)
+    old = os.umask(0o022)
+    try:
+        queue.main(["--config", str(cfg)])
+    finally:
+        os.umask(old)
+    assert jobs.stat().st_mode & 0o777 == 0o700
+    assert (jobs / "new.txt").stat().st_mode & 0o777 == 0o600
 
 
 def test_an_early_deletion_happens_on_the_next_pass(tmp_path):

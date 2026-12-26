@@ -1,4 +1,6 @@
+import os
 from pathlib import Path
+
 import pytest
 
 from worker import ROOT, load_config, read_secret
@@ -38,6 +40,15 @@ def test_secret_is_read_and_stripped(tmp_path):
     f = tmp_path / "key"
     f.write_text("sb_secret_abc\n", encoding="utf-8")
     assert read_secret({"secret_key_file": str(f)}) == "sb_secret_abc"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows keeps a user's files private by itself")
+def test_a_key_file_that_others_can_read_is_closed(tmp_path):
+    f = tmp_path / "key"
+    f.write_text("sb_secret_abc\n", encoding="utf-8")
+    f.chmod(0o644)
+    read_secret({"secret_key_file": str(f)})
+    assert f.stat().st_mode & 0o777 == 0o600
 
 
 def test_secret_inside_the_project_is_refused():
