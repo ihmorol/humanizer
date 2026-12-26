@@ -24,7 +24,7 @@ Its rules in this project, on top of its own `SKILL.md`:
 - Plain-text mode is on (`STEALTH_PLAIN=1`), so `$` is money, not math (G1.2).
 - It handles business prose only. Its notes about papers and institutions do not apply (G1.1, G1.2).
 - In the worker, the engine never runs StealthWriter. The worker does (C1).
-- An engine may run only `freeze_terms.py` and `align_versions.py`, with `STEALTH_JAIL` set (C4).
+- An engine runs no script. The worker runs `freeze_terms.py` and `align_versions.py` before it, with `STEALTH_JAIL` set (C4).
 
 What to read, and when:
 
@@ -42,7 +42,7 @@ Its scripts:
 
 | Script | Who runs it |
 |---|---|
-| `freeze_terms.py`, `align_versions.py` | The fusion engine, inside the jail (C4) |
+| `freeze_terms.py`, `align_versions.py` | The worker, before each engine run (C4) |
 | `textparts.py` | Imported by the others: sentence splitting, plain mode |
 | `sw_helper.js`, `sw_receiver.py`, `stealthwriter_run.py`, `stealthwriter.json` | The worker's StealthWriter driver only |
 | `start_segment.py`, `prepare_chunks.py`, `split_copies.py`, `to_plain.py` | Manual rounds by a person, not the worker |

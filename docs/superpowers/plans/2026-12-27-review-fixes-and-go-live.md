@@ -21,8 +21,8 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 **Can hurt a customer or the owner**
 1. The AI engine starts with the owner's private writing rules, 78 personal skills (one is `humanizer`, which G6.6 bans), a tool server and web tools. So the owner's own style can change a customer's text. (1)
-2. The engine can read the whole project folder, a local `web/.env.local` with the secret key too. (1)
-3. An expired `claude` login fails every paid order, one after another. It should pause them. (1)
+2. The engine can read the whole project folder, a local `web/.env.local` with the secret key too. Through its shell it can read any file on the disk (`cat < file`). (1)
+3. An expired `claude` login, a lost connection and "You've hit your session limit" fail every paid order, one after another. They should pause it. (1)
 4. Claude Code keeps a transcript of each run, with the customer's text, longer than the 14 days we promise. (1)
 5. The gate lets these pass: million changed to billion, a dropped name, a lost percent sign, dollars changed to taka, "fell" changed to "rose", a lost "not". (2)
 6. A PDF comes back as one big paragraph, with its headings glued into the text. Pasted text without blank lines does the same. (3)
@@ -54,6 +54,7 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 | Decision | Default | Why |
 |---|---|---|
+| The engine's tools | File tools only, no shell. The worker runs the skill's two scripts before the engine starts | The shell had a way around every rule we could write. It also ends the need for a `python` command on Linux. |
 | Claude's key | A file, `~/.humanizer/anthropic_api_key`. Without it, the `claude` login of the PC | Anthropic's terms ask services to use an API key, not a personal subscription login. The owner decides. |
 | The fusion model | `claude-opus-5-6` | It is newer than `claude-opus-5-5`, and there is no baseline yet, so the change costs nothing now. |
 | A lost "not" | A warning for the operator, not a refusal | "Did not approve" and "rejected" say the same. Code can't tell, a person can. |
@@ -85,11 +86,11 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 **Files:** modify `worker/engines/claude.py`, `worker/engines/base.py`, `worker/fuse.py`, `worker/mail.py`, `worker/__init__.py`, `worker/config.example.toml`; create `worker/fence.py`, `worker/tests/test_fence.py`; tests in `worker/tests/test_engine_claude.py`, `worker/tests/test_fuse.py`.
 
-- [ ] **Step 1: Write the failing tests:** the command asks for six tools only, no settings files, no tool servers, no skills, no saved session; everything in the project except the skill is denied for reading; a key file reaches Claude through a helper and never through the environment; a login error raises `EngineUnavailable` with the words the operator needs; the pause reason names it.
-- [ ] **Step 2: Write `test_fence.py`:** the real `claude` with a scripted model. It can read the job and the skill, write in the job and run the two scripts. It can't read another job, the key or the project, write anywhere else, run another command or reach the web. Skipped when `claude` is not installed.
-- [ ] **Step 3: Run them and see them fail.**
-- [ ] **Step 4: Implement.**
-- [ ] **Step 5: Run all worker tests, commit.** `fix(worker): fence the engine off from personal settings, skills and the project folder`
+- [x] **Step 1: Write the failing tests:** the command asks for the five file tools only, no settings files, no tool servers, no skills, no saved session; the engine works from the skill folder; the worker makes the freeze list and the alignment before each run; a key file reaches Claude through a helper and never through the environment; a login error raises `EngineBlocked` with the words the operator needs; every limit and connection wording of Claude Code 2.1.220 pauses.
+- [x] **Step 2: Write `test_fence.py`:** the real `claude` with a scripted model. It can read the job and the skill and write in the job. It can't read another job, the key or the project, write anywhere else, run a command or reach the web. Skipped when `claude` is not installed.
+- [x] **Step 3: Run them and see them fail.**
+- [x] **Step 4: Implement.** The parity eval runs the same check first.
+- [x] **Step 5: Run all worker tests, commit.** `fix(worker): fence the engine off from personal settings, skills and the project folder`
 
 ### Task 2: The gate
 

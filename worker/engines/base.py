@@ -36,6 +36,11 @@ class EngineUnavailable(EngineError):
     not fail."""
 
 
+class EngineBlocked(EngineUnavailable):
+    """The engine can't work before the operator acts: an expired login, a refused key, a
+    model the account can't use. The order waits, and the message says what to do."""
+
+
 class EnginesPaused(FuseError):
     """Every engine is limited or unreachable: the order pauses in processing (G8.1)."""
 

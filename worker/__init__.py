@@ -32,6 +32,7 @@ DEFAULTS = {
     "engines": {},  # per engine: [engines.<name>] cmd, timeout_s, model
     "supabase_url": "",
     "secret_key_file": str(Path.home() / ".humanizer" / "supabase_secret_key"),
+    "anthropic_key_file": str(Path.home() / ".humanizer" / "anthropic_api_key"),  # no such file: Claude's own login
     "jobs_dir": str(Path.home() / "humanizer-jobs"),  # outside the project: Claude may not write there
     "retention_days": 14,
     # Emails (python -m worker.mail). Off until smtp_user or mail_dir is set.
@@ -60,12 +61,18 @@ def load_config(path=ROOT / "worker" / "config.toml"):
     return cfg
 
 
-def read_secret(cfg, setting="secret_key_file", what="Supabase secret key"):
-    """A secret, from a file outside the project folder. Never from the environment:
-    Claude Code runs in this folder during fusion and inherits it (G3.1)."""
+def secret_path(cfg, setting, what):
+    """Where a secret is kept. Never inside the project folder: that one goes to git."""
     path = Path(cfg[setting]).expanduser().resolve()
     if path.is_relative_to(ROOT):
         raise ValueError(f"{path} is inside the project folder: keep the {what} outside it")
+    return path
+
+
+def read_secret(cfg, setting="secret_key_file", what="Supabase secret key"):
+    """A secret, from a file outside the project folder. Never from the environment: every
+    program the worker starts inherits that (G3.1)."""
+    path = secret_path(cfg, setting, what)
     if not path.is_file():
         raise ValueError(f"no {what} at {path}")
     key = path.read_text(encoding="utf-8").strip()

@@ -49,7 +49,8 @@ MESSAGES = {
                               "Order {code} waits: {detail}\n\nFor a login or a check, act on the worker PC. After a "
                               "daily limit it goes on by itself."),
     "engines_paused": (OPERATOR, "The worker waits for the AI engine",
-                       "Order {code} waits: {detail}\n\nIt goes on by itself when the limit resets."),
+                       "Order {code} waits: {detail}\n\nAfter a limit or a lost connection it goes on by itself. "
+                       "For a login, a key or a model, do what the reason says on the worker PC."),
     "budget_spent": (OPERATOR, "Order {code} used up its budget",
                      "The worker stopped this order: {detail}\n\nLook at it, then press Retry for a new budget or "
                      "refund it."),

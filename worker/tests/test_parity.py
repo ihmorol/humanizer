@@ -379,6 +379,16 @@ class FakeSW:
             write(self.job / chunk / f"v{v:02d}.txt", "")
 
 
+def test_an_open_fence_stops_the_eval_before_any_engine_runs(tmp_path, monkeypatch):
+    # A new CLI version brings new permission code. It is tried before the engine is cleared (G4.2).
+    monkeypatch.setattr(parity.fence, "check", lambda cfg: ["read a key: it must be refused"])
+    monkeypatch.setattr(parity, "evaluate", lambda *a, **k: pytest.fail("the engine ran"))
+    config = tmp_path / "c.toml"
+    config.write_text(f'jobs_dir = "{(tmp_path / "jobs").as_posix()}"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="read a key"):
+        parity.main(["--engine", "claude", "--config", str(config)])
+
+
 def test_make_copies_fills_the_fixtures_from_stealthwriter(tmp_path):
     cases = tmp_path / "fixtures"
     make_case(cases, "email", n=0)

@@ -1,17 +1,21 @@
 """The engine-neutral fusion driver: render one prompt, run the first available engine,
 gate its output, retry once, move to the next engine, or pause (G8.1, G8.2, G8.8)."""
 import json
+import os
 import re
+import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 
-from worker import ROOT, engines as engine_registry, evals, gate
+from worker import ROOT, SKILL_DIR, engines as engine_registry, evals, gate
 from worker.budget import Budget
-from worker.engines.base import EngineError, EngineLimit, EnginesPaused, EngineUnavailable, FuseError
+from worker.engines.base import EngineBlocked, EngineError, EngineLimit, EnginesPaused, EngineUnavailable, FuseError
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
+SCRIPTS = SKILL_DIR / "scripts"
 
 
 class GateError(FuseError):
@@ -30,7 +34,7 @@ def _prompt(name):
 def render(name, gate_findings=None, **values):
     """One prompt for every engine (C6): the round's template with the shared rules in it.
     gate_findings: the gate's report of a rejected try, for the one retry (G8.8)."""
-    text = _prompt(name).format(rules=_prompt("rules").strip(), **values)
+    text = _prompt(name).format(rules=_prompt("rules").strip(), skill=SKILL_DIR.as_posix(), **values)
     if gate_findings:
         text = text.rstrip() + "\n" + _prompt("retry").format(gate_findings=gate_findings)
     return text
@@ -64,17 +68,34 @@ def check_job(job):
 
 
 def load_copies(folder):
-    """The StealthWriter copies of a chunk (v*.json). An unreadable copy is left out:
-    fewer sources only make the gate stricter."""
-    copies = []
-    for path in sorted(Path(folder).glob("v*.json")):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(data, dict):
-            copies.append(data)
-    return copies
+    """The StealthWriter copies of a chunk (v*.json), {path: data}. An unreadable copy is left
+    out: fewer sources only make the gate stricter."""
+    found = {path: _load(path) for path in sorted(Path(folder).glob("v*.json"))}
+    return {path: data for path, data in found.items() if data is not None}
+
+
+def _script(job, name, *args):
+    """One of the skill's scripts, inside the job folder and with a time limit: a customer's
+    text must not hang the worker."""
+    try:
+        run = subprocess.run([sys.executable, str(SCRIPTS / name), *map(str, args)], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=300, env={**os.environ, "STEALTH_JAIL": str(job)})
+    except subprocess.TimeoutExpired:
+        raise FuseError(f"{name} took longer than 300 s") from None
+    if run.returncode:
+        raise FuseError(f"{name} failed: {run.stderr.strip()[-300:]}")
+
+
+def aids(job, chunk):
+    """The files an engine reads besides the copies: freeze.md (the terms to keep) and align.md
+    (each sentence with the copies' versions of it), and this chunk's terms added to terms.txt.
+    The worker makes them, so an engine needs no shell (C4). It makes them again for every run:
+    an earlier run could have changed them."""
+    raw, folder, terms = job / "chunks" / f"{chunk}.txt", job / chunk, job / "terms.txt"
+    _script(job, "freeze_terms.py", raw, "--project-terms", terms, "--out", folder / "freeze.md", "--save-project", terms)
+    copies = load_copies(folder)
+    if copies:
+        _script(job, "align_versions.py", raw, *copies, "--terms", terms, "--out", folder / "align.md")
 
 
 def load_terms(path):
@@ -108,11 +129,11 @@ def snapshot(job, chunk):
     """The original paragraphs, the copies and the freeze terms, before the engine runs.
     The terms are the project list plus the terms freeze_terms.py marks for this chunk,
     worked out here, so an engine that never saves them cannot skip their check."""
-    from freeze_terms import freeze_list  # the skill's script: the same list the prompt's step 1 saves
+    from freeze_terms import freeze_list  # the skill's script: the same list aids() saves
     raw = (job / "chunks" / f"{chunk}.txt").read_text(encoding="utf-8")
     project = load_terms(job / "terms.txt")
     own = [t for t, _, _, rec in freeze_list(raw, project) if rec]
-    return Inputs(paragraphs(raw), load_copies(job / chunk), _union(project, own))
+    return Inputs(paragraphs(raw), list(load_copies(job / chunk).values()), _union(project, own))
 
 
 def check_round(job, chunk, round_no, n_paras, inputs, try_no=1):
@@ -241,6 +262,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
             # Files left by an earlier try must not pass as new output.
             out.unlink(missing_ok=True)
             draft.unlink(missing_ok=True)
+            aids(job, chunk)
             tried = {"engine": engine.name, "at": clock().isoformat()}
             mine.append(tried)
             meta["tries"].append(tried)
@@ -259,7 +281,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
                 break
             except EngineUnavailable as err:  # not reached: no cooldown, a later pass tries again
                 budget.give_back(calls)
-                resting.append(f"{engine.name} unreachable")
+                resting.append(str(err) if isinstance(err, EngineBlocked) else f"{engine.name} unreachable")
                 tried.update(result="unavailable", detail=str(err))
                 _save(meta_path, meta)
                 break
@@ -282,7 +304,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
             _save(meta_path, meta)
             return paras
     if resting:  # a later pass can try the resting engines (G8.1)
-        raise EnginesPaused("every fusion engine is limited or unreachable: " + ", ".join(resting)) from last_limit
+        raise EnginesPaused("no fusion engine can run now: " + ", ".join(resting)) from last_limit
     failed = _failure(round_no, meta["tries"])
     if meta_path.exists():  # an admin retry of the order starts this round afresh
         meta_path.replace(folder / f"round-{round_no}.failed.meta.json")

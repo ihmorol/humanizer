@@ -19,8 +19,8 @@ Never trade 1 or 2 for 3.
 | 1. Extract body paragraphs. Titles, headings, short lines, linked paragraphs and tables stay out and come back untouched (G6.5). | Worker | `worker/docio.py` |
 | 2. Chunk: close at 900 words, never over 1,000. A long paragraph splits at sentence ends. | Worker | `worker/chunker.py` |
 | 3. Copies: StealthWriter makes 5 copies per chunk, each scanned with V2 (sentence colors and score). | Worker | `worker/sw_driver.py` |
-| 4. Freeze terms: the terms that must not change, kept per order. | Engine, through `freeze_terms.py` | job folder |
-| 5. Align the copies against the original and mark the base copy. | Engine, through `align_versions.py` | job folder |
+| 4. Freeze terms: the terms that must not change, kept per order. | Worker, with `freeze_terms.py` | `worker/fuse.py` |
+| 5. Align the copies against the original and mark the base copy. | Worker, with `align_versions.py` | `worker/fuse.py` |
 | 6. Fuse: one faithful sentence per original sentence, from the base copy first. | Engine | `worker/prompts/fuse.md` |
 | 7. Gate: the deterministic checks below. | Worker | `worker/gate.py` |
 | 8. Score the fused text with V2 "Check for AI". | Worker | `worker/sw_driver.py` |
@@ -111,5 +111,5 @@ Then deliver it, correct a small mistake in Word and upload the corrected file, 
 
 - **StealthWriter's daily limit, a login page or a CAPTCHA:** the order pauses and resumes on a later pass (G5.2).
 - **An engine's usage, rate or token limit:** the order pauses or moves to the next cleared engine. It never fails for this, and it never drops quality (G8.1 to G8.3).
-- **An engine that cannot be reached** (a dropped connection, a server error): it is skipped until the next pass, and with no other engine the order waits, the same as a network error.
+- **An engine that cannot be reached** (a dropped connection, a server error, an expired login, a refused key): it is skipped until the next pass, and with no other engine the order waits. For a login or a key the reason tells the operator what to do.
 - **The order's own budget runs out:** it pauses with the reason, and the operator decides (G8.5).
