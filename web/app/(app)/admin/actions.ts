@@ -26,6 +26,11 @@ export async function rejectPayment(form: FormData) {
   await run(form, "reject_payment", { trx: String(form.get("trx") ?? "") });
 }
 
+/** The customer sent the TrxID in a message, and the operator found the payment. */
+export async function enterPayment(form: FormData) {
+  await run(form, "enter_payment", { trx: String(form.get("trx") ?? "") });
+}
+
 export async function deliver(form: FormData) {
   await run(form, "deliver");
 }
@@ -44,7 +49,18 @@ export async function refund(form: FormData) {
   await run(form, "refund", { amount: Number.isInteger(n) ? n : 0 });
 }
 
-/** A one-time link to put a corrected file in place of the result, only while the order waits for review. */
+export type Found = Pick<Order, "id" | "email" | "created_at" | "status" | "words" | "price_bdt">;
+
+/** find_orders() checks admin rights itself: anybody else finds nothing. `orders: null`: the search failed. */
+export async function findOrders(_: unknown, form: FormData): Promise<{ q: string; orders: Found[] | null }> {
+  const q = String(form.get("q") ?? "").trim().slice(0, 200);
+  const { data, error } = await (await createClient())
+    .rpc("find_orders", { q })
+    .select("id, email, created_at, status, words, price_bdt");
+  return { q, orders: error ? null : (data as Found[]) };
+}
+
+/** A one-time link to put a corrected file in place of the result. */
 export async function startCorrection(id: string): Promise<{ path: string; token: string } | { error: string }> {
   await requireAdmin();
   const { data } = await (await createClient()).rpc("admin_orders").select("*").eq("id", id).maybeSingle();
@@ -53,6 +69,13 @@ export async function startCorrection(id: string): Promise<{ path: string; token
   const path = order.output_path as string;
   const { data: link, error } = await adminClient().storage.from("outputs").createSignedUploadUrl(path, { upsert: true });
   return error ? { error: "The upload isn’t available right now. Try again in a minute." } : { path, token: link.token };
+}
+
+/** The corrected file is in its place: note it on the order. After the delivery the customer gets an email. */
+export async function finishCorrection(id: string): Promise<{ error: string } | null> {
+  const { error } = await (await createClient()).rpc("mark_corrected", { order_id: id });
+  revalidatePath("/", "layout");
+  return error ? { error: "The new file is in place, but it was not noted on the order. Please upload it once more." } : null;
 }
 
 export async function saveSettings(form: FormData) {

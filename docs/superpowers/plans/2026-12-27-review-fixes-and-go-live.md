@@ -134,11 +134,11 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 **Files:** `web/proxy.ts`, `web/next.config.ts`, `web/lib/`, `web/app/`, tests in `web/tests/`.
 
 - [x] **Step 1: Without keys.** The site builds, every public page works, sign-in and ordering say that they open soon. Fonts come from the repo.
-- [ ] **Step 2: Layout.** The order table follows its own width, and nothing is wider than a 320 px screen. The development button moves out of the way.
-- [ ] **Step 3: The operator.** Find any order by code, email or TrxID. Refund and correct a delivered order.
-- [ ] **Step 4: The customer.** The order page refreshes itself, the login page helps inside Facebook and Messenger, the contact link carries the order code, a shared link has a preview.
-- [ ] **Step 5: The watch from outside.** `/api/health` answers 503 when the worker has been silent too long.
-- [ ] **Step 6: The words.** Trust, privacy and refund pages say what really happens.
+- [x] **Step 2: Layout.** The order table follows its own width, and nothing is wider than a 320 px screen. The development button moves out of the way.
+- [x] **Step 3: The operator.** Find any order by code, email or TrxID. Refund and correct a delivered order.
+- [x] **Step 4: The customer.** The order page refreshes itself, the login page helps inside Facebook and Messenger, the contact link carries the order code, a shared link has a preview.
+- [x] **Step 5: The watch from outside.** `/api/health` answers 503 when the worker has been silent too long. A GitHub workflow asks once an hour, and a failed run emails the owner.
+- [x] **Step 6: The words.** Trust, privacy and refund pages say what really happens.
 - [ ] **Step 7: Run all web tests, lint, types and build. Check every page in a browser. Commit in small steps.**
 
 ### Task 7: Linux

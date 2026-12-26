@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { SITE } from "@/lib/site";
+import { SITE, SITE_ORIGIN } from "@/lib/site";
 import "./globals.css";
 
 // The fonts are in the repo, so a build needs no other site. Licence: app/fonts/OFL.txt.
@@ -25,8 +25,12 @@ const mono = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_ORIGIN),
   title: { default: SITE.name, template: `%s · ${SITE.name}` },
   description: SITE.tagline,
+  // What Messenger, WhatsApp and others show under a shared link. Each page's own title and description go in.
+  openGraph: { type: "website", siteName: SITE.name },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#1a1a1a", colorScheme: "light dark" };

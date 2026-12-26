@@ -1,10 +1,15 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import { requireKeys } from "./keys";
+import { publicKeys, requireKeys } from "./keys";
+
+const secretKey = () => (process.env.SUPABASE_SECRET_KEY ?? "").trim();
+
+/** Are all keys set that ordering needs? */
+export const isConfigured = () => publicKeys() !== null && secretKey() !== "";
 
 /** The secret (service-role) key bypasses RLS. Server code only: never return it or this client to the browser. */
 export function adminClient() {
-  const secret = (process.env.SUPABASE_SECRET_KEY ?? "").trim();
+  const secret = secretKey();
   if (!secret) throw new Error("SUPABASE_SECRET_KEY is not set. See docs/go-live.md.");
   return createClient(requireKeys().url, secret, {
     auth: { persistSession: false, autoRefreshToken: false },

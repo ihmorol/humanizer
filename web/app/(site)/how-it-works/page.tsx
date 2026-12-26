@@ -87,7 +87,7 @@ export default function HowItWorks() {
 
 function Step({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
-    <li className="grid items-start gap-x-16 gap-y-7 py-12 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+    <li className="grid items-start *:min-w-0 gap-x-16 gap-y-7 py-12 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
       <div className="space-y-4">
         <h2 className="text-[30px] leading-[1.08] font-medium tracking-[-0.045em] sm:text-[42px]">{title}</h2>
         <p className="lead max-w-[31rem]">{text}</p>

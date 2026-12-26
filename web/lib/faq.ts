@@ -1,5 +1,5 @@
 import { MAX_FILE_MB } from "@/lib/files";
-import { RETENTION_DAYS } from "@/lib/orders";
+import { PAY_DAYS, RETENTION_DAYS } from "@/lib/orders";
 
 export type FaqGroup = { title: string; items: { q: string; a: string }[] };
 
@@ -24,6 +24,10 @@ export const FAQ: FaqGroup[] = [
         q: "Should I read it before I send it?",
         a: "Yes. A person checks it on our side, but you know your business best and you are responsible for the final document.",
       },
+      {
+        q: "What if I find a mistake?",
+        a: `Write to us with your order code and the sentence, within ${RETENTION_DAYS} days of placing the order. We compare it with your document, and we can put a corrected file on your order page.`,
+      },
     ],
   },
   {
@@ -39,7 +43,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: "How do I pay?",
-        a: "By bKash Send Money. Your order page shows the number, the amount and your order code. You write the code as the reference, then enter the TrxID from your bKash message.",
+        a: `By bKash Send Money. Your order page shows the number, the amount and your order code. You write the code as the reference, then enter the TrxID from your bKash message. You have ${PAY_DAYS} days for it.`,
       },
       {
         q: "How long does it take?",

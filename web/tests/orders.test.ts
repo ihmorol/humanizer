@@ -6,7 +6,9 @@ import {
   canDownloadOriginal,
   canRefund,
   canReplaceResult,
+  changesByItself,
   downloadName,
+  dueNote,
   engineLabel,
   errorCode,
   errorMessage,
@@ -84,6 +86,26 @@ describe("taking work", () => {
     expect(workerNote(ago(50), now, true).late).toBe(false); // busy with a long order
     expect(workerNote(ago(300), now, true)).toEqual({ late: true, text: "The worker last ran 5 hours ago." });
   });
+});
+
+test("the operator sees by when an order must be delivered, 24 hours after the payment", () => {
+  const now = new Date("2026-12-27T12:00:00Z");
+  const paid = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+  expect(dueNote(null, now)).toBeNull();
+  expect(dueNote(paid(1), now)).toEqual({ late: false, text: "Due in 23 hours" });
+  expect(dueNote(paid(22.9), now)).toEqual({ late: false, text: "Due in 1 hour" });
+  expect(dueNote(paid(23.5), now)).toEqual({ late: false, text: "Due in 30 minutes" });
+  expect(dueNote(paid(24.5), now)).toEqual({ late: true, text: "30 minutes late" });
+  expect(dueNote(paid(27.2), now)).toEqual({ late: true, text: "3 hours late" });
+  expect(dueNote(paid(24 * 4), now)).toEqual({ late: true, text: "3 days late" });
+});
+
+test("a page looks again by itself only while the order can change without the customer", () => {
+  const changes = (status: Status, trx_id: string | null = null) => changesByItself({ status, trx_id });
+  expect(changes("awaiting_payment")).toBe(false); // it waits for the customer
+  expect(changes("awaiting_payment", "9AB3CD45EF")).toBe(true);
+  expect((["paid", "processing", "failed", "review"] as const).map((s) => changes(s))).toEqual([true, true, true, true]);
+  expect((["delivered", "refunded", "partially_refunded"] as const).map((s) => changes(s))).toEqual([false, false, false]);
 });
 
 describe("display", () => {

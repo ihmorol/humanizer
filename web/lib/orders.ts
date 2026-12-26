@@ -226,13 +226,35 @@ export function canDelete(o: Pick<Order, "status" | "trx_id" | "files_deleted_at
   return ["delivered", "refunded", "partially_refunded"].includes(o.status);
 }
 
-/** When the worker last ran, for the operator. It runs every 15 minutes, but one long order can keep it busy. */
+/** How long the worker may be silent. It runs every 15 minutes, but one long order can keep it busy for hours. */
+export const SILENT_MINUTES = 45;
+export const BUSY_MINUTES = 240;
+
+/** When the worker last ran, for the operator. */
 export function workerNote(seenAt: string | null, now: Date, busy: boolean): { late: boolean; text: string } {
   if (!seenAt) return { late: true, text: "The worker has never run." };
   const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(seenAt)) / 60_000));
   if (minutes === 0) return { late: false, text: "The worker ran just now." };
   const [n, unit] = minutes < 120 ? [minutes, "minute"] : [Math.floor(minutes / 60), "hour"];
-  return { late: minutes > (busy ? 240 : 45), text: `The worker last ran ${num(n)} ${unit}${n === 1 ? "" : "s"} ago.` };
+  return { late: minutes > (busy ? BUSY_MINUTES : SILENT_MINUTES), text: `The worker last ran ${num(n)} ${unit}${n === 1 ? "" : "s"} ago.` };
+}
+
+/** We deliver within this many hours of confirming the payment. */
+const DELIVERY_HOURS = 24;
+
+/** How long the operator still has for a paid order. Null before the payment. */
+export function dueNote(paidAt: string | null, now: Date): { late: boolean; text: string } | null {
+  if (!paidAt) return null;
+  const left = Date.parse(paidAt) + DELIVERY_HOURS * 3_600_000 - now.getTime();
+  const minutes = Math.floor(Math.abs(left) / 60_000);
+  const [n, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 72 * 60 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / 1440), "day"];
+  const time = `${n} ${unit}${n === 1 ? "" : "s"}`;
+  return left >= 0 ? { late: false, text: `Due in ${time}` } : { late: true, text: `${time} late` };
+}
+
+/** Can the order change while the customer only waits? Then its page looks again by itself. */
+export function changesByItself(o: Pick<Order, "status" | "trx_id">): boolean {
+  return ["check", "work"].includes(statusTone(o));
 }
 
 export const TRACK = ["Placed", "Paid", "Processing", "In review", "Delivered"] as const;

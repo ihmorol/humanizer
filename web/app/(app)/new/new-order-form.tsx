@@ -68,11 +68,11 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
     <form ref={form} onSubmit={onSubmit} className="card space-y-5 p-5 sm:p-6" aria-busy={pending}>
       <fieldset>
         <legend className="sr-only">What are you sending?</legend>
-        <div className="inline-flex gap-1 rounded-xl bg-muted p-1">
+        <div className="flex w-fit max-w-full gap-1 rounded-xl bg-muted p-1">
           {MODES.map(({ id, label, Icon }) => (
             <label
               key={id}
-              className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring ${
+              className={`flex h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap sm:px-3.5 transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring ${
                 mode === id ? "bg-surface text-fg" : "text-fg-2 hover:text-fg"
               }`}
             >
@@ -84,7 +84,7 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
                 onChange={() => setMode(id)}
                 className="sr-only"
               />
-              <Icon className={mode === id ? "text-fg-2" : "text-fg-3"} />
+              <Icon className={`max-[24rem]:hidden ${mode === id ? "text-fg-2" : "text-fg-3"}`} />
               {label}
             </label>
           ))}
