@@ -4,6 +4,7 @@ import {
   canDelete,
   canDownload,
   canDownloadOriginal,
+  canRefund,
   canReplaceResult,
   downloadName,
   engineLabel,
@@ -14,6 +15,7 @@ import {
   holdReason,
   orderCode,
   originalName,
+  payBy,
   priceBdt,
   queueCounts,
   queueOf,
@@ -23,6 +25,7 @@ import {
   statusLabel,
   statusTone,
   TRACK,
+  tooLateToPay,
   trackDone,
   taka,
   workerNote,
@@ -118,6 +121,8 @@ describe("errors", () => {
     expect(errorCode({ message: "invalid_trx" })).toBe("invalid_trx");
     expect(errorCode({ message: "duplicate key value violates unique constraint", code: "23505" })).toBe("trx_used");
     expect(errorCode({ message: "something else" })).toBe("not_allowed");
+    expect(errorMessage(errorCode({ message: "too_late" }))).toMatch(/10 days/);
+    expect(errorMessage(errorCode({ message: "too_many_trx" }))).toMatch(/write to us/i);
   });
 
   test("only known codes have a message", () => {
@@ -129,12 +134,20 @@ describe("errors", () => {
 });
 
 describe("download", () => {
-  const ready = { status: "delivered" as const, output_path: "u/o.docx", files_deleted_at: null, delete_requested_at: null };
+  const ready = {
+    status: "delivered" as const, output_path: "u/o.docx", delivered_at: "2026-12-20T10:00:00Z", files_deleted_at: null, delete_requested_at: null,
+  };
 
   test("customers download only delivered results", () => {
     expect(canDownload(ready, false)).toBe(true);
-    expect(canDownload({ ...ready, status: "review" }, false)).toBe(false);
-    expect(canDownload({ ...ready, status: "partially_refunded" }, false)).toBe(false);
+    expect(canDownload({ ...ready, status: "review", delivered_at: null }, false)).toBe(false);
+  });
+
+  test("after a part refund of a delivered order the customer keeps the file, after a full one not", () => {
+    expect(canDownload({ ...ready, status: "partially_refunded" }, false)).toBe(true);
+    expect(canDownload({ ...ready, status: "refunded" }, false)).toBe(false);
+    // Refunded in part before anything was delivered: nobody approved that file.
+    expect(canDownload({ ...ready, status: "partially_refunded", delivered_at: null }, false)).toBe(false);
   });
 
   test("admins also download results waiting for review", () => {
@@ -237,14 +250,36 @@ test("the operator decides about failed and paused orders, not about running one
   expect(canDecide({ status: "paid", pause_reason: null })).toBe(false);
 });
 
-test("the operator replaces a result only while it waits for review", () => {
-  const o = { output_path: "u/o.docx", files_deleted_at: null, delete_requested_at: null };
+test("the operator replaces a result while it waits for review, and after the delivery", () => {
+  const o = { output_path: "u/o.docx", delivered_at: null, files_deleted_at: null, delete_requested_at: null };
+  const delivered_at = "2026-12-20T10:00:00Z";
   expect(canReplaceResult({ ...o, status: "review" })).toBe(true);
-  for (const status of ["awaiting_payment", "paid", "processing", "failed", "delivered", "refunded", "partially_refunded"] as const) {
+  expect(canReplaceResult({ ...o, status: "delivered", delivered_at })).toBe(true);
+  expect(canReplaceResult({ ...o, status: "partially_refunded", delivered_at })).toBe(true);
+  expect(canReplaceResult({ ...o, status: "refunded", delivered_at })).toBe(false);
+  for (const status of ["awaiting_payment", "paid", "processing", "failed", "refunded", "partially_refunded"] as const) {
     expect(canReplaceResult({ ...o, status })).toBe(false);
   }
   expect(canReplaceResult({ ...o, status: "review", output_path: null })).toBe(false);
   expect(canReplaceResult({ ...o, status: "review", files_deleted_at: "2026-12-20T10:00:00Z" })).toBe(false);
+});
+
+test("a refund is possible once the order is paid, also after the delivery, but only once", () => {
+  const can = (status: Status, pause_reason: string | null = null) => canRefund({ status, pause_reason });
+  expect((["paid", "review", "failed", "delivered"] as const).map((s) => can(s))).toEqual([true, true, true, true]);
+  expect(can("processing", "budget")).toBe(true);
+  expect((["awaiting_payment", "processing", "refunded", "partially_refunded"] as const).map((s) => can(s))).toEqual([false, false, false, false]);
+});
+
+test("a first payment comes within 10 days of the order", () => {
+  const now = new Date("2026-12-27T10:00:00Z");
+  const o = { created_at: "2026-12-17T09:00:00Z", trx_id: null, trx_rejected_at: null };
+  expect(payBy(o.created_at).toISOString()).toBe("2026-12-27T09:00:00.000Z");
+  expect(tooLateToPay(o, now)).toBe(true);
+  expect(tooLateToPay({ ...o, created_at: "2026-12-17T11:00:00Z" }, now)).toBe(false);
+  // Who has paid, or says so, can still give the right TrxID.
+  expect(tooLateToPay({ ...o, trx_id: "9AB3CD45EF" }, now)).toBe(false);
+  expect(tooLateToPay({ ...o, trx_rejected_at: "2026-12-26T09:00:00Z" }, now)).toBe(false);
 });
 
 test("files can be deleted early once nobody works on the order", () => {

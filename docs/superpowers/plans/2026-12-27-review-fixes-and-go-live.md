@@ -61,8 +61,8 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 | A dropped name, a changed unit, a turned direction | The gate refuses the text | The core promise. The engine can always put the word back or keep the original sentence. |
 | Rest after a StealthWriter stop | 60 minutes, or until the operator logs in again | A visit every 15 minutes gets nothing done and looks like a robot. |
 | Payment window | 10 days from the order | The work and the download still fit in the 14 days. |
-| Made-up TrxIDs | After one rejection an unpaid order no longer holds a place in the queue. After 5 the order takes no more TrxIDs | A typo costs nothing, and a joker can't close the shop. |
-| A delivered order | Can be refunded, all or in part, and corrected. After a part refund the customer keeps the file | The refund page asks customers to report wrong sentences. |
+| Made-up TrxIDs | After one rejection the unpaid orders of that customer hold no place in the queue. After 5 in 30 days the customer writes to us, and the operator can enter the payment | A typo costs nothing, and a joker can't close the shop. |
+| A delivered order | Can be refunded once, all or in part, and corrected. After a part refund the customer keeps the file | The refund page asks customers to report wrong sentences. |
 | After 14 days | The file name, the failure reason and the "Things to check" text go too | The privacy page names what we keep, and these are not on it. |
 
 ## File Structure
@@ -124,10 +124,10 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 **Files:** create `web/supabase/migrations/20261227010000_review_fixes.sql`; modify `web/local/supabase.ts`, `web/tests/helpers/db.ts`, `worker/mail.py`; tests in `web/tests/db.test.ts`, `web/tests/local.test.ts`, `worker/tests/test_mail.py`.
 
-- [ ] **Step 1: Write the failing tests** for every database rule in the tables above: admin only through Google, rejected TrxIDs, the payment window, refund and correction after delivery, the search, what is forgotten after 14 days, and the migration on a database with old orders.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all web tests, commit.** `fix(web): database rules for payments, admins, corrections and retention`
+- [x] **Step 1: Write the failing tests** for every database rule in the tables above: admin only through Google, rejected TrxIDs, the payment window, refund and correction after delivery, the search, what is forgotten after 14 days, and the migration on a database with old orders.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all web tests, commit.** `fix(web): database rules for payments, admins, corrections and retention`
 
 ### Task 6: The web app
 

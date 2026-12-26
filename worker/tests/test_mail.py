@@ -42,7 +42,7 @@ def run(db, send=None):
 
 
 CUSTOMER = {"payment_confirmed": order(status="paid"), "payment_rejected": order(trx_id=None),
-            "delivered": order(status="delivered"), "refunded": order(status="refunded", refund_bdt=1500)}
+            "delivered": order(status="delivered"), "corrected": order(status="delivered"), "refunded": order(status="refunded", refund_bdt=1500)}
 OPERATOR = {"payment_to_check": order(), "ready_for_review": order(status="review"), "order_failed": order(status="failed"),
             "stealthwriter_stopped": order(status="processing"), "engines_paused": order(status="processing"),
             "order_stuck": order(status="processing"),

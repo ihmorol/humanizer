@@ -37,6 +37,9 @@ MESSAGES = {
     "delivered": (CUSTOMER, "Your document is ready: order {code}",
                   "A person on our side checked the result, and you can download it now. Read it through before you "
                   "use it.\n\nWe delete your files on {deleted_on}, so download the result before then."),
+    "corrected": (CUSTOMER, "A corrected document: order {code}",
+                  "We corrected your document, and the new version is on your order page. It replaces the earlier one."
+                  "\n\nWe delete your files on {deleted_on}, so download it before then."),
     "refunded": (CUSTOMER, "Refund for order {code}",
                  "We refunded ৳{refund} to the bKash number you paid from."),
     "payment_to_check": (OPERATOR, "Check a payment: order {code}, ৳{price}",
