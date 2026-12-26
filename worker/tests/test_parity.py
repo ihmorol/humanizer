@@ -135,6 +135,12 @@ def test_a_change_to_the_prompts_skill_or_gate_turns_the_engine_off():
     assert len(lines) == 1 and "changed since its parity pass" in lines[0]
 
 
+def test_the_fingerprint_covers_every_file_that_decides_a_fusion():
+    names = {p.relative_to(fuse.ROOT).as_posix() for p in evals._sources()}
+    assert {"worker/gate.py", "worker/meaning.py", "worker/prompts/rules.md",
+            ".claude/skills/stealth-humanizer/SKILL.md"} <= names
+
+
 def test_every_engine_names_its_provider():
     # The privacy page must name the provider before it sees customer text (G2.4).
     assert set(engines.PROVIDERS) == set(engines.NAMES)

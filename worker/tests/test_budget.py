@@ -162,6 +162,18 @@ def test_gate_warnings_reach_things_to_check(tmp_path):
     assert "Kept exactly as the customer wrote it: paragraph 1, paragraph 2" in checks
 
 
+def test_the_gates_warnings_reach_the_operator_in_plain_words():
+    text = queue.gate_warnings([
+        {"para": 0, "rule": "not_humanized", "detail": "S2 is the original sentence"},
+        {"para": 1, "rule": "negation", "detail": 'a "not" was lost'},
+        {"para": 1, "rule": "direction", "detail": "up and down may have changed places"},
+        {"para": 2, "rule": "not_humanized", "detail": "the paragraph is the original"}])
+    assert text.splitlines() == [
+        "Kept exactly as the customer wrote it: paragraph 1 (S2), paragraph 3",
+        'Compare with the original: paragraph 2 (a "not" was lost, up and down may have changed places)']
+    assert queue.gate_warnings([]) == ""
+
+
 def test_a_local_run_says_how_to_go_on(tmp_path, monkeypatch, capsys):
     from worker import run_local
     job = tmp_path / "job"

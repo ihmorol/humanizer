@@ -201,7 +201,7 @@ def test_a_gate_failure_is_never_scored(tmp_path):
     assert not (folder / "round-1.txt").exists()
     report = json.loads((folder / "round-1.gate.json").read_text(encoding="utf-8"))
     assert report["ok"] is False
-    assert sorted(e["rule"] for e in report["errors"]) == ["new_name", "term"]  # Northwind is a freeze term
+    assert sorted(e["rule"] for e in report["errors"]) == ["name", "new_name", "term"]  # Northwind is a freeze term
 
 
 def test_a_gate_error_is_a_fuse_error_and_names_no_sentence(tmp_path):

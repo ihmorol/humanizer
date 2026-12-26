@@ -73,18 +73,22 @@ Never trade 1 or 2 for 3.
 
 The aligner flags many of these (`NUM`, `NEW`, `TERM`, `DASH`, `SEMI`, `GLUED`, `HARD`). A missing flag does not prove a sentence is faithful. Read it.
 
-## The gate (`worker/gate.py`)
+## The gate (`worker/gate.py` and `worker/meaning.py`)
 
 Every engine's output passes the same checks before any scan is spent (G5.4, G7.2). The gate is code, so it does not depend on the engine or on its budget. It checks against the original, the copies and the freeze terms as they were before the engine ran, so an engine cannot change them to pass.
 
 - The output contract: paragraph count and order, no notes, headings or code fences.
-- Every number, amount, percent and date in an original paragraph is in the fused paragraph.
+- Every number, amount, percent and date in an original paragraph is in the fused paragraph, with the same size and the same unit. "$5M" is "$5 million", and "17 to 9 days" is "17 days to 9 days". "5 billion", "12" for "12%" and "17 weeks" for "17 days" are errors.
+- What went up with a number still goes up, and "at least 8" is not "at most 8".
+- Every name and acronym in an original paragraph is in the fused paragraph.
 - Every freeze term in an original paragraph is in the fused paragraph, spelled the same way.
 - No spaced dash, en dash, em dash or semicolon.
-- No capitalised name or acronym that is not in the original. Copies invent names too, so a copy is no proof.
+- No name or acronym that is not in the original. Copies invent names too, so a copy is no proof.
 - Every fused sentence is close to a sentence in some copy (or is the original, logged as NOT HUMANIZED): at most about 3 changed words, and at most half the words of a short sentence.
 
-A fail gets one retry with the findings, then the next engine (G8.8). A pass with warnings sends the warnings to the operator's "Things to check".
+A fail gets one retry with the findings, then the next engine (G8.8). A pass with warnings sends the warnings to the operator's "Things to check": text kept as the customer wrote it, a "not" that was lost or is new, and words that turned from up to down without a number.
+
+The checks on meaning compare with the original only, and the original sentence always passes. So when they refuse a good rewording, the text is still right: that sentence stays as the customer wrote it.
 
 ## Revision rounds
 

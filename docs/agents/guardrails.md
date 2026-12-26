@@ -64,7 +64,7 @@ The engine contract. Claude Code meets it today through the fence in `worker/eng
 
 | ID | Rule | Why | Checked by |
 |---|---|---|---|
-| G6.1 | Meaning first. Every number, unit, date, amount, name, term, citation and the direction of every claim match the original exactly. A human-sounding error is still an error. | The customer's document must say what it said. | The number, term and name checks in `worker/gate.py` and their tests; the operator's review |
+| G6.1 | Meaning first. Every number, unit, date, amount, name, term, citation and the direction of every claim match the original exactly. A human-sounding error is still an error. | The customer's document must say what it said. | The number, unit, direction, term and name checks in `worker/gate.py` and `worker/meaning.py` and their tests; the operator's review |
 | G6.2 | Choose sentences, don't write them. Every sentence is copied exactly from a StealthWriter copy, with fixes of about 2 or 3 words. Where no copy is faithful, keep the original paragraph and log it as NOT HUMANIZED. | The engine's own words bring the AI style back. | The source check in `worker/gate.py`; the round log; text kept as written shows in "Things to check" |
 | G6.3 | Start from the base copy (the best V2 score, else the most faithful). Swap a sentence only when it fails the meaning checks. NEVER mix copies for variety. | In the benchmark, a fusion that switched copy at almost every sentence scored 73%, below every copy (82% to 95%). | The skill's rules; the round log |
 | G6.4 | The output prose has no spaced dash, en dash or em dash and no semicolon. Plain words. The original's spelling stays (British stays British). | Readability, and these marks read as AI. | The dash and semicolon checks in `worker/gate.py` |

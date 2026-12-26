@@ -1,21 +1,28 @@
 """The deterministic gate: every fusion is checked here before a StealthWriter scan is
 spent on it (G5.4, G7.2). Plain code, so the quality floor is the same whatever engine
-wrote the text (C6).
+wrote the text (C6). What counts as the same amount or name is in worker/meaning.py.
 
 Errors (the text is rejected):
   contract   the paragraph count differs from the chunk (G7.1)
-  number     a number of the original paragraph is missing, or a new one appears (G6.1)
+  number     a number of the original paragraph is missing, or a new one appears. The size
+             counts: 5 million is not 5 billion (G6.1)
+  unit       a number lost its unit or got another one: 12% and 12, $5 and ৳5 (G6.1)
+  direction  a number that went up goes down, or "at least" became "at most" (G6.1)
   term       a freeze term of the original paragraph is gone (G6.1)
+  name       a name or acronym of the original paragraph is gone (G6.1)
+  new_name   a name or acronym that is not in the original. Copies invent names too, so a
+             copy is no proof (G6.1)
   dash       a spaced dash, an en dash or an em dash (G6.4)
   semicolon  a semicolon (G6.4)
-  new_name   a capitalised name or acronym that is not in the original. Copies invent
-             names too, so a copy is no proof (G6.1)
   source     a sentence more than `max_edit_words` words away from every copy sentence
              and alternative, or for a short sentence more than half its words: the
              engine wrote it (G6.2)
 Warnings (the text passes, the operator checks it):
   not_humanized  a paragraph or sentence kept exactly as the original (G6.2). It skips
                  the other checks: it is the customer's own text.
+  negation       a "not" went away or came in, with no word that says the same.
+  direction      words without a number turned from up to down.
+  unit           a number got a unit that the original does not write.
 
 A finding's detail names a sentence number or one token, never a whole sentence: the
 findings go into logs and the engine's retry prompt (G2.2).
@@ -27,30 +34,15 @@ from dataclasses import asdict, dataclass, field
 from align_versions import DASH, term_pattern
 from textparts import sentences
 
-# Number words, as digits. "one", "first" and "second" are left out on their own: in
-# prose they are mostly not counts ("one of our clients", "a second supplier"). They
-# count inside a compound such as "twenty-one".
-UNITS = {w: i for i, w in enumerate("one two three four five six seven eight nine".split(), 1)}
-TEENS = {w: i for i, w in enumerate(
-    "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 10)}
-TENS = {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
-UNIT_ORDINALS = {w: i for i, w in enumerate(
-    "first second third fourth fifth sixth seventh eighth ninth".split(), 1)}
-ORDINALS = {**{w: i for i, w in enumerate(
-    "tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth "
-    "nineteenth".split(), 10)},
-    **{w: 10 * i for i, w in enumerate(
-        "twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth".split(), 2)}}
-ALONE = {**{w: n for w, n in UNITS.items() if w != "one"}, **TEENS, **TENS,
-         **{w: n for w, n in UNIT_ORDINALS.items() if w not in ("first", "second")}, **ORDINALS}
-NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+from worker import meaning
+
 THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 
 
 @dataclass
 class Finding:
     para: int    # 0-based paragraph; -1 for the whole chunk
-    rule: str    # contract | number | term | dash | semicolon | new_name | source | not_humanized
+    rule: str    # one of the rules above
     detail: str  # short: a sentence number or one token, never customer sentences
 
 
@@ -79,27 +71,6 @@ def _plain(text):
     return THOUSANDS.sub("", text)
 
 
-def _word_numbers(text):
-    out, tokens, i = [], re.findall(r"[a-z]+", text.lower()), 0
-    while i < len(tokens):
-        w = tokens[i]
-        nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
-        if w in TENS and (nxt in UNITS or nxt in UNIT_ORDINALS):  # twenty-five, twenty-first
-            out.append(str(TENS[w] + UNITS.get(nxt, UNIT_ORDINALS.get(nxt, 0))))
-            i += 2
-            continue
-        if w in ALONE:
-            out.append(str(ALONE[w]))
-        i += 1
-    return out
-
-
-def numbers(text):
-    """Digits (thousands separators removed; 3rd and Q3 give 3) and number words, as digits."""
-    found = [n.rstrip(",").replace(",", "") for n in NUMBER.findall(text)]
-    return Counter(found + _word_numbers(text))
-
-
 def words(text):
     return tuple(re.findall(r"[a-z0-9]+", _plain(text).lower()))
 
@@ -123,17 +94,22 @@ def _distance(a, b, limit):
     return min(prev[-1], limit + 1)
 
 
+def _copy_texts(copies):
+    """Every text the copies hold: the paragraphs, the shown sentences and the alternatives."""
+    texts = []
+    for c in copies:
+        texts += [p for p in re.split(r"\n+", c.get("text") or "") if p.strip()]
+        for s in c.get("sentences") or []:
+            texts += [s.get("shown") or "", *(s.get("alternatives") or [])]
+    return texts
+
+
 class Sources:
     """Every sentence the copies offer: their text, the shown sentences and the alternatives."""
 
     def __init__(self, copies):
-        texts = []
-        for c in copies:
-            texts += [p for p in re.split(r"\n+", c.get("text") or "") if p.strip()]
-            for s in c.get("sentences") or []:
-                texts += [s.get("shown") or "", *(s.get("alternatives") or [])]
         pool = set()
-        for t in texts:
+        for t in _copy_texts(copies):
             pool.add(words(t))
             pool.update(words(s) for s in split(t.strip()))
         self.by_len = {}
@@ -176,10 +152,29 @@ class Sources:
         return len(sent) if best is None else best
 
 
-def _names(sentence):
-    """Capitalised words after the first, and acronyms anywhere."""
-    tokens = re.findall(r"[A-Za-z][A-Za-z0-9]*", sentence)
-    return [t for i, t in enumerate(tokens) if (t.isupper() and len(t) > 1) or (i > 0 and t[0].isupper())]
+def _check_meaning(report, k, orig, text, seen):
+    """The amounts, the names, the direction and the "not" of paragraph k."""
+    pairs = meaning.pair(meaning.numbers(orig), meaning.numbers(text))
+    for n in pairs.missing:
+        report.errors.append(Finding(k, "number", f"{n.shown} is missing"))
+    for n in pairs.new:
+        report.errors.append(Finding(k, "number", f"{n.shown} is new"))
+    for a, b in pairs.same:
+        kind, detail = meaning.unit_change(a, b) or (None, None)
+        if kind:
+            (report.warnings if kind == "new" else report.errors).append(Finding(k, "unit", detail))
+    turned = meaning.turned(orig, text, split)
+    for detail in turned:
+        report.errors.append(Finding(k, "direction", detail))
+    if not turned and meaning.direction_flip(orig, text):
+        report.warnings.append(Finding(k, "direction", "up and down may have changed places"))
+    change = meaning.negation_change(orig, text)
+    if change:
+        report.warnings.append(Finding(k, "negation", 'a "not" was lost' if change == "lost" else 'a "not" is new'))
+    have = meaning.text_words(text)
+    for name in dict.fromkeys(n for s in split(orig) for n in meaning.names(s, seen)):
+        if not meaning.has_name(name, have):
+            report.errors.append(Finding(k, "name", f"{name} is missing"))
 
 
 def check(original, fused, copies, terms, max_edit_words=3):
@@ -191,17 +186,14 @@ def check(original, fused, copies, terms, max_edit_words=3):
         report.errors.append(Finding(-1, "contract", f"{len(fused)} paragraphs, expected {len(original)}"))
         return report
     sources = Sources(copies)
-    vocab = {w.lower() for p in original for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", p)}
+    seen = meaning.Words([*original, *_copy_texts(copies)], split)
+    vocab = {w for p in original for w in meaning.text_words(p)}
     patterns = [(t, term_pattern(t)) for t in terms if t.strip()]
     for k, (orig, text) in enumerate(zip(original, fused)):
         if " ".join(text.split()) == " ".join(orig.split()):
             report.warnings.append(Finding(k, "not_humanized", "the paragraph is the original"))
             continue
-        want, have = numbers(orig), numbers(text)
-        for n in sorted((want - have).elements()):
-            report.errors.append(Finding(k, "number", f"{n} is missing"))
-        for n in sorted((have - want).elements()):
-            report.errors.append(Finding(k, "number", f"{n} is new"))
+        _check_meaning(report, k, orig, text, seen)
         for term, pat in patterns:
             if pat.search(orig) and not pat.search(text):
                 report.errors.append(Finding(k, "term", f"{term} is missing"))
@@ -215,8 +207,8 @@ def check(original, fused, copies, terms, max_edit_words=3):
                 report.errors.append(Finding(k, "dash", f"S{i} has a spaced dash, en dash or em dash"))
             if ";" in sent:
                 report.errors.append(Finding(k, "semicolon", f"S{i} has a semicolon"))
-            for name in dict.fromkeys(_names(sent)):
-                if name.lower() not in vocab:
+            for name in meaning.names(sent, seen):
+                if not meaning.has_name(name, vocab):
                     report.errors.append(Finding(k, "new_name", f"S{i}: {name}"))
             w = words(sent)
             if sources.near(w, max_edit_words):

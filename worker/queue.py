@@ -37,14 +37,22 @@ def checks(log):
     return re.split(r"(?m)^#", parts[-1], maxsplit=1)[0].strip()[:2000]
 
 
-def kept_as_written(warnings):
-    """The gate's warnings in plain words: text that no copy could replace faithfully (G6.2)."""
-    paras = {}
+def gate_warnings(warnings):
+    """The gate's warnings in plain words: text that no copy could replace faithfully (G6.2), and
+    places where the meaning may have changed (G6.1)."""
+    kept, compare = {}, {}
     for w in warnings:
-        found = re.match(r"S\d+", w["detail"])
-        paras.setdefault(w["para"] + 1, []).append(found.group(0) if found else None)
-    parts = [f"paragraph {n}" + (f" ({', '.join(s)})" if all(s) else "") for n, s in sorted(paras.items())]
-    return f"Kept exactly as the customer wrote it: {', '.join(parts)}" if parts else ""
+        if w["rule"] == "not_humanized":
+            found = re.match(r"S\d+", w["detail"])
+            kept.setdefault(w["para"] + 1, []).append(found.group(0) if found else None)
+        else:
+            compare.setdefault(w["para"] + 1, []).append(w["detail"])
+    lines = []
+    for title, paras in (("Kept exactly as the customer wrote it", kept), ("Compare with the original", compare)):
+        parts = [f"paragraph {n}" + (f" ({', '.join(d)})" if all(d) else "") for n, d in sorted(paras.items())]
+        if parts:
+            lines.append(f"{title}: {', '.join(parts)}")
+    return "\n".join(lines)
 
 
 def fresh(job):
@@ -166,7 +174,7 @@ def handle(db, order, job, make_sw, fuse, cfg):
             pipeline.process(job, src, sw, fuse, cfg)
     report = json.loads((job / "report.json").read_text(encoding="utf-8"))
     for row in report["chunks"]:
-        row["checks"] = "\n".join(filter(None, [checks(job / row["chunk"] / "log.md"), kept_as_written(row.pop("warnings", []))]))
+        row["checks"] = "\n".join(filter(None, [checks(job / row["chunk"] / "log.md"), gate_warnings(row.pop("warnings", []))]))
     out = f"{order['user_id']}/{order['id']}.docx"
     db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
     if db.update_order(order["id"], "processing",

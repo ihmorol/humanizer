@@ -71,7 +71,7 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 |---|---|
 | `worker/engines/claude.py`, `worker/engines/base.py` | The fence, the key file, the login pause |
 | `worker/fence.py` | The real `claude` against a scripted model on this PC: does the fence hold? |
-| `worker/gate.py` | Units, names, direction, "not" |
+| `worker/gate.py`, `worker/meaning.py` | Units, names, direction, "not" |
 | `worker/docio.py`, `worker/pdftext.py` | Clean text, paragraphs from a PDF, kept formatting, safe archives |
 | `worker/queue.py`, `worker/supa.py`, `worker/__init__.py` | One notice per order, the rest after a stop, private files |
 | `web/supabase/migrations/20261227010000_review_fixes.sql` | The database rules |
@@ -94,12 +94,12 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 ### Task 2: The gate
 
-**Files:** modify `worker/gate.py`, `worker/prompts/rules.md`, `docs/agents/humanization-playbook.md`, `worker/queue.py`; tests in `worker/tests/test_gate.py`, `worker/tests/test_queue.py`.
+**Files:** create `worker/meaning.py` (amounts, names, direction, "not"); modify `worker/gate.py`, `worker/evals/__init__.py` (the fingerprint covers it), `worker/prompts/rules.md`, `docs/agents/humanization-playbook.md`, `worker/queue.py`; tests in `worker/tests/test_gate.py`, `worker/tests/test_budget.py`.
 
-- [ ] **Step 1: Write the failing tests:** "$5 million" to "$5 billion", "5M" equal to "5 million", 12% to 12, dollars to taka, 17 days to 17 weeks, a dropped name, a name at the start of a sentence, "fell" to "rose", a lost "not" as a warning; and rewordings that must still pass.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** Run the gate on the three parity fixtures against themselves too.
-- [ ] **Step 4: Run all worker tests, commit.** `fix(worker): the gate checks units, names and direction`
+- [x] **Step 1: Write the failing tests:** "$5 million" to "$5 billion", "5M" equal to "5 million", 12% to 12, dollars to taka, 17 days to 17 weeks, a dropped name, a name at the start of a sentence, "fell" to "rose", a lost "not" as a warning; and rewordings that must still pass.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** Three full honest rewrites of the parity fixtures must pass with no finding. On 60 new honest sentence pairs it refused one.
+- [x] **Step 4: Run all worker tests, commit.** `fix(worker): the gate checks units, names and direction`
 
 ### Task 3: Documents in and out
 
