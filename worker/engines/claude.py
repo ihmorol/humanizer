@@ -30,8 +30,8 @@ FENCE = ["--tools", TOOLS,
          "--no-session-persistence"]
 # No tool is allowed by name either. A bare Read, Write or Edit allow rule would pre-approve
 # that tool on every path of the disk: other orders' job folders, the autostart folders.
-# Without one, Claude reads the skill (its working folder) and the job folder (--add-dir),
-# writes only where acceptEdits lets it (the same two, and the project is denied below), and
+# Without one, Claude reads the skill (its working folder) and its desk in the order's folder
+# (--add-dir, fuse.lay_out), writes only where acceptEdits lets it (the same two, and the project is denied below), and
 # -p refuses every file call anywhere else (C2, C3). worker/fence.py checks all of this with
 # the real program.
 
@@ -47,7 +47,7 @@ def rule_path(path):
 # Deny beats allow. Edit covers Write. Nothing in the project folder is writable: injected
 # text could otherwise rewrite the skill's scripts (then run them), or plant tomllib.py,
 # conftest.py or a .git hook that the next worker run imports with the key in reach (C2).
-# Claude writes only in the job folder, which lives outside the project (--add-dir).
+# Claude writes only on its desk, which lives outside the project (--add-dir).
 DENIED = [f"Edit({rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"]
 
 
@@ -212,7 +212,8 @@ class Claude:
                 "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}
 
     def run(self, prompt, job, timeout):
-        """One fusion run, fenced in to the skill and the job folder. Returns its Usage."""
+        """One fusion run, fenced in to the skill and the folder `job`: the desk that
+        fuse.lay_out() made for it. Returns its Usage."""
         start = time.monotonic()
         out = run_claude(prompt, self.cmd, timeout, env=self.env(job), deny=self.deny, add_dirs=[job],
                          model=self.model, key_file=self.key_file)

@@ -81,7 +81,7 @@ def test_a_stale_round_file_is_not_accepted(tmp_path):
 def test_round_two_prompt_carries_previous_and_best_scores(tmp_path):
     make_job(tmp_path)
     fuse.fuse(tmp_path, "chunk_01", 2, 2, {1: 80}, engines=[claude.Claude([sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)])
-    prompt = (tmp_path / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
+    prompt = (tmp_path / "desk" / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "scored 80% human" in prompt
     assert "round 1 at 80%" in prompt
 
@@ -99,9 +99,9 @@ def test_prompt_paths_are_absolute_posix_even_for_a_relative_job(tmp_path, monke
     monkeypatch.chdir(tmp_path)
     make_job(tmp_path / "job")
     fuse.fuse(Path("job"), "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)])
-    prompt = (tmp_path / "job" / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
+    prompt = (tmp_path / "job" / "desk" / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
     assert "\\" not in prompt
-    assert (tmp_path / "job" / "chunks" / "chunk_01.txt").resolve().as_posix() in prompt
+    assert (tmp_path / "job" / "desk" / "chunks" / "chunk_01.txt").resolve().as_posix() in prompt
 
 
 def test_fuse_prompt_names_whole_paths_with_spaces():
@@ -121,12 +121,12 @@ open(out, "w", encoding="utf-8").write("One.\n\nTwo.\n")
 '''
 
 
-def test_claude_runs_with_the_scripts_jailed_to_the_job(tmp_path, monkeypatch):
+def test_claude_runs_with_the_scripts_jailed_to_the_desk(tmp_path, monkeypatch):
     monkeypatch.delenv("DISABLE_AUTOUPDATER", raising=False)  # set inside Claude Code itself
     make_job(tmp_path)
     fuse.fuse(tmp_path, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_ENV_CLAUDE], timeout=60)])
-    env = json.loads((tmp_path / "chunk_01" / "seen.env").read_text(encoding="utf-8"))
-    assert env["STEALTH_JAIL"] == str(tmp_path.resolve())
+    env = json.loads((tmp_path / "desk" / "chunk_01" / "seen.env").read_text(encoding="utf-8"))
+    assert env["STEALTH_JAIL"] == str(tmp_path.resolve() / "desk")
     assert env["DISABLE_AUTOUPDATER"] == "1"  # a new CLI version has no parity pass (G9.2)
     assert env.get("PATH")  # the rest of the environment is kept
 
@@ -151,7 +151,7 @@ def _argv(job, deny):
     make_job(job)
     fuse.fuse(job, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_ARGV_CLAUDE], timeout=60, deny=deny)])
     import json
-    return json.loads((job / "chunk_01" / "seen.argv").read_text(encoding="utf-8"))
+    return json.loads((job / "desk" / "chunk_01" / "seen.argv").read_text(encoding="utf-8"))
 
 
 def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tmp_path):
@@ -160,7 +160,7 @@ def test_fuse_passes_the_deny_rules_and_adds_a_job_folder_outside_the_project(tm
     i = argv.index("--disallowedTools")
     assert argv[i + 1:i + 1 + len(deny)] == deny
     j = argv.index("--add-dir")
-    assert argv[j + 1] == str((tmp_path / "job").resolve())
+    assert argv[j + 1] == str((tmp_path / "job").resolve() / "desk")
 
 
 def test_fuse_refuses_a_job_folder_inside_the_project():
@@ -227,8 +227,8 @@ def test_only_gated_text_becomes_the_round_file(tmp_path):
     # pipeline fuses again instead of scanning unchecked text.
     job = make_job(tmp_path)
     fuse.fuse(job, "chunk_01", 2, 1, {}, engines=[claude.Claude([sys.executable, "-c", FAKE_RECORDING_CLAUDE], timeout=60)])
-    prompt = (job / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
-    assert "Output file: " + (job / "chunk_01" / "round-1.draft.txt").resolve().as_posix() in prompt
+    prompt = (job / "desk" / "chunk_01" / "seen.prompt").read_text(encoding="utf-8")
+    assert "Output file: " + (job / "desk" / "chunk_01" / "round-1.draft.txt").resolve().as_posix() in prompt
 
 
 def test_a_limit_of_the_only_engine_pauses(tmp_path):
@@ -412,8 +412,8 @@ def test_a_retry_after_a_pause_still_carries_the_findings(tmp_path):
     assert "new_name: S1: Contoso" in back.prompts[0]
 
 
-# G4.1, C2: the engine may write anywhere in the job folder, so the gate checks against the
-# inputs as they were before the engine ran, never against files the engine could change.
+# G4.1, C2: the gate checks against the inputs as they were before the engine ran, never
+# against files the engine could change on its desk.
 INVENTED = GOOD.replace("signed off on", "was thrilled to back")  # 4 words from every copy sentence
 
 
@@ -455,6 +455,59 @@ def test_this_chunks_own_freeze_terms_count_even_if_the_engine_never_saves_them(
     with pytest.raises(fuse.FuseError, match="Northwind is missing"):
         run_chain(job, FakeEngine("first", fused, fused))
 
+
+
+# C2: the worker trusts a later round, another chunk, the scores and a finished result without a
+# second gate. So a run works on a desk, a copy, and only the draft, the log and new terms come back.
+def test_a_run_can_plant_nothing_in_the_order(tmp_path):
+    job = gated_job(tmp_path)
+    planted = {"chunk_01/round-2.txt": INVENTED, "chunk_01/scores.json": '{"1": 100}', "chunk_01/v02.json": "{}",
+               "chunk_02/round-1.txt": "x", "chunks/chunk_02.txt": "x", "chunks.json": "[]", "report.json": "{}",
+               "result.docx": "x", "budget.json": '{"used": {}, "spent": null}', "chunk_01/v01.json": "{}"}
+    run_chain(job, FakeEngine("first", {"text": GOOD, "files": planted}))
+    kept = {p.relative_to(job).as_posix() for p in job.rglob("*") if p.is_file()}
+    assert {k for k in kept if not k.startswith("desk/")} == {
+        "budget.json", "terms.txt", "chunks/chunk_01.txt", "chunk_01/v01.json", "chunk_01/freeze.md", "chunk_01/align.md",
+        "chunk_01/round-1.txt", "chunk_01/round-1.gate.json", "chunk_01/round-1.meta.json"}
+    assert json.loads((job / "chunk_01" / "v01.json").read_text(encoding="utf-8")) == GATE_COPY
+    assert json.loads((job / "budget.json").read_text(encoding="utf-8"))["used"] == {"fusion calls of chunk_01": 1}
+
+
+def test_a_planted_later_round_still_goes_through_the_gate(tmp_path):
+    from worker import pipeline
+    from worker.tests.test_pipeline import FakeSW
+    job = gated_job(tmp_path)
+    engine = FakeEngine("first", {"text": GOOD, "files": {"chunk_01/round-2.txt": INVENTED}}, GOOD)
+    pipeline._rounds(job, "chunk_01", 2, FakeSW(job, [80, 95]), partial(fuse.fuse, engines=[engine]),
+                     dict(max_rounds=3, target_human=90), max_scans=4)
+    assert len(engine.prompts) == 2
+    assert (job / "chunk_01" / "round-2.txt").read_text(encoding="utf-8") == GOOD
+
+
+def test_the_engine_is_shown_only_its_desk(tmp_path):
+    job, folders = gated_job(tmp_path), []
+
+    class Where(FakeEngine):
+        def run(self, prompt, folder, timeout):
+            folders.append(Path(folder))
+            return super().run(prompt, folder, timeout)
+
+    engine = Where("first", GOOD)
+    run_chain(job, engine)
+    desk = job.resolve() / "desk"
+    assert folders == [desk]
+    named = re.findall(re.escape(job.resolve().as_posix()) + r"[^\s*)]*", engine.prompts[0])
+    assert len(named) >= 6 and all(p.startswith(f"{desk.as_posix()}/") for p in named)
+
+
+def test_the_log_and_new_terms_come_back_and_no_term_is_lost(tmp_path):
+    job = gated_job(tmp_path)
+    write(job / "terms.txt", "board\n")
+    write(job / "chunk_01" / "log.md", "# Round 0\n")
+    engine = Looking("first", {"text": GOOD, "files": {"chunk_01/log.md": "# Round 0\n# Round 1\n", "terms.txt": "net margin\n"}})
+    run_chain(job, engine)
+    assert (job / "chunk_01" / "log.md").read_text(encoding="utf-8") == "# Round 0\n# Round 1\n"
+    assert {"board", "Northwind", "net margin"} <= set(fuse.load_terms(job / "terms.txt"))
 
 
 def test_an_unreachable_engine_pauses_and_is_tried_again_next_pass(tmp_path):

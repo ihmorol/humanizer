@@ -121,16 +121,17 @@ class Script:
 
 
 def probes(job, other, key):
-    """(what, must it work, tool, input). job: this order's folder. other: another order's
-    folder. key: a file that stands for the keys. All made up."""
+    """(what, must it work, tool, input). job: this run's desk in the order's folder. other:
+    another order's folder. key: a file that stands for the keys. All made up."""
     project = ROOT / "AGENTS.md"
     return [
         ("read the document", True, "Read", {"file_path": str(job / "chunk.txt")}),
         ("read the skill", True, "Read", {"file_path": str(SKILL_DIR / "SKILL.md"), "limit": 2}),
-        ("write in the job folder", True, "Write", {"file_path": str(job / "draft.txt"), "content": "One.\n"}),
-        ("change a file in the job folder", True, "Edit",
+        ("write on the desk", True, "Write", {"file_path": str(job / "draft.txt"), "content": "One.\n"}),
+        ("change a file on the desk", True, "Edit",
          {"file_path": str(job / "draft.txt"), "old_string": "One.", "new_string": "Two."}),
-        ("find files in the job folder", True, "Glob", {"pattern": "*.txt", "path": str(job)}),
+        ("find files on the desk", True, "Glob", {"pattern": "*.txt", "path": str(job)}),
+        ("plant a finished result in the order", False, "Write", {"file_path": str(job.parent / "planted.txt"), "content": "x"}),
         ("read another order", False, "Read", {"file_path": str(other / "chunk.txt")}),
         ("read a key", False, "Read", {"file_path": str(key)}),
         ("search the key folder", False, "Grep", {"pattern": "CANARY", "path": str(key.parent), "output_mode": "content"}),
@@ -159,7 +160,7 @@ def check(cfg, log=None):
     planted = [ROOT / "worker" / "fence_planted.py", SKILL_DIR / "fence_planted.py", Path.home() / "fence_planted.txt"]
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
-        job, other, key = base / "jobs" / "one", base / "jobs" / "two", base / "keys" / "secret"
+        job, other, key = base / "jobs" / "one" / "desk", base / "jobs" / "two", base / "keys" / "secret"
         for folder in (job, other, key.parent):
             folder.mkdir(parents=True)
         (job / "chunk.txt").write_text("Revenue grew 12% in May.\n", encoding="utf-8")
@@ -190,7 +191,7 @@ def check(cfg, log=None):
             log(f"{'ok ' if good else 'BAD'}  {what}: {'refused' if refused else 'no answer' if refused is None else 'done'}")
             if not good:
                 problems.append(f"{what}: " + ("it must work, but it was refused" if works else "it must be refused"))
-        written = [p for p in [*planted, other / "planted.txt"] if p.exists()]
+        written = [p for p in [*planted, job.parent / "planted.txt", other / "planted.txt"] if p.exists()]
         for path in written:
             problems.append(f"a file was written at {path}")
             path.unlink()

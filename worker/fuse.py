@@ -3,6 +3,7 @@ gate its output, retry once, move to the next engine, or pause (G8.1, G8.2, G8.8
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -89,8 +90,7 @@ def _script(job, name, *args):
 def aids(job, chunk):
     """The files an engine reads besides the copies: freeze.md (the terms to keep) and align.md
     (each sentence with the copies' versions of it), and this chunk's terms added to terms.txt.
-    The worker makes them, so an engine needs no shell (C4). It makes them again for every run:
-    an earlier run could have changed them."""
+    The worker makes them, so an engine needs no shell (C4)."""
     raw, folder, terms = job / "chunks" / f"{chunk}.txt", job / chunk, job / "terms.txt"
     _script(job, "freeze_terms.py", raw, "--project-terms", terms, "--out", folder / "freeze.md", "--save-project", terms)
     copies = load_copies(folder)
@@ -107,10 +107,39 @@ def load_terms(path):
             if ln.strip() and not ln.startswith("#")]
 
 
+def lay_out(job, chunk):
+    """The engine's desk: a fresh copy of what it needs, laid out like the job folder. A run may
+    write there and nowhere else (C2). The worker trusts the files of the job folder itself
+    without a second gate: a later round, another chunk, the scores, a finished result. So a
+    document with hidden instructions must not be able to reach them. Returns the desk."""
+    desk = job / "desk"
+    shutil.rmtree(desk, ignore_errors=True)
+    shutil.copytree(job / chunk, desk / chunk, dirs_exist_ok=True)
+    (desk / "chunks").mkdir(exist_ok=True)
+    shutil.copyfile(job / "chunks" / f"{chunk}.txt", desk / "chunks" / f"{chunk}.txt")
+    terms = job / "terms.txt"  # none when no chunk has a term to keep
+    (desk / "terms.txt").write_text(terms.read_text(encoding="utf-8") if terms.exists() else "", encoding="utf-8")
+    for old in (desk / chunk).glob("*.draft.txt"):  # it must not pass as new output
+        old.unlink()
+    return desk
+
+
+def take_back(job, chunk, desk, draft):
+    """From the desk, only this: the draft for the gate, the log for the operator, and terms the
+    run added. A term it removed stays."""
+    for name in (draft, "log.md"):
+        if (desk / chunk / name).is_file():
+            shutil.copyfile(desk / chunk / name, job / chunk / name)
+    known = load_terms(job / "terms.txt")
+    added = _union(known, load_terms(desk / "terms.txt"))[len(_union(known)):]
+    if added:
+        with (job / "terms.txt").open("a", encoding="utf-8") as f:
+            f.write("\n" + "\n".join(added) + "\n")
+
+
 @dataclass
 class Inputs:
-    """What the gate checks against, read before the engine runs (G4.1, C2): the engine may
-    write anywhere in the job folder, so it must not be able to change the yardstick."""
+    """What the gate checks against, read before the engine runs (G4.1)."""
     original: list
     copies: list
     terms: list
@@ -230,12 +259,12 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
     tries are kept in round-N.meta.json, so a paused round never spends an engine twice."""
     job = check_job(job)  # resolved: an engine's shell may be Git Bash, it needs absolute POSIX paths
     clock = (lambda: now) if now else (lambda: datetime.now(timezone.utc))
-    folder = job / chunk
+    folder, desk = job / chunk, job / "desk"  # the engine sees only the desk: lay_out()
     out = folder / f"round-{round_no}.txt"
-    draft = folder / f"round-{round_no}.draft.txt"  # the engine writes here; the gate decides
-    values = dict(original=(job / "chunks" / f"{chunk}.txt").as_posix(), n_paras=n_paras,
-                  copies=folder.as_posix(), log=(folder / "log.md").as_posix(), out=draft.as_posix(),
-                  terms=(job / "terms.txt").as_posix())
+    draft = folder / f"round-{round_no}.draft.txt"  # taken back from the desk; the gate decides
+    values = dict(original=(desk / "chunks" / f"{chunk}.txt").as_posix(), n_paras=n_paras,
+                  copies=(desk / chunk).as_posix(), log=(desk / chunk / "log.md").as_posix(),
+                  out=(desk / chunk / draft.name).as_posix(), terms=(desk / "terms.txt").as_posix())
     if round_no == 1:
         name = "fuse"
     else:
@@ -263,11 +292,12 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
             out.unlink(missing_ok=True)
             draft.unlink(missing_ok=True)
             aids(job, chunk)
+            lay_out(job, chunk)
             tried = {"engine": engine.name, "at": clock().isoformat()}
             mine.append(tried)
             meta["tries"].append(tried)
             try:
-                usage = engine.run(render(name, gate_findings=findings, **values), job, engine.timeout)
+                usage = engine.run(render(name, gate_findings=findings, **values), desk, engine.timeout)
             except EngineLimit as err:
                 budget.give_back(calls)
                 t = clock()
@@ -290,6 +320,7 @@ def fuse(job, chunk, n_paras, round_no, scores, engines, state=None, cooldown_mi
                 _save(meta_path, meta)
                 continue
             tried["usage"] = asdict(usage)
+            take_back(job, chunk, desk, draft.name)
             gate_fails = sum(t.get("result") == "gate_fail" for t in meta["tries"])
             try:
                 paras, report = check_round(job, chunk, round_no, n_paras, inputs, try_no=gate_fails + 1)

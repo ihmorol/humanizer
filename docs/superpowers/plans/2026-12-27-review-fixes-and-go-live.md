@@ -91,6 +91,7 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 - [x] **Step 3: Run them and see them fail.**
 - [x] **Step 4: Implement.** The parity eval runs the same check first.
 - [x] **Step 5: Run all worker tests, commit.** `fix(worker): fence the engine off from personal settings, skills and the project folder`
+- [x] **Step 6: The desk (found while working on Task 4).** A run could write any file in the order's folder, and the worker trusts a later round, a score and a finished result without a second gate. Now each run gets a desk, a fresh copy, and only the draft, the log and new terms come back. `fix(worker): the engine works on its own desk, so nothing skips the gate`
 
 ### Task 2: The gate
 

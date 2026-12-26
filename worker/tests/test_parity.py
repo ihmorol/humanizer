@@ -229,11 +229,12 @@ class Writer:
         return self._version
 
     def run(self, prompt, job, timeout):
-        self.runs.append(Path(job).name)
+        case = Path(job).parent.name  # job: the engine's desk in the folder of the case
+        self.runs.append(case)
         if self.error:
             raise self.error
         out = re.search(r"Output file: (.+)", prompt).group(1).strip()
-        Path(out).write_text(self.texts[Path(job).name], encoding="utf-8")
+        Path(out).write_text(self.texts[case], encoding="utf-8")
         return Usage(self.name, self.model, self._version, 2.5, 1000, 200, 0.05)
 
 
