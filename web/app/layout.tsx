@@ -1,12 +1,28 @@
 import type { Metadata, Viewport } from "next";
-import { Anek_Bangla, IBM_Plex_Mono, Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
-const sans = Inter({ subsets: ["latin"], variable: "--font-inter" });
-// Draws the ৳ sign, which Inter lacks.
-const bangla = Anek_Bangla({ subsets: ["bengali"], variable: "--font-anek-bangla", preload: false });
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono", preload: false });
+// The fonts are in the repo, so a build needs no other site. Licence: app/fonts/OFL.txt.
+const sans = localFont({ src: "./fonts/inter-latin.woff2", weight: "100 900", variable: "--font-inter" });
+// Draws the ৳ sign and Bangla file names, which Inter lacks. The browser loads it only for these letters.
+const bangla = localFont({
+  src: "./fonts/anek-bangla-bengali.woff2",
+  weight: "100 800",
+  variable: "--font-anek-bangla",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+0964-0965, U+0980-09FE, U+200C-200D, U+20B9, U+25CC" }],
+});
+const mono = localFont({
+  src: [
+    { path: "./fonts/plex-mono-latin-400.woff2", weight: "400" },
+    { path: "./fonts/plex-mono-latin-500.woff2", weight: "500" },
+  ],
+  variable: "--font-plex-mono",
+  preload: false,
+  adjustFontFallback: false,
+});
 
 export const metadata: Metadata = {
   title: { default: SITE.name, template: `%s · ${SITE.name}` },

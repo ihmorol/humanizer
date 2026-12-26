@@ -14,7 +14,11 @@ const nextConfig: NextConfig = {
       ],
     },
   ],
+  // The development badge covers the account button in its default corner.
+  devIndicators: { position: "bottom-right" },
   turbopack: {
+    // This folder, also when a folder above it holds another project.
+    root: import.meta.dirname,
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

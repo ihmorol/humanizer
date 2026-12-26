@@ -133,7 +133,7 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 **Files:** `web/proxy.ts`, `web/next.config.ts`, `web/lib/`, `web/app/`, tests in `web/tests/`.
 
-- [ ] **Step 1: Without keys.** The site builds, every public page works, sign-in and ordering say that they open soon. Fonts come from the repo.
+- [x] **Step 1: Without keys.** The site builds, every public page works, sign-in and ordering say that they open soon. Fonts come from the repo.
 - [ ] **Step 2: Layout.** The order table follows its own width, and nothing is wider than a 320 px screen. The development button moves out of the way.
 - [ ] **Step 3: The operator.** Find any order by code, email or TrxID. Refund and correct a delivered order.
 - [ ] **Step 4: The customer.** The order page refreshes itself, the login page helps inside Facebook and Messenger, the contact link carries the order code, a shared link has a preview.

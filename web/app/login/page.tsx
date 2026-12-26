@@ -7,6 +7,7 @@ import { Approved, Mark } from "@/app/ui";
 import { getUser } from "@/lib/auth";
 import { safeNext } from "@/lib/paths";
 import { SITE } from "@/lib/site";
+import { publicKeys } from "@/lib/supabase/keys";
 import { GoogleButton } from "./google-button";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -29,15 +30,19 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
               Use your Google account. We only receive your name and email address.
             </p>
           </div>
-          <Suspense
-            fallback={
-              <button type="button" className="btn btn-lg w-full" disabled>
-                Continue with Google
-              </button>
-            }
-          >
-            <GoogleButton />
-          </Suspense>
+          {publicKeys() ? (
+            <Suspense
+              fallback={
+                <button type="button" className="btn btn-lg w-full" disabled>
+                  Continue with Google
+                </button>
+              }
+            >
+              <GoogleButton />
+            </Suspense>
+          ) : (
+            <p className="notice">Ordering opens soon, and you can sign in then. Please check back later.</p>
+          )}
           <p className="text-sm text-fg-3">
             By continuing you agree to the{" "}
             <Link href="/terms" className="link">
