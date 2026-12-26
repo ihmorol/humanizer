@@ -18,8 +18,8 @@ export function makeDocx(paragraphs: string[]): Uint8Array {
   });
 }
 
-/** A one-page PDF with one line of Helvetica text per string (ASCII only). */
-export function makePdf(lines: string[]): Uint8Array {
+/** A one-page PDF with one line of Helvetica text per string (ASCII only). locked: it asks for a password. */
+export function makePdf(lines: string[], { locked = false } = {}): Uint8Array {
   const content = lines.map((l, i) => `BT /F1 12 Tf 72 ${720 - i * 20} Td (${l}) Tj ET`).join("\n");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -28,6 +28,9 @@ export function makePdf(lines: string[]): Uint8Array {
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
+  // Any password check fails on these made-up keys, as it does for a PDF whose password nobody typed.
+  const key = `<${"5a".repeat(32)}>`;
+  if (locked) objects.push(`<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O ${key} /U ${key} >>`);
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];
   objects.forEach((o, i) => {
@@ -37,6 +40,7 @@ export function makePdf(lines: string[]): Uint8Array {
   const xref = pdf.length;
   pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   pdf += offsets.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("");
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  const lock = locked ? ` /Encrypt ${objects.length} 0 R /ID [<00> <00>]` : "";
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R${lock} >>\nstartxref\n${xref}\n%%EOF\n`;
   return new TextEncoder().encode(pdf);
 }

@@ -31,7 +31,7 @@ export const FAQ: FaqGroup[] = [
     items: [
       {
         q: "What can I send?",
-        a: `A DOCX, a PDF up to ${MAX_FILE_MB} MB, or pasted text. A PDF or pasted text comes back as a plain DOCX.`,
+        a: `A DOCX or a PDF up to ${MAX_FILE_MB} MB, or pasted text, in English. A DOCX comes back as it was. A PDF comes back as a new Word file with its headings, lists and simple tables, but not its exact look. We can’t read a scanned PDF or one with a password.`,
       },
       {
         q: "What kind of writing do you take?",

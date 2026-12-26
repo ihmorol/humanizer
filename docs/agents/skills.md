@@ -62,7 +62,7 @@ Its tests (`python -m unittest discover -s .claude/skills/stealth-humanizer/test
 | Review | `code-review`, `superpowers:requesting-code-review`, `simplify` | Review against this repo's guardrails, cite rule IDs |
 | Security | `security-review`, `backend-api-security:backend-security-coder` | G3 and G4, row-level security, signed URLs, the key stays on the worker |
 | DOCX files | `anthropic-skills:docx` | python-docx. Edit body paragraphs in place so styles survive (G6.5) |
-| PDF files | `anthropic-skills:pdf` | pypdf text extraction, then a plain DOCX |
+| PDF files | `anthropic-skills:pdf` | `worker/pdftext.py`: pypdf for the text and its place on the page, then a DOCX with headings, lists and tables |
 | Web app | `nextjs-app-router-patterns`, `fullstack-dev`, `database-design:postgresql`, `developer-essentials:auth-implementation-patterns` | `web/AGENTS.md`: read the Next.js docs in `node_modules` first, this is Next.js 16 |
 | App UI | `impeccable`, `web-design-guidelines` | `DESIGN.md` tokens and rules, `PRODUCT.md` |
 | Landing page (later) | `design-taste-frontend`, `high-end-visual-design`, `threejs-*`, `emil-design-eng`, `animate` | A separate spec first (out of scope today) |

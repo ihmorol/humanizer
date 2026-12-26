@@ -55,6 +55,9 @@ def gate_warnings(warnings):
     return "\n".join(lines)
 
 
+FROM_PDF = "Made from a PDF: compare the headings, lists and tables with the customer's file."
+
+
 def fresh(job):
     """A newly paid order, or one the operator sent back with Retry: every count starts again."""
     for name in ("budget.json", "stopped_since", "paused_since", "attempts.txt"):
@@ -175,6 +178,9 @@ def handle(db, order, job, make_sw, fuse, cfg):
     report = json.loads((job / "report.json").read_text(encoding="utf-8"))
     for row in report["chunks"]:
         row["checks"] = "\n".join(filter(None, [checks(job / row["chunk"] / "log.md"), gate_warnings(row.pop("warnings", []))]))
+    if order["kind"] == "pdf" and report["chunks"]:  # its layout was worked out from the page
+        first = report["chunks"][0]
+        first["checks"] = "\n".join(filter(None, [FROM_PDF, first["checks"]]))
     out = f"{order['user_id']}/{order['id']}.docx"
     db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
     if db.update_order(order["id"], "processing",

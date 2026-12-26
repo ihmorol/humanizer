@@ -31,7 +31,7 @@ def _save(path, data):
 
 def source_words(job):
     """Every word in the prepared document, kept paragraphs included."""
-    return sum(word_count(b["text"]) for b in _load(Path(job) / "blocks.json"))
+    return sum(word_count(b.get("lead", "") + b["text"]) for b in _load(Path(job) / "blocks.json"))
 
 
 def prepare(job, src, cfg):

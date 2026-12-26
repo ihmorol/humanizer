@@ -9,7 +9,7 @@ from worker import queue
 from worker.supa import SupaError
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.sw_driver import SWStop
-from worker.tests.sample import make_docx
+from worker.tests.sample import LONG, LONG2, make_docx, make_pdf
 from worker.tests.test_pipeline import FakeSW, fake_fuse
 
 CFG = dict(copies=5, target_human=90, max_rounds=3, chunk_target=900, chunk_max=1000)
@@ -79,6 +79,14 @@ def test_a_paid_order_reaches_review(tmp_path):
     assert db.files["outputs/u1/o1.docx"][:2] == b"PK"
     assert row["score"] == 95
     assert row["report"]["chunks"][0]["checks"] == ""
+
+
+def test_an_order_from_a_pdf_tells_the_operator_to_compare_the_layout(tmp_path):
+    pdf = make_pdf(tmp_path / "in.pdf", [[(72, 700, 11, False, LONG[:80]), (72, 686, 11, False, LONG[80:]), (72, 640, 11, False, LONG2)]])
+    db = FakeDB([order(1, kind="pdf", input_path="u1/in1.pdf")], {"inputs/u1/in1.pdf": pdf.read_bytes()})
+    assert queue.run_orders(db, tmp_path / "jobs", fake_sw(), fake_fuse, CFG, log=lambda m: None) == 1
+    checks = db.rows["o1"]["report"]["chunks"][0]["checks"]
+    assert checks.startswith("Made from a PDF: compare the headings, lists and tables with the customer's file.")
 
 
 @pytest.mark.parametrize("text", [

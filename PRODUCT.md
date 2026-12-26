@@ -21,7 +21,7 @@ Not a rewriting tool the customer runs: a done-for-you service. Each ~1,000-word
 
 ## Operating Context
 
-- Inputs: DOCX, PDF or pasted text. Output: DOCX with the original headings, tables and styles (PDF and text come back as a plain DOCX).
+- Inputs: DOCX, PDF or pasted text. Output: DOCX with the original headings, tables and styles (a PDF comes back as a new DOCX with its headings, lists and simple tables, text as a plain DOCX). English only.
 - Price per 1,000 words, counting every word, rounded up; prepaid; the admin sets it. Default limit 5,000 words per order.
 - Payment: bKash Send Money to the owner's number with the order code as reference, then the customer enters the TrxID; the operator confirms by hand.
 - Order states: awaiting payment → paid → processing → in review → delivered; failed orders are retried or refunded; refunds are full or partial, and neither gives a file.

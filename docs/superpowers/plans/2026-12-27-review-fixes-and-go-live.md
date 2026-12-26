@@ -105,10 +105,10 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 **Files:** modify `worker/docio.py`, `web/lib/words.ts`, `web/app/(app)/new/actions.ts`; create `worker/pdftext.py`, `worker/tests/test_pdftext.py`; tests in `worker/tests/test_docio.py`, `web/tests/words.test.ts`.
 
-- [ ] **Step 1: Write the failing tests:** control characters are dropped; a Windows text file is read; pasted text with one line per paragraph keeps its paragraphs, and a wrapped email joins its lines but not its sign-off; a PDF keeps headings, paragraphs and lists, across a page break too; a bold lead-in stays bold and the rest does not; an archive that unpacks too large is refused in the worker and on the site.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all tests, commit.** `fix: documents keep their paragraphs and their formatting`
+- [x] **Step 1: Write the failing tests:** control characters are dropped; a Windows text file is read; pasted text with one line per paragraph keeps its paragraphs, and a wrapped email joins its lines but not its sign-off; a PDF keeps headings, paragraphs and lists, across a page break too; a bold lead-in stays bold and the rest does not; an archive that unpacks too large is refused in the worker and on the site; the site refuses a locked or scanned PDF, text that is not English and a file with nothing to rewrite before anyone pays; a typed list number stays in place.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** The PDF reader was tried on files from LibreOffice, Chrome and TeX.
+- [x] **Step 4: Run all tests, commit.** `fix: documents keep their paragraphs and their formatting`
 
 ### Task 4: The queue
 

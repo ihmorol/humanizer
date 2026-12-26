@@ -58,8 +58,9 @@ async function OrderForm() {
           <dd className="text-fg">bKash, after you see the price</dd>
         </dl>
         <p className="border-t border-line pt-4 text-fg-3">
-          Every word counts, headings and tables included. A DOCX comes back with its headings, tables and styles; a
-          PDF or pasted text comes back as a plain DOCX.
+          Every word counts, headings and tables included. A DOCX comes back with its headings, tables and styles. A
+          PDF comes back as a new Word file with its headings, lists and simple tables, but not its exact look. So
+          send the Word file if you have it.
         </p>
       </aside>
     </div>

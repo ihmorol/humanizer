@@ -10,7 +10,7 @@ import { quote } from "@/lib/orders";
 import { isOwnInputPath } from "@/lib/paths";
 import { getSettings } from "@/lib/settings";
 import { adminClient, queuedWords } from "@/lib/supabase/admin";
-import { countWords, extractText, type Kind } from "@/lib/words";
+import { readDocument, UnreadableFile, type Kind } from "@/lib/words";
 
 type Failed = { error: string };
 
@@ -66,9 +66,10 @@ async function createOrder(user: User, kind: Kind, filename: string, path: strin
   };
   let words: number;
   try {
-    words = countWords(await extractText(bytes, kind));
-  } catch {
-    return fail("We couldn’t read this file. Save it again as .docx or .pdf and retry.");
+    words = await readDocument(bytes, kind);
+  } catch (err) {
+    if (err instanceof UnreadableFile) return fail(err.message);
+    throw err;
   }
   // ponytail: two customers who order in the same second can both get the last room. The queue
   // is then one order over the limit. Lock the settings row in a database function if that hurts.

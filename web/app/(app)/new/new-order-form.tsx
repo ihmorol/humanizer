@@ -98,9 +98,9 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
               <FileUp width={20} height={20} />
             </span>
             <p className="max-w-full truncate rounded bg-page px-2 text-base font-semibold text-fg">{fileName ?? "Choose a file or drop it here"}</p>
-            <p className="rounded bg-page px-2 text-sm text-fg-3">.docx or .pdf, up to {MAX_FILE_MB} MB</p>
+            <p className="rounded bg-page px-2 text-sm text-fg-3">.docx or .pdf in English, up to {MAX_FILE_MB} MB</p>
             <label htmlFor="file" className="sr-only">
-              Document, .docx or .pdf, up to {MAX_FILE_MB} MB
+              Document in English, .docx or .pdf, up to {MAX_FILE_MB} MB
             </label>
             <input
               id="file"
