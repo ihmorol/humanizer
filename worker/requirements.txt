@@ -1,5 +1,9 @@
 # Exact versions: this PC holds keys and customer files, so nothing new comes in by itself.
 # Dependabot opens a pull request for each new one.
+# anthropic: a new version turns the claude-api engine off until the parity eval passes again (G9.2),
+# so Dependabot does not propose one. httpx2 is the web client inside it.
+anthropic==2.23.0
+httpx2==2.18.1
 python-docx==1.2.0
 pypdf[crypto]==7.4.2
 playwright==1.66.1

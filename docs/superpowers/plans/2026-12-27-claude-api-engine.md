@@ -73,10 +73,10 @@ The docs are on platform.claude.com, read on 2026-12-27. The try was the real pa
 
 **Interfaces:** `call(key, url, request)` returns `{"answer": {"model", "stop", "category", "text", "input_tokens", "output_tokens"}}` or `{"failed": {...}}`. A failure holds `status`, `type`, `code` and `retry_after`, or the class name of an exception under `lost` or `crash`. As a program it reads the three arguments as one JSON object from stdin and prints the result as one JSON object.
 
-- [ ] **Step 1: Write the failing tests:** a whole answer comes back with its tokens; each stop reason comes back as it is; a stream that ends in the middle or before its start is a lost connection; every error comes back with its status, type, code and `retry-after`, in the middle of a stream too; a redirect is not followed; one call is one request, also after an error; the request goes out as it came in; no sentence of an error and no key comes out.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests, commit.** `feat(worker): one call of the Claude API in a program of its own`
+- [x] **Step 1: Write the failing tests:** a whole answer comes back with its tokens; each stop reason comes back as it is; a stream that ends in the middle or before its start is a lost connection; every error comes back with its status, type, code and `retry-after`, in the middle of a stream too; a redirect is not followed; one call is one request, also after an error; the request goes out as it came in; no sentence of an error and no key comes out.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests, commit.** `feat(worker): one call of the Claude API in a program of its own`
 
 ### Task 2: The request, the desk and the version
 
