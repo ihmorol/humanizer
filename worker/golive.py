@@ -233,6 +233,7 @@ class GoLive:
         if self.memory.exists():
             self.state.update(json.loads(self.memory.read_text(encoding="utf-8")))
         self.results = {}
+        self.old_keys = []
 
     # --- Small things that every step uses ---
 
@@ -369,6 +370,7 @@ class GoLive:
         self.address = f"https://{self.ref}.supabase.co"
         self.public, self.site_key, worker_key = self.manage.keys(self.ref, "humanizer_web", "humanizer_worker")
         self.secrets |= {self.site_key, worker_key}
+        self.old_keys = self.manage.unused
         self.settings(supabase_url=self.address)
         self.keep("secret_key_file", "Supabase secret key", worker_key)
         client = "" if self.form["google_client_id"] else f". The redirect address for your Google client: {self.callback()}"
@@ -531,6 +533,9 @@ class GoLive:
         if self.form["supabase_token"] or self.form["vercel_token"]:
             self.say(f"- Delete the two tokens, because they can do anything in your accounts: {Management.tokens} and {Vercel.tokens}. "
                      "Then empty their lines in the form. The service does not need them.")
+        if self.old_keys:
+            self.say(f"- The service does not use these Supabase secret keys any more: {', '.join(self.old_keys)}. "
+                     f"When nothing else of yours needs them, delete them: {self.manage.keys_page.format(self.ref)}")
 
 
 def main(argv=None):

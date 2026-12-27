@@ -253,6 +253,16 @@ def test_the_tokens_can_go_after_the_service_is_up(place):
     assert place.cloud.calls == [] and place.snapshot() == before
 
 
+def test_an_old_secret_key_is_named_when_the_service_is_up(place):
+    """A site that was set up by hand had a key of its own, and every preview build could read it."""
+    assert "secret keys any more" not in "\n".join(place.fill().printed)
+    place.cloud.keys.append({"name": "default", "type": "secret", "api_key": "sb_secret_default_" + "s" * 24})
+    place.go()
+    said = "\n".join(place.printed)
+    assert f"does not use these Supabase secret keys any more: default. " in said
+    assert f"https://supabase.com/dashboard/project/{REF}/settings/api-keys" in said
+
+
 def test_a_later_version_with_a_new_database_file_asks_for_the_token_again(place, tmp_path):
     place.fill().go()
     place.fill(supabase_token="", vercel_token="")

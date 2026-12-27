@@ -79,6 +79,7 @@ class Management(_Api):
     """Supabase: one project's keys, database and sign-in."""
     name, field, base = "Supabase", "supabase_token", "https://api.supabase.com"
     tokens = "https://supabase.com/dashboard/account/tokens"
+    keys_page = "https://supabase.com/dashboard/project/{}/settings/api-keys"
 
     def project(self, ref=""):
         """The project from the form, or the only one there is. It must be running."""
@@ -100,16 +101,18 @@ class Management(_Api):
         return project
 
     def keys(self, ref, *names):
-        """[the public key, then one secret key for each name]. A missing one is made."""
+        """[the public key, then one secret key for each name]. A missing one is made. The names of
+        the other secret keys go in self.unused."""
         path = f"/v1/projects/{ref}/api-keys"
         have = self.call("GET", path, reveal="true")
+        self.unused = [k["name"] for k in have if k.get("type") == "secret" and k["name"] not in names]
 
         def key(kind, name=None):
             found = next((k for k in have if k.get("type") == kind and name in (None, k["name"])), None)
             found = found or self.call("POST", path, {"type": kind, "name": name or "humanizer_public"}, reveal="true")
             if not re.fullmatch(rf"sb_{kind}_[\w\-]{{16,}}", found.get("api_key") or ""):
                 raise CloudError(f"Supabase did not show the key {found['name']}. Delete it at "
-                                 f"https://supabase.com/dashboard/project/{ref}/settings/api-keys and run this command again")
+                                 f"{self.keys_page.format(ref)} and run this command again")
             return found["api_key"]
         return [key("publishable"), *(key("secret", name) for name in names)]
 
@@ -228,13 +231,19 @@ class Vercel(_Api):
         return "https://" + (wanted or sorted(names, key=lambda n: (n.endswith(".vercel.app"), len(n)))[0])
 
     def set_env(self, project, values, secret=()):
-        """The keys of the live site only: a preview of a branch gets none."""
+        """The keys of the live site only. A preview builds the code of a branch, also a new package
+        from Dependabot, so it gets none, and one that was set by hand for all of them is taken back."""
         have = {e["key"]: e for e in self._in(project, "GET", f"/v10/projects/{project['id']}/env")["envs"]
                 if "production" in (e.get("target") or [])}
         new = [k for k in values if k not in have]
-        for key in values:
-            if key in have and not (have[key]["type"] == "plain" and have[key]["value"] == values[key]):
-                self._in(project, "PATCH", f"/v9/projects/{project['id']}/env/{have[key]['id']}", {"value": values[key]})
+        for key, old in have.items():
+            if key not in values:
+                continue
+            change = {} if old["type"] == "plain" and old["value"] == values[key] else {"value": values[key]}
+            if old["target"] not in ("production", ["production"]):
+                change["target"] = ["production"]
+            if change:
+                self._in(project, "PATCH", f"/v9/projects/{project['id']}/env/{old['id']}", change)
         if new:
             answer = self._in(project, "POST", f"/v10/projects/{project['id']}/env", [
                 {"key": k, "value": values[k], "type": "sensitive" if k in secret else "plain", "target": ["production"]} for k in new])

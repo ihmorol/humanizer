@@ -49,6 +49,7 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 29. The free Supabase plan makes no backups, and who paid what stands nowhere else. (9)
 30. The development server prints the text that somebody pastes into an order, against G2.2. (9)
 31. Some worker tests used the default folders. On the worker PC these are the live ones. (9)
+32. A site key that was once set by hand for all environments stays open to every preview build, also of a branch from Dependabot with a new package. Go-live changed only its value. (9)
 
 **The operator and the customer miss something**
 20. The operator can't find an order after it is delivered, so an early deletion, a refund or a correction is not possible then. (5, 6)

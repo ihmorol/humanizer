@@ -16,6 +16,7 @@ git log --oneline -8 origin/main
 | Plan 5: launch readiness | `main`, PR 20 | Merged |
 | Plan 6: review fixes and one-command go-live | `feat/review-fixes-and-go-live` | Done, in a pull request |
 | Plan 4, Tasks 0, 7, 8: Codex and OpenCode | not started | Not needed to open |
+| The site | https://humanizer-chi-plum.vercel.app | Online. Vercel builds it from `main` by itself, and each branch gets a private preview. Ordering is closed until go-live opens it. |
 
 Everything a person must do is in `docs/go-live.md`. Only the owner merges, or asks for a merge in the chat (G10.4). Only the owner runs `worker/golive.py` with real keys (G3.4).
 

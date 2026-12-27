@@ -70,6 +70,12 @@ def test_the_site_and_the_worker_get_their_own_secret_key(cloud, supabase):
     assert len(cloud.made("POST", "/api-keys")) == 2
 
 
+def test_the_secret_keys_that_the_service_does_not_use_are_known(cloud, supabase):
+    cloud.keys.append({"name": "default", "type": "secret", "api_key": "sb_secret_default_" + "s" * 24})
+    supabase.keys(REF, "humanizer_web", "humanizer_worker")
+    assert supabase.unused == ["default"]
+
+
 def test_a_key_that_is_not_shown_whole_is_not_used(cloud, supabase):
     cloud.keys.append({"name": "humanizer_web", "type": "secret", "api_key": "sb_secret_abc····"})
     with pytest.raises(CloudError, match="humanizer_web.*Delete it"):
@@ -177,6 +183,19 @@ def test_the_keys_go_to_production_only_and_the_secret_one_is_sensitive(cloud, v
     cloud.calls.clear()
     vercel.set_env(project, ENV, secret=["SUPABASE_SECRET_KEY"])
     assert cloud.made("POST", "/env") == [] and cloud.made("PATCH", "/env/") == [{"value": "sb_secret_x"}]
+
+
+def test_keys_that_were_set_by_hand_become_keys_of_the_live_site_only(cloud, vercel):
+    """A preview builds the code of a branch, also a new package from Dependabot, so it gets no key."""
+    project, url = vercel.project(REPO), ENV["NEXT_PUBLIC_SUPABASE_URL"]
+    cloud.env = [{"id": "env_0", "key": "NEXT_PUBLIC_SUPABASE_URL", "type": "plain", "value": url,
+                  "target": ["production", "preview", "development"]},
+                 {"id": "env_1", "key": "SUPABASE_SECRET_KEY", "type": "encrypted", "value": "old", "target": ["preview", "production"]}]
+    vercel.set_env(project, ENV, secret=["SUPABASE_SECRET_KEY"])
+    assert {e["key"]: (e["value"], e["target"]) for e in cloud.env} == {k: (v, ["production"]) for k, v in ENV.items()}
+    cloud.calls.clear()
+    vercel.set_env(project, ENV, secret=["SUPABASE_SECRET_KEY"])
+    assert cloud.made("PATCH", "/env/") == [{"value": "sb_secret_x"}]
 
 
 def test_a_refused_key_is_an_error(cloud, vercel):

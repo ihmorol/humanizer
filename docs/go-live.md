@@ -19,8 +19,8 @@ These need your decision, so no agent made it for you.
 
 ## 2. Put the code on `main`
 
-1. Merge the pull request of the branch `feat/review-fixes-and-go-live`, when its checks are green. The site is built from `main`, so the command stops when this PC and `main` are different.
-2. On the worker PC, in the project folder: `git switch main && git pull`.
+1. Merge the pull request of the branch `feat/review-fixes-and-go-live`, when its checks are green. Vercel builds your site from `main` by itself, so the new pages are online a few minutes later. Ordering stays closed there until the command opens it. Run the command soon after the merge, because the order pages need the new database file.
+2. On the worker PC, in the project folder: `git switch main && git pull`. The command stops when this PC and `main` are different.
 3. In GitHub, Settings, Rules, `protect-main`: also require the check `web`.
 
 ## 3. Run the command
@@ -53,7 +53,7 @@ What you need for the form:
 What it changes in your accounts:
 
 - **Supabase:** makes two secret keys (`humanizer_web` for the site, `humanizer_worker` for this PC), runs the database files that are missing, adds you as the admin, and makes Google the only way to sign in.
-- **Vercel:** finds or makes the project of this repo, sets four variables and builds `main`.
+- **Vercel:** finds or makes the project of this repo, sets four variables and builds `main`. The variables are for the live site only. When you once set them for the previews too, it takes them away there, because a preview builds code that nobody has checked yet.
 - **This PC:** packages in `.venv`, settings in `worker/config.toml`, key files in `~/.humanizer`, an own copy of Claude Code for the worker, and two timers.
 - **GitHub:** the variable `SITE_URL`. With it GitHub looks at the site once an hour and emails you when something is wrong.
 
@@ -64,7 +64,7 @@ Ordering opens as the last step, after the quality check passed.
 1. Humanize one real document of your own and read it next to the original: `.venv/bin/python -m worker.run_local input.docx --job ~/humanizer-jobs/test-1`.
 2. Order something small from a second Google account. Pay it with real bKash, and take it to the download. Check that this account can't open `/admin` and sees only its own order.
 3. Keep the quality record: put `worker/evals` on a branch, commit it, and merge its pull request.
-4. Delete the Supabase token and the Vercel token, because they can do anything in your accounts. The service does not need them. Then empty their two lines in the form.
+4. Delete the Supabase token and the Vercel token, because they can do anything in your accounts. The service does not need them. Then empty their two lines in the form. When the command names old Supabase secret keys, delete these too.
 5. Tell your first customers.
 
 To stop taking orders at any time: `/admin/settings`, "Pause new orders". Paid orders go on.
