@@ -2,6 +2,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -137,6 +138,15 @@ def test_input_paths_pages_past_1000(server):
     assert len(paths) == 1001
     assert len(server.calls) == 2
     assert "offset=1000" in server.calls[1].path and "order=id.asc" in server.calls[1].path
+
+
+def test_the_records_are_every_order_and_nothing_of_a_document(server):
+    server.replies.append((200, json.dumps([{"id": f"o{i}"} for i in range(1000)]).encode()))
+    server.replies.append((200, json.dumps([{"id": "last"}]).encode()))
+    assert len(Supabase(server.url, "k").records()) == 1001
+    asked = set(parse_qs(urlsplit(server.calls[0].path).query)["select"][0].split(","))
+    assert asked >= {"id", "created_at", "email", "words", "price_bdt", "status", "trx_id", "paid_at", "refund_bdt"}
+    assert not asked & {"*", "filename", "report", "fail_reason", "pause_reason", "input_path", "output_path"}
 
 
 def test_notices_and_the_heartbeat(server):

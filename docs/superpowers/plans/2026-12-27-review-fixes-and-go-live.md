@@ -46,6 +46,9 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 26. A Word file with most of its words in tables, or in paragraphs with tracked changes, comments or links, is charged in full and comes back nearly unchanged. Nobody says so before the payment. (9)
 27. With a personal Claude plan, Anthropic can keep a customer's text for 5 years and train on it, if one setting is on. Nobody asks the owner about it. (9)
 28. The worker sent a new Supabase secret key as a Bearer token too, and Supabase says never to do that. (8)
+29. The free Supabase plan makes no backups, and who paid what stands nowhere else. (9)
+30. The development server prints the text that somebody pastes into an order, against G2.2. (9)
+31. Some worker tests used the default folders. On the worker PC these are the live ones. (9)
 
 **The operator and the customer miss something**
 20. The operator can't find an order after it is delivered, so an early deletion, a refund or a correction is not possible then. (5, 6)
@@ -164,8 +167,8 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 ### Task 9: Docs and the last check
 
-- [ ] **Step 1:** Rewrite `docs/go-live.md`. Update `docs/SPEC.md`, `docs/agents/guardrails.md`, `docs/handoff.md`, `AGENTS.md`, `web/README.md` and `DESIGN.md` where they changed.
-- [ ] **Step 2:** One full order on the local copy in a browser, on the new code: DOCX, PDF and pasted text.
+- [x] **Step 1:** Rewrite `docs/go-live.md`. Update `docs/SPEC.md`, `docs/agents/guardrails.md`, `docs/handoff.md`, `AGENTS.md`, `web/README.md` and `DESIGN.md` where they changed.
+- [x] **Step 2:** One full order on the local copy in a browser, on the new code: DOCX, PDF and pasted text.
 - [ ] **Step 3:** Review the whole branch against the guardrails and fix what is found.
 - [ ] **Step 4:** Run every suite, lint, types and build. Open a draft PR.
 

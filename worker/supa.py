@@ -10,6 +10,10 @@ import urllib.parse
 import urllib.request
 
 
+# An order without what names or quotes the document (G2.3): what we keep for our accounts.
+RECORD = ("id", "created_at", "email", "words", "price_bdt", "status", "score", "trx_id", "paid_at", "delivered_at", "refund_bdt")
+
+
 class SupaError(RuntimeError):
     """status: the HTTP code, or None for a transport error (unreachable, timeout)."""
 
@@ -92,15 +96,21 @@ class Supabase:
         """The worker ran: the admin pages show when."""
         self._call("PATCH", "/rest/v1/worker_seen?id=is.true", {"seen_at": when_iso})
 
-    def input_paths(self):
-        out, offset = set(), 0
+    def _every_order(self, *columns):
+        out, offset = [], 0
         while True:
-            q = urllib.parse.urlencode({"select": "input_path", "order": "id.asc", "limit": 1000, "offset": offset})
+            q = urllib.parse.urlencode({"select": ",".join(columns), "order": "id.asc", "limit": 1000, "offset": offset})
             page = self._call("GET", f"/rest/v1/orders?{q}")
-            out |= {r["input_path"] for r in page}
+            out += page
             if len(page) < 1000:
                 return out
             offset += 1000
+
+    def input_paths(self):
+        return {r["input_path"] for r in self._every_order("input_path")}
+
+    def records(self):
+        return self._every_order(*RECORD)
 
     def download(self, bucket, path):
         return self._call("GET", f"/storage/v1/object/{bucket}/{_q(path)}", raw=True)

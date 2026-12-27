@@ -94,6 +94,7 @@ A customer writes to you: find the order at `/admin` by its code, the email or t
 - After a restart, sign in once. To send the emails before that too: `loginctl enable-linger`.
 - Is it running? `systemctl --user list-timers 'humanizer-*'`. The logs are `worker.log` and `mail.log` in `~/.humanizer`.
 - Turn it off: `.venv/bin/python -m worker.schedule --remove`. Turn it on: the same without `--remove`.
+- **Your accounts.** Once a day the worker saves a list of all orders in `~/humanizer-jobs/records`: the date, the email, the price, the TrxID and the refund. It opens in a spreadsheet, and the last 30 lists stay. No document is in it.
 - **A newer Claude Code.** The worker keeps its own copy, because a new version must pass the quality check first. To take a new version, delete the file in `~/.humanizer/claude`, then run the command of part 3. Orders wait until the check has passed.
 - **Another PC.** Only one PC may run the worker. Turn it off on the old one. On the new one clone the repo, copy `~/.humanizer/keys.toml` and `~/humanizer-jobs` there, put new tokens in the form, and run the command. Then log in to StealthWriter there.
 
@@ -110,5 +111,6 @@ A customer writes to you: find the order at `/admin` by its code, the email or t
 - The Supabase call that runs our database files is marked as experimental by Supabase. If it is gone one day, run the files in the SQL editor by hand, oldest first (`web/README.md`).
 - About 5,000 words a day on the $20 StealthWriter plan. More needs a bigger plan, not a second account.
 - When Claude's limit is reached, orders wait. Codex and OpenCode as second engines are planned (Plan 4) and not built.
+- The free Supabase plan makes no backups. The daily list keeps who paid what, but it can't bring the database back. The Pro plan keeps the backups of the last 7 days.
 - A free Supabase project is paused after a week without use. The worker and the hourly look use it all the time, so this happens only when both stand still. The command starts it again.
 - GitHub turns the hourly look off after 60 days without a change in the repo. Turn it on again under Actions, "Watch the live site".

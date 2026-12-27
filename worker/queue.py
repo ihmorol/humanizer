@@ -6,6 +6,7 @@ worker/schedule.py runs a pass every 15 minutes, on Linux and on Windows. One
 worker at a time; an order stopped half way resumes on the next pass.
 """
 import argparse
+import csv
 import json
 import re
 import shutil
@@ -19,7 +20,7 @@ from worker import ROOT, load_config, pipeline, private_folder, read_secret
 from worker.budget import Budget, BudgetPause
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.fuse import FuseError, check_job, fuser
-from worker.supa import Supabase, SupaError
+from worker.supa import RECORD, Supabase, SupaError
 from worker.sw_driver import NoDesktop, Rest, StealthWriter, SWStop, WhenNeeded
 
 EXT = {"docx": "docx", "pdf": "pdf", "text": "txt"}
@@ -326,6 +327,30 @@ def sweep(db, jobs_dir, days, now=None, log=print):
     return len(expired)
 
 
+RECORDS_KEPT = 30
+
+
+def save_records(db, jobs_dir, now):
+    """Once a day a list of all orders, for our accounts: the free Supabase plan makes no backups,
+    and who paid what stands nowhere else. Nothing of a document is in it. An old list is never
+    changed, so orders that are lost in the database are still in yesterday's list."""
+    folder = Path(jobs_dir) / "records"
+    today = folder / f"{now:%Y-%m-%d}.csv"
+    if today.exists():
+        return
+    rows = db.records()
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = today.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8-sig", newline="") as f:
+        out = csv.DictWriter(f, RECORD)
+        out.writeheader()
+        # A customer chose the email address: a spreadsheet must not read it as a formula.
+        out.writerows({k: f"'{v}" if str(v)[:1] in "=+-@" and v else v for k, v in row.items()} for row in rows)
+    tmp.replace(today)
+    for old in sorted(folder.glob("*.csv"))[:-RECORDS_KEPT]:
+        old.unlink()
+
+
 LOCK_PORT = 8764  # holding this port is the lock: the OS frees it if the worker crashes
 
 
@@ -351,6 +376,10 @@ def one_pass(cfg, make_sw, make_fuse, port):
         except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
             print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
             cleaned = 0
+        try:
+            save_records(db, cfg["jobs_dir"], datetime.now(timezone.utc))
+        except Exception as err:  # noqa: BLE001 - tried again next pass; orders must still run
+            print(f"the list of orders was not saved, tried again next pass: {type(err).__name__}: {err}")
         try:
             fuse_fn = make_fuse()
         except FuseError as err:  # paid orders wait for a cleared engine

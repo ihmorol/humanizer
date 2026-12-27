@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 import socket
@@ -8,7 +9,7 @@ import pytest
 
 from worker import queue
 from worker.budget import BudgetPause
-from worker.supa import SupaError
+from worker.supa import RECORD, SupaError
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.sw_driver import NoDesktop, Rest, SWStop
 from worker.tests.sample import LONG, LONG2, make_docx, make_pdf
@@ -56,6 +57,9 @@ class FakeDB:
 
     def seen(self, when_iso):
         self.seen_at.append(when_iso)
+
+    def records(self):
+        return [{k: o.get(k) for k in RECORD} for o in self.rows.values()]
 
 
 def docx_bytes(tmp_path, name="in.docx"):
@@ -550,6 +554,54 @@ def test_a_failed_look_for_uploads_is_done_again_next_pass(tmp_path):
     assert set(db.objects) == set()
 
 
+def saved(folder):
+    """The lists of orders on this PC: {file name: rows}."""
+    out = {}
+    for path in sorted(folder.iterdir()):
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            out[path.name] = list(csv.DictReader(f))
+    return out
+
+
+def test_once_a_day_a_list_of_all_orders_is_saved_on_this_pc(tmp_path):
+    # The free Supabase plan makes no backups, and who paid what stands nowhere else.
+    db = FakeDB([order(1, status="delivered", email="a@example.com", price_bdt=1000, trx_id="9AB3CD45EF"),
+                 order(2, status="refunded", email="b@example.com", price_bdt=500, trx_id="8AB3CD45EF", refund_bdt=500)])
+    queue.save_records(db, tmp_path, NOW)
+    lists = saved(tmp_path / "records")
+    assert list(lists) == ["2026-12-30.csv"]
+    first, second = lists["2026-12-30.csv"]
+    assert (first["id"], first["email"], first["price_bdt"], first["trx_id"], first["refund_bdt"]) == \
+        ("o1", "a@example.com", "1000", "9AB3CD45EF", "")
+    assert (second["status"], second["refund_bdt"]) == ("refunded", "500")
+    db.rows.clear()  # the database is lost: the next list is empty, and the earlier one is still there
+    queue.save_records(db, tmp_path, NOW + timedelta(hours=1))
+    assert len(saved(tmp_path / "records")["2026-12-30.csv"]) == 2
+    queue.save_records(db, tmp_path, NOW + timedelta(days=1))
+    assert {name: len(rows) for name, rows in saved(tmp_path / "records").items()} == {"2026-12-30.csv": 2, "2026-12-31.csv": 0}
+
+
+def test_the_lists_of_the_last_30_days_stay(tmp_path):
+    for day in range(33):
+        queue.save_records(FakeDB([order(1)]), tmp_path, NOW + timedelta(days=day))
+    names = list(saved(tmp_path / "records"))
+    assert len(names) == 30 and names[0] == "2027-01-02.csv" and names[-1] == "2027-01-31.csv"
+
+
+def test_a_spreadsheet_runs_nothing_from_the_list(tmp_path):
+    queue.save_records(FakeDB([order(1, email="=1+1@example.com")]), tmp_path, NOW)
+    [row] = saved(tmp_path / "records")["2026-12-30.csv"]
+    assert row["email"] == "'=1+1@example.com"
+
+
+def test_a_list_that_could_not_be_read_leaves_no_file(tmp_path):
+    db = FakeDB([order(1)])
+    db.records = lambda: (_ for _ in ()).throw(SupaError("down", 503))
+    with pytest.raises(SupaError):
+        queue.save_records(db, tmp_path, NOW)
+    assert not list(tmp_path.rglob("*.csv"))
+
+
 def test_sweep_after_a_crash_is_retried_and_idempotent(tmp_path):
     """Files removed but files_deleted_at not set: the next pass finishes the job."""
     old = order(1, status="delivered", created_at="2026-12-10T00:00:00+00:00")
@@ -596,6 +648,23 @@ def test_a_sweep_failure_is_logged_and_orders_still_run(tmp_path, monkeypatch, c
     assert ran == [1]
     out = capsys.readouterr().out
     assert "Traceback" in out and "boom" in out
+
+@pytest.mark.parametrize("records_work", [True, False])
+def test_the_daily_list_never_stops_the_orders(tmp_path, monkeypatch, capsys, records_work):
+    cfg, ran, db = tmp_path / "c.toml", [], FakeDB([order(1)])
+    cfg.write_text(f'supabase_url = "https://x.supabase.co"\njobs_dir = "{(tmp_path / "jobs").as_posix()}"\n', encoding="utf-8")
+    if not records_work:
+        db.records = lambda: (_ for _ in ()).throw(SupaError("GET /rest/v1/orders -> 500: boom", status=500))
+    monkeypatch.setattr(queue, "LOCK_PORT", 0)
+    monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: db)
+    monkeypatch.setattr(queue, "sweep", lambda *a, **k: 0)
+    monkeypatch.setattr(queue, "fuser", lambda cfg: None)
+    monkeypatch.setattr(queue, "run_orders", lambda *a, **k: ran.append(1) or 0)
+    assert queue.main(["--config", str(cfg)]) == 0
+    assert ran == [1]
+    assert len(list((tmp_path / "jobs").glob("records/*.csv"))) == records_work
+    assert ("list of orders was not saved" in capsys.readouterr().out) is not records_work
 
 
 def test_main_runs_no_order_without_a_cleared_engine(tmp_path, monkeypatch, capsys):
