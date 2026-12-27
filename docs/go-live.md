@@ -38,7 +38,7 @@ The first run writes a form for your keys, `~/.humanizer/keys.toml`. Only you ca
 
 On Windows the command is `python -m worker.golive`.
 
-What you need for the form:
+What you need for the form. Your site was set up by hand once, so use what you have: the same Supabase project, the same Google client and the same Vercel project. If Google no longer shows the secret of that client, add a new secret to it.
 
 | Part | What to get |
 |---|---|
