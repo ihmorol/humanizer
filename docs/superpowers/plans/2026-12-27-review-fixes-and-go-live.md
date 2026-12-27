@@ -169,8 +169,8 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 - [x] **Step 1:** Rewrite `docs/go-live.md`. Update `docs/SPEC.md`, `docs/agents/guardrails.md`, `docs/handoff.md`, `AGENTS.md`, `web/README.md` and `DESIGN.md` where they changed.
 - [x] **Step 2:** One full order on the local copy in a browser, on the new code: DOCX, PDF and pasted text.
-- [ ] **Step 3:** Review the whole branch against the guardrails and fix what is found.
-- [ ] **Step 4:** Run every suite, lint, types and build. Open a draft PR.
+- [x] **Step 3:** Review the whole branch against the guardrails and fix what is found.
+- [x] **Step 4:** Run every suite, lint, types and build. Open a draft PR.
 
 ---
 
