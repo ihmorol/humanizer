@@ -43,4 +43,4 @@ It needs Python with the worker's packages. In the project folder: `python3 -m v
 7. **The hourly look.** In GitHub, Settings, Secrets and variables, Actions, Variables: `SITE_URL` with the site's address.
 8. **Check privacy.** Sign in with two Google accounts, place an order with each, and confirm that each sees only its own.
 
-**Deleting a customer.** Orders keep their payment record, so Supabase won't delete a user who has orders. For a deletion request, first delete or anonymise that user's rows in `public.orders` (SQL editor), then delete the user.
+**Deleting a customer.** Orders keep their payment record, so Supabase won't delete a user who has orders. For a deletion request, first delete or anonymise that user's rows in `public.orders` (SQL editor), then delete the user. The daily lists of orders on the worker PC (`~/humanizer-jobs/records`) hold the email address too: delete the old lists there.

@@ -18,6 +18,11 @@ test("the privacy policy says where documents go and when they are deleted", () 
   expect(t).toMatch(/deleted 14 days after/);
 });
 
+test("the privacy policy says that the email address stays with the order record", () => {
+  // It stands in the database and in the worker's daily list of orders (worker/queue.py).
+  expect(text(PRIVACY)).toMatch(/keep the order record \([^)]*your email address[^)]*\)/);
+});
+
 test("the privacy policy says what we email, through whom, and that the document stays out", () => {
   const t = text(PRIVACY);
   expect(t).toMatch(/email you about your order/);
