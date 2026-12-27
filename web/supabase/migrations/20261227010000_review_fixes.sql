@@ -17,10 +17,13 @@ create index orders_status_created on public.orders (status, created_at);
 -- 2. Order columns.
 --   trx_rejections  how many TrxIDs of this order the operator rejected. Operator only.
 --   corrected_at    the operator put a corrected file in place of the result.
+--   words_kept      of the words, those in tables, headings and short lines: they come back
+--                   unchanged, and the customer reads that before paying.
 alter table public.orders
   add column trx_rejections int not null default 0,
-  add column corrected_at timestamptz;
-grant select (corrected_at) on public.orders to authenticated;
+  add column corrected_at timestamptz,
+  add column words_kept int not null default 0 check (words_kept >= 0);
+grant select (corrected_at, words_kept) on public.orders to authenticated;
 
 -- 3. Notices: StealthWriter gives no result for one order while the others go on, and a
 --    corrected result after the delivery.

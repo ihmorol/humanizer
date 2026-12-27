@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
+import { IN_PARAGRAPH, IN_RUN, MIN_PARAGRAPH } from "@/lib/docx";
 import { kindOf } from "@/lib/files";
 import { countWords, extractText, readDocument, UnreadableFile } from "@/lib/words";
 import { makeDocx, makePdf } from "./helpers/files";
@@ -44,6 +47,25 @@ describe("extractText", () => {
 const LONG = "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.";
 const text = (t: string) => new TextEncoder().encode(t);
 
+/** A DOCX with these paragraphs, and after them this XML in the body. */
+function withXml(paragraphs: string[], xml: string, more: Record<string, Uint8Array> = {}) {
+  const files = unzipSync(makeDocx(paragraphs));
+  const body = new TextDecoder().decode(files["word/document.xml"]).replace("</w:body>", `${xml}</w:body>`);
+  return zipSync({ ...files, "word/document.xml": strToU8(body), ...more });
+}
+const run = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
+const TABLE = `<w:tbl><w:tr><w:tc><w:p>${run(LONG)}</w:p></w:tc></w:tr></w:tbl>`;
+/** The worker leaves a paragraph with one of these as it is (NOT_PLAIN in worker/docio.py). */
+const NOT_PLAIN: [string, string][] = [
+  ["a link", `<w:p>${run(LONG)}<w:hyperlink w:anchor="x">${run("here")}</w:hyperlink></w:p>`],
+  ["a footnote", `<w:p>${run(LONG)}<w:r><w:rPr><w:b/></w:rPr><w:footnoteReference w:id="1"/></w:r></w:p>`],
+  ["a comment", `<w:p><w:commentRangeStart w:id="0"/>${run(LONG)}<w:commentRangeEnd w:id="0"/></w:p>`],
+  ["a tracked change", `<w:p>${run(LONG)}<w:ins w:id="1" w:author="Ana">${run("and more")}</w:ins></w:p>`],
+  ["a line break", `<w:p>${run(LONG)}<w:r><w:br/><w:t>and more</w:t></w:r></w:p>`],
+  ["a field", `<w:p>${run(LONG)}<w:fldSimple w:instr="PAGE">${run("7")}</w:fldSimple></w:p>`],
+  ["a content control around it", `<w:sdt><w:sdtContent><w:p>${run(LONG)}</w:p></w:sdtContent></w:sdt>`],
+];
+
 /** The message a customer gets for a file, before any payment. */
 async function refusal(bytes: Uint8Array, kind: "docx" | "pdf" | "text") {
   const error = await readDocument(bytes, kind).then(
@@ -56,17 +78,60 @@ async function refusal(bytes: Uint8Array, kind: "docx" | "pdf" | "text") {
 
 describe("readDocument", () => {
   test("gives the word count of a document we can work on", async () => {
-    expect(await readDocument(makeDocx(["Report", LONG]), "docx")).toBe(18);
-    expect(await readDocument(makePdf([LONG]), "pdf")).toBe(17);
-    expect(await readDocument(text(LONG), "text")).toBe(17);
+    expect((await readDocument(makeDocx(["Report", LONG]), "docx")).words).toBe(18);
+    expect((await readDocument(makePdf([LONG]), "pdf")).words).toBe(17);
+    expect((await readDocument(text(LONG), "text")).words).toBe(17);
+  });
+
+  test("counts the words of a Word file that come back as they are: headings, short lines and tables", async () => {
+    expect(await readDocument(withXml(["Report", LONG], TABLE), "docx")).toEqual({ words: 35, kept: 18 });
+    expect(await readDocument(makeDocx([LONG, LONG]), "docx")).toEqual({ words: 34, kept: 0 });
+    // In a PDF or a paste only the worker can tell a table from the text.
+    expect(await readDocument(text(`Report\n\n${LONG}`), "text")).toEqual({ words: 18, kept: 0 });
+  });
+
+  test.each(NOT_PLAIN)("the worker keeps a paragraph with %s, so its words count as kept", async (_, xml) => {
+    const { words, kept } = await readDocument(withXml([LONG], xml), "docx");
+    expect(words - kept).toBe(17); // only the plain paragraph is rewritten
+    expect(kept).toBeGreaterThanOrEqual(17);
+    expect(await refusal(withXml([], xml), "docx")).toMatch(/tracked change/);
+  });
+
+  test("the site and the worker have the same rule", () => {
+    const worker = readFileSync(fileURLToPath(new URL("../../worker/docio.py", import.meta.url)), "utf8");
+    const [inParagraph, inRun] = worker.match(/^NOT_PLAIN = [\s\S]*?\n\n/m)![0].split("./w:r/*");
+    const names = (rule: string) => [...rule.matchAll(/self::(w:\w+)/g)].map((m) => m[1]).sort();
+    expect([...IN_PARAGRAPH].sort()).toEqual(names(inParagraph));
+    expect([...IN_RUN].sort()).toEqual(names(inRun));
+    expect(worker).toMatch(new RegExp(`^MIN_WORDS = ${MIN_PARAGRAPH}$`, "m"));
+    expect(worker).toContain('KEEP_STYLES = ("Heading", "Title", "Subtitle", "Caption", "TOC")');
+  });
+
+  test("what Word adds to a plain paragraph changes nothing", async () => {
+    const plain = `<w:p w:rsidR="00A1"><w:pPr><w:spacing w:after="0"/><w:rPr><w:b/></w:rPr></w:pPr><w:proofErr w:type="spellStart"/>
+      <w:bookmarkStart w:id="0" w:name="a>b"/><w:r><w:rPr><w:i/></w:rPr><w:lastRenderedPageBreak/><w:t>${LONG}</w:t><w:tab/></w:r><w:bookmarkEnd w:id="0"/></w:p>`;
+    expect(await readDocument(withXml([], `<w:p/><!-- <w:p> -->${plain}`), "docx")).toEqual({ words: 17, kept: 0 });
+  });
+
+  test("a heading is known by the name of its style, in any language of Word", async () => {
+    const styles = strToU8(`<w:styles xmlns:w="x"><w:style w:type="paragraph" w:styleId="berschrift1"><w:name w:val="heading 1"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Heading9x"><w:name w:val="Body text"/></w:style></w:styles>`);
+    const styled = (id: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr>${run(LONG)}</w:p>`;
+    const file = (id: string) => withXml([LONG], styled(id), { "word/styles.xml": styles });
+    expect(await readDocument(file("berschrift1"), "docx")).toEqual({ words: 34, kept: 17 });
+    expect(await readDocument(file("Heading9x"), "docx")).toEqual({ words: 34, kept: 0 });
+  });
+
+  test("a file from another program is taken, and nothing is said about kept words", async () => {
+    // Its main part has another name, or its tags have another prefix. The worker reads both.
+    const files = unzipSync(makeDocx([LONG]));
+    const odd = new TextDecoder().decode(files["word/document.xml"]).replaceAll("w:", "ns0:").replace("xmlns:w=", "xmlns:ns0=");
+    expect(await readDocument(zipSync({ ...files, "word/document.xml": strToU8(odd) }), "docx")).toEqual({ words: 17, kept: 0 });
   });
 
   test("refuses a Word file whose text stands only in tables, headings and short lines", async () => {
     // The worker keeps those as they are, so the customer would pay for nothing.
-    const cell = `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>${LONG}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
-    const files = unzipSync(makeDocx(["Report", "Prepared by Ana"]));
-    const xml = new TextDecoder().decode(files["word/document.xml"]).replace("</w:body>", `${cell}</w:body>`);
-    expect(await refusal(zipSync({ ...files, "word/document.xml": strToU8(xml) }), "docx")).toMatch(/tables/);
+    expect(await refusal(withXml(["Report", "Prepared by Ana"], TABLE), "docx")).toMatch(/tables/);
   });
 
   test("refuses a locked PDF and a scan, and says what to do", async () => {
@@ -87,7 +152,8 @@ describe("readDocument", () => {
   });
 
   test("takes English with names, numbers and some Bangla in it", async () => {
-    expect(await readDocument(text(`${LONG} The shop in ঢাকা sold 1,200 units for ৳500 each in the first week of the year.`), "text")).toBe(34);
+    const mixed = text(`${LONG} The shop in ঢাকা sold 1,200 units for ৳500 each in the first week of the year.`);
+    expect((await readDocument(mixed, "text")).words).toBe(34);
   });
 
   test("refuses a small archive that unpacks to a huge size", async () => {

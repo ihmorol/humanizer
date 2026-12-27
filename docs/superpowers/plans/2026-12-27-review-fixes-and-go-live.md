@@ -42,6 +42,11 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 18. Nobody hears about it when the worker PC is off, because the emails leave from that PC. (6)
 19. When Claude Code updates itself, the worker runs no order until the parity eval passes again. (8)
 
+**Found later, in the last check**
+26. A Word file with most of its words in tables, or in paragraphs with tracked changes, comments or links, is charged in full and comes back nearly unchanged. Nobody says so before the payment. (9)
+27. With a personal Claude plan, Anthropic can keep a customer's text for 5 years and train on it, if one setting is on. Nobody asks the owner about it. (9)
+28. The worker sent a new Supabase secret key as a Bearer token too, and Supabase says never to do that. (8)
+
 **The operator and the customer miss something**
 20. The operator can't find an order after it is delivered, so an early deletion, a refund or a correction is not possible then. (5, 6)
 21. "My orders" loses the file name at a window width of 1,024 px, and every public page is too wide for a 320 px phone. (6)

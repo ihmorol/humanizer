@@ -35,6 +35,8 @@ export type Order = {
   kind: "docx" | "pdf" | "text";
   filename: string;
   words: number;
+  /** Of these, the words that come back unchanged: tables, headings, short lines. 0 when it is not known. */
+  words_kept: number;
   price_bdt: number;
   input_path: string;
   output_path: string | null;
@@ -63,13 +65,24 @@ export type Order = {
 export type CustomerOrder = Omit<Order, "report" | "fail_reason" | "pause_reason" | "trx_rejections">;
 
 export const CUSTOMER_COLUMNS =
-  "id, user_id, email, status, kind, filename, words, price_bdt, input_path, output_path, trx_id, " +
+  "id, user_id, email, status, kind, filename, words, words_kept, price_bdt, input_path, output_path, trx_id, " +
   "trx_rejected_at, score, refund_bdt, created_at, paid_at, delivered_at, corrected_at, files_deleted_at, delete_requested_at";
 
 export const RETENTION_DAYS = 14;
 /** A first payment comes within this many days: the work and the download must fit in RETENTION_DAYS.
  * submit_trx() in the database holds the same number. */
 export const PAY_DAYS = 10;
+
+/** Shown before the payment when a quarter or more of the words comes back unchanged. */
+export function keptNote({ words, words_kept }: Pick<Order, "words" | "words_kept">): string | null {
+  if (words_kept === 0 || words_kept < words / 4) return null;
+  const about = num(Math.round(words_kept / 10) * 10);
+  return (
+    `About ${about} of these ${num(words)} words would come back exactly as you wrote them, and they count in the price. ` +
+    "They stand in tables, headings and short lines, or in paragraphs with a link, a footnote, a comment, a tracked change or a line break. " +
+    "To have more of the text rewritten, accept the changes and remove the comments in Word, and place a new order instead of paying for this one."
+  );
+}
 
 export function priceBdt(words: number, per1000: number): number {
   return Math.ceil(words / 1000) * per1000;

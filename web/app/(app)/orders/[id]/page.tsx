@@ -14,6 +14,7 @@ import {
   filesDeletedOn,
   formatDate,
   holdReason,
+  keptNote,
   num,
   orderCode,
   PAY_DAYS,
@@ -187,6 +188,7 @@ async function Payment({ order }: { order: CustomerOrder }) {
   }
   const code = orderCode(order.id);
   const waiting = Boolean(order.trx_id || order.trx_rejected_at); // they have paid, or say so
+  const kept = waiting ? null : keptNote(order);
   const hold = waiting ? null : holdReason(order.words, s, queued);
   if (hold) {
     return (
@@ -215,6 +217,7 @@ async function Payment({ order }: { order: CustomerOrder }) {
           reference.{!waiting && ` Please pay by ${formatDate(payBy(order.created_at))}.`}
         </p>
       </div>
+      {kept && <p className="notice">{kept}</p>}
       <div className="@container">
         <dl className="grid gap-3 @lg:grid-cols-[1.35fr_1fr_1.1fr]">
           <PayField label="Send Money to" value={s.bkash_number} copy={s.bkash_number} copyLabel="bKash number" />

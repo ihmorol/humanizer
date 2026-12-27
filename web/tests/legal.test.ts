@@ -68,6 +68,13 @@ test("the payment window and the rule for the file after a refund are the ones i
   expect(refunds).toMatch(/refund a part of the price after the delivery, you keep the file/);
 });
 
+test("the price counts words that come back unchanged, and we say so before the order", () => {
+  expect(text(TERMS)).toMatch(/tables count too, although they come back as you wrote them/);
+  const a = FAQ.flatMap((g) => g.items).find((i) => i.q === "Which words count for the price?")!.a;
+  expect(a).toMatch(/tables count too/);
+  expect(a).toMatch(/your order page says so before you pay/); // keptNote() in lib/orders.ts
+});
+
 test("the terms limit the service to non-academic use", () => {
   const t = text(TERMS);
   expect(t).toMatch(/graded academic work/);

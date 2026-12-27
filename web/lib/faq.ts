@@ -42,6 +42,10 @@ export const FAQ: FaqGroup[] = [
         a: "Business writing: reports, proposals, letters and emails. We don’t take coursework, assignments, theses or any other graded academic work.",
       },
       {
+        q: "Which words count for the price?",
+        a: "All words of the document, rounded up to the next 1,000. Headings, short lines and tables count too, although they come back as you wrote them. When they are a good part of a Word file, your order page says so before you pay.",
+      },
+      {
         q: "How do I pay?",
         a: `By bKash Send Money. Your order page shows the number, the amount and your order code. You write the code as the reference, then enter the TrxID from your bKash message. You have ${PAY_DAYS} days for it.`,
       },

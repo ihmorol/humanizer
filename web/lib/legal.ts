@@ -70,7 +70,7 @@ export const TERMS: Section[] = [
   {
     title: "Price and payment",
     body: [
-      "The price is set per 1,000 words, counting every word in the document and rounding up to the next 1,000. You see it before you pay. Payment is by bKash, and work starts once we have confirmed your TrxID.",
+      "The price is set per 1,000 words, counting every word in the document and rounding up to the next 1,000. Words in headings, short lines and tables count too, although they come back as you wrote them. You see the price before you pay. Payment is by bKash, and work starts once we have confirmed your TrxID.",
       `An order can be paid within ${PAY_DAYS} days. After that, please place a new one.`,
     ],
   },

@@ -15,6 +15,7 @@ import {
   filesDeletedOn,
   formatDate,
   holdReason,
+  keptNote,
   orderCode,
   originalName,
   payBy,
@@ -49,6 +50,15 @@ describe("price", () => {
   test("a quote prices a document within the limit", () => {
     expect(quote(1200, OPEN, 0)).toEqual({ words: 1200, price: 1000 });
     expect(quote(5000, OPEN, 0)).toEqual({ words: 5000, price: 2500 });
+  });
+
+  test("before the payment we say when a good part of the words comes back unchanged", () => {
+    const note = keptNote({ words: 5000, words_kept: 3987 });
+    expect(note).toMatch(/^About 3,990 of these 5,000 words would come back exactly as you wrote them, and they count in the price/);
+    expect(note).toMatch(/tables, headings.*link.*footnote.*comment.*tracked change.*accept the changes/);
+    expect(keptNote({ words: 5000, words_kept: 1250 })).toMatch(/1,250/);
+    expect(keptNote({ words: 5000, words_kept: 1249 })).toBeNull();
+    expect(keptNote({ words: 40, words_kept: 0 })).toBeNull();
   });
 
   test("a quote refuses an empty document, one over the limit, and a closed shop", () => {
