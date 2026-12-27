@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
       ],
     },
   ],
+  // The development server prints what each server function gets, and orderText() gets the customer's text (G2.2).
+  logging: { serverFunctions: false },
   // The development badge covers the account button in its default corner.
   devIndicators: { position: "bottom-right" },
   turbopack: {
