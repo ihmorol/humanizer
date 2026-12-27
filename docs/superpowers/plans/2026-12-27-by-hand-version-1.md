@@ -44,7 +44,7 @@
 
 - [x] Failing tests: `toSettings` reads `automatic`, and anything but `true` is by hand; `canHandIn`, `resultPath`, `parseScore`; by hand only the emails wait for the worker; `vercel.json` asks an address that needs no login, each entry once a day.
 - [x] The code, the pages and `vercel.json`. Tests, lint, build. Commit.
-- [ ] Look at it in the browser with `npm run local`: pay, upload, approve, download as the customer.
+- [x] Look at it in the browser with `npm run local`: pay, upload, approve, download as the customer.
 
 ### Task 3: The worker
 
@@ -53,12 +53,12 @@
 
 ### Task 4: Go-live
 
-- [ ] Failing tests in `worker/tests/test_golive.py`: without `automatic = true` the command needs no Chrome, Claude or StealthWriter and still opens the shop; with it all steps run as before; an old form without the line still works; a change of the line asks for the Supabase token again.
-- [ ] The code. Tests. Commit.
+- [x] Failing tests in `worker/tests/test_golive.py`: without `automatic = true` the command needs no Chrome, Claude or StealthWriter and still opens the shop; with it all steps run as before; an old form without the line still works; a change of the line asks for the Supabase token again.
+- [x] The code. Tests. Commit.
 
 ### Task 5: The docs
 
-- [ ] Spec, go-live guide, handoff, web README and `worker/config.example.toml`. Run all tests, lint and build. Commit.
+- [x] Spec, go-live guide, handoff, web README and `worker/config.example.toml`. Run all tests, lint and build. Commit.
 
 ## After the tasks
 

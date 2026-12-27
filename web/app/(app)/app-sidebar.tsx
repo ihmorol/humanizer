@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { getUser, isAdmin } from "@/lib/auth";
 import { PANEL_COOKIE } from "@/lib/nav";
-import { orderCode, queueCounts, QUEUES, sidebarGroups, statusLabel, statusTone, type CustomerOrder } from "@/lib/orders";
+import { orderCode, queueCounts, queuesFor, sidebarGroups, statusLabel, statusTone, type CustomerOrder } from "@/lib/orders";
+import { getSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { Sidebar } from "./sidebar";
 
@@ -22,10 +23,13 @@ export async function AppSidebar() {
       .limit(RECENT),
     cookies().then((c) => c.get(PANEL_COOKIE)?.value !== "closed"),
   ]);
-  const waiting = admin
-    ? await supabase.rpc("admin_orders").select("status, trx_id, pause_reason").in("status", ["awaiting_payment", "paid", "processing", "review", "failed"])
-    : null;
-  const counts = waiting && queueCounts(waiting as unknown as Parameters<typeof queueCounts>[0]);
+  const [waiting, automatic] = admin
+    ? await Promise.all([
+        supabase.rpc("admin_orders").select("status, trx_id, pause_reason").in("status", ["awaiting_payment", "paid", "processing", "review", "failed"]),
+        getSettings(supabase).then((s) => s.automatic, () => null),
+      ])
+    : [null, null];
+  const counts = waiting && automatic !== null ? queueCounts(waiting as unknown as Parameters<typeof queueCounts>[0], automatic) : null;
   const orders = own.data as unknown as Pick<CustomerOrder, "id" | "filename" | "status" | "trx_id" | "refund_bdt">[] | null;
 
   return (
@@ -42,7 +46,7 @@ export async function AppSidebar() {
           tone: statusTone(o),
         })),
       }))}
-      queues={admin ? QUEUES.map((q) => ({ ...q, count: counts ? counts[q.id] : null })) : null}
+      queues={admin ? queuesFor(automatic ?? false).map((q) => ({ ...q, count: counts ? counts[q.id] : null })) : null}
     />
   );
 }

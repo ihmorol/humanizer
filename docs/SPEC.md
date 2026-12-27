@@ -2,6 +2,8 @@
 
 Status: agreed 2026-12-14 (grilling session). Working name: placeholder until the landing page is designed.
 
+**Two versions (owner's decision, 2026-12-27).** Version 1 opens first: the operator humanizes each paid document outside the system and uploads the finished file. Claude and StealthWriter are not connected. Version 2 is the automatic work that the rest of this spec describes. It is built and stays in the repo. The setting `automatic` in the database says which one runs, and `python3 -m worker.golive` writes it.
+
 ## Problem Statement
 
 Business professionals, many of them non-native English writers, draft reports, proposals and emails with AI help. Clients and employers increasingly run AI detectors (GPTZero, Originality.ai, Copyleaks) or simply react to AI-sounding text. Humanizer tools exist, but every humanized copy drifts somewhere: a wrong number, an invented name, a garbled term, a dropped clause. The buyer has to compare copies and fix them by hand, or pay a freelancer and hope.
@@ -41,7 +43,12 @@ Operator
 
 ## Implementation Decisions
 
-**Modules**
+**Version 1, by hand** (`automatic` is false)
+- On the page of a paid order the operator downloads the original and uploads the finished DOCX (`hand_in()` in the database). The order goes to `review`, and "Approve and deliver" stays a step of its own. A measured score is optional, and without one the customer sees none.
+- The same form is there for an order that the worker failed or paused in version 2, so the operator can always finish it by hand.
+- The worker PC still runs: it sends the emails, deletes the files after 14 days and saves the list of orders. A paid order waits for the operator and not for the worker, so it does not count as a silent worker.
+
+**Modules** (version 2, except the web app)
 - **Worker (Python, runs on the operator's PC).** A deterministic pipeline per order folder, resumable at every step. It calls Claude Code headless (`claude -p`) only for the judgment step (fusion and revision), and Playwright only for StealthWriter. Steps: extract → chunk → copies → fuse → score/revise → rebuild → report.
 - **Document I/O.** DOCX body paragraphs are the unit. Headings, title, short lines (< 8 words), paragraphs with hyperlinks, and tables are never sent to StealthWriter and stay untouched. PDF and pasted text are first turned into a DOCX, then handled the same way. For a PDF, `worker/pdftext.py` works out the headings, paragraphs, lists and simple tables from where the text stands on the page; repeated headers and footers become one, page numbers go. It runs in its own process with a time and a memory limit. In pasted text a line break ends a paragraph, unless the text was wrapped at a fixed width as in an email. Rebuild edits the original DOCX in place, paragraph by paragraph, so styles survive. A rewritten paragraph takes the look that most of it had; words with a look of their own (a bold "Note:") keep it where they come back. A typed list number or bullet is not sent to anyone and stays in place.
 - **Checks before payment.** The site refuses what the worker could not do: a broken, locked, scanned or oversized file, text that is not English, and a file with no text to rewrite (`web/lib/words.ts`). Tables, headings, short lines and paragraphs with a link, a footnote, a comment, a tracked change or a line break come back unchanged. When they are a quarter or more of a Word file, the order page says so before the payment. The site and the worker decide this by the same rule (`web/lib/docx.ts`, `_kind()` in `worker/docio.py`), and a test compares them.
@@ -61,13 +68,16 @@ Operator
 - **Budgets.** Each order has a number of AI calls per chunk and of detector scans (`worker/budget.py`). A spent budget pauses it until the operator decides.
 - **Emails.** A trigger on `orders` writes to the `notices` table, the worker adds its own stops, and `worker/mail.py` sends them over SMTP from the worker PC. An email holds an order code, a status, an amount and a link.
 - **A look from outside.** The emails leave from the worker PC, so that PC can't tell anybody that it is off. `/api/health` on the site says whether the worker was seen lately, and GitHub asks it once an hour (`.github/workflows/watch.yml`). A failed look makes GitHub email the owner.
+- **Staying awake.** A free Supabase project is paused after about a week with hardly any requests. `/api/health` reads the database, and Vercel asks it four times a day (`web/vercel.json`), next to GitHub's hourly look and the worker.
 - **Going live.** `python3 -m worker.golive` sets up the accounts and the worker PC from one form file outside the project. It changes nothing that is fine already, and it opens for orders as the last step. The site also builds and runs without any key, and then it says that ordering is closed. The owner's guide is `docs/go-live.md`.
 - **The local copy.** `npm run local` in `web/` runs the web app, a Supabase stand-in with the real migrations and a practice worker with simulated copies. It needs no account.
 
 **Order states**
 
 ```
-awaiting_payment → paid → processing → review → delivered
+awaiting_payment → paid → processing → review → delivered      version 2
+awaiting_payment → paid → review (the operator's upload) → delivered      version 1
+failed | paused → review (the operator's upload)
                                  ↘ failed (reason) → paid (retry)
 processing with a pause reason → paid (retry)
 paid | review | failed | paused | delivered → refunded | partially_refunded

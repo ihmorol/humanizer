@@ -24,6 +24,7 @@ import {
   priceBdt,
   queueCounts,
   queueOf,
+  queuesFor,
   quote,
   resultPath,
   rows,
@@ -257,7 +258,7 @@ test("the sidebar groups orders by who has to act next, and keeps their order", 
 });
 
 test("each open order waits in one operator queue; unpaid and closed orders in none", () => {
-  const q = (status: Status, trx_id: string | null = null, pause_reason: string | null = null) => queueOf({ status, trx_id, pause_reason });
+  const q = (status: Status, trx_id: string | null = null, pause_reason: string | null = null) => queueOf({ status, trx_id, pause_reason }, true);
   expect(q("awaiting_payment")).toBeNull();
   expect(q("awaiting_payment", "9AB3CD45EF")).toBe("payments");
   expect([q("paid"), q("processing"), q("review"), q("failed")]).toEqual(["progress", "progress", "review", "failed"]);
@@ -272,10 +273,25 @@ test("the review names the engine and model of each chunk", () => {
   expect(engineLabel(chunk)).toBe("not recorded"); // an order from before the engine was kept
 });
 
+test("by hand a paid order is work for the operator, and nothing waits out of sight", () => {
+  const q = (status: Status, pause_reason: string | null = null) => queueOf({ status, trx_id: "9AB3CD45EF", pause_reason }, false);
+  expect([q("awaiting_payment"), q("paid"), q("review"), q("failed")]).toEqual(["payments", "work", "review", "failed"]);
+  expect([q("processing"), q("processing", "a login")]).toEqual(["failed", "failed"]); // left over from version 2: the worker stopped
+  expect([q("delivered"), q("refunded")]).toEqual([null, null]);
+  for (const automatic of [true, false]) {
+    const shown = queuesFor(automatic).map((x) => x.id);
+    for (const status of ["awaiting_payment", "paid", "processing", "review", "failed"] as const) {
+      expect(shown).toContain(queueOf({ status, trx_id: "9AB3CD45EF", pause_reason: null }, automatic));
+    }
+  }
+  expect(queuesFor(false).map((x) => x.id)).toEqual(["payments", "work", "review", "failed"]); // in the order they are worked
+  expect(queuesFor(true).map((x) => x.id)).toEqual(["payments", "review", "failed", "progress"]);
+});
+
 test("a failed count is unknown, never zero", () => {
   const order = { status: "review" as const, trx_id: null, pause_reason: null };
-  expect(queueCounts({ data: [order, order], error: null })).toMatchObject({ review: 2, payments: 0 });
-  expect(queueCounts({ data: null, error: { message: "no function" } })).toBeNull();
+  expect(queueCounts({ data: [order, order], error: null }, true)).toMatchObject({ review: 2, payments: 0 });
+  expect(queueCounts({ data: null, error: { message: "no function" } }, true)).toBeNull();
 });
 
 test("the operator decides about failed and paused orders, not about running ones", () => {

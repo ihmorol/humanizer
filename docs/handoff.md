@@ -14,7 +14,8 @@ git log --oneline -8 origin/main
 | Worker pipeline, web orders app, order queue (Plans 1 to 3) | `main` | Merged. Plan 1, Task 8 (one real document end to end) has no record of a run. |
 | Plan 4, Tasks 1 to 6 and 9: the gate, prompts, engine interface, limit pauses, parity eval, budgets | `main` | Merged. The parity baseline is not made. |
 | Plan 5: launch readiness | `main`, PR 20 | Merged |
-| Plan 6: review fixes and one-command go-live | `feat/review-fixes-and-go-live` | Done, in a pull request |
+| Plan 6: review fixes and one-command go-live | `main`, PR 21 | Merged |
+| Plan 7: version 1 by hand | `feat/by-hand-orders` | Done, not pushed |
 | Plan 4, Tasks 0, 7, 8: Codex and OpenCode | not started | Not needed to open |
 | The site | https://humanizer-chi-plum.vercel.app | Online. Vercel builds it from `main` by itself, and each branch gets a private preview. Ordering is closed until go-live opens it. |
 
@@ -25,13 +26,15 @@ Everything a person must do is in `docs/go-live.md`. Only the owner merges, or a
 - Tested on the local copy (`npm run local`) in a browser: DOCX, PDF and pasted text from the order to the download; a rejected and a reused TrxID; a spent budget with Retry; a corrected result, also after the delivery; a refund of a part; an early deletion; the pause switch; a full queue; every page from 320 to 1536 px; every email.
 - Tested with the real program: the fence around Claude Code 2.1.220 (`python -m worker.fence`), the systemd timers with a real Chrome window, and Google's answers to a wrong client.
 - The go-live command ran as a whole with real packages, Chrome, Claude Code and Postgres (PGlite), and with made-up accounts. Its requests were compared with the published API descriptions of Supabase and Vercel.
-- **Never tested with the real services:** the go-live command on real accounts, Google sign-in, a real StealthWriter run, a real Claude fusion, sending through Gmail, and the schedule on Windows after Plan 6.
+- Plan 7 on the local copy in a browser: a paid order, the upload of the finished document, the approval and the customer's download.
+- **Never tested with the real services:** Vercel's four requests a day, the go-live command on real accounts, Google sign-in, a real StealthWriter run, a real Claude fusion, sending through Gmail, and the schedule on Windows after Plan 6.
 
 ## Next, in order
 
-1. **The owner** works through `docs/go-live.md`. The quality baseline is the step that turns the worker on.
-2. **Measure one real day.** How many scans does an order of 5,000 words really use, and how long does it take? Then set `max_queue_words` and correct the capacity line in `docs/SPEC.md`.
-3. **A second engine**, so that orders move when Claude Code is at its limit. Two ways:
+1. **The public pages.** They describe version 2 (StealthWriter and Claude). Before the first order they must say what the operator really does by hand and name every tool that sees a customer's text (G2.4). `web/tests/legal.test.ts` and `web/tests/site.test.ts` hold the names, so they change together.
+2. **The owner** works through `docs/go-live.md` with the accounts of the business. The form says `automatic = false`: version 1. The quality baseline belongs to version 2.
+3. **Version 2: measure one real day.** How many scans does an order of 5,000 words really use, and how long does it take? Then set `max_queue_words` and correct the capacity line in `docs/SPEC.md`.
+4. **Version 2: a second engine**, so that orders move when Claude Code is at its limit. Two ways:
    - An engine that calls the Claude API without Claude Code. It needs no file tools, so there is almost nothing to fence in. A new version of a program can't turn it off, and an API key is what Anthropic asks services to use. It needs its own plan and a parity pass (G9.1).
    - Plan 4, Tasks 0, 7 and 8: Codex and OpenCode. First check each one against the contract C1 to C7 with the canary file, never with a real key or a real order.
 
@@ -51,6 +54,8 @@ Everything a person must do is in `docs/go-live.md`. Only the owner merges, or a
 - A new Supabase call also needs a place in `web/local/supabase.ts`, with a test in `web/tests/local.test.ts`. The stand-in refuses what it doesn't know.
 - A new kind of notice needs three places: the check in the newest migration, `MESSAGES` in `worker/mail.py` and a test. A test compares the first two.
 - A new migration needs no line in `web/supabase/applied.sql`. Go-live runs it and records it. That file is only for the first five, because some were run by hand.
+- The setting `automatic` says which version runs. Only a plain `true` is version 2, on the site (`web/lib/settings.ts`) and in the worker (`worker/supa.py`). It is not in `SETTING_KEYS`, because saving the admin form would write over it.
+- Vercel's free plan refuses a cron that runs more than once a day, and then the deploy fails. So `web/vercel.json` has four lines with one time each.
 - A new line in the go-live form needs a shape in `SHAPES` and a step that reads it (`worker/golive.py`). A test compares them.
 - The public pages promise only what `web/lib/legal.ts` and the worker do. `web/tests/site.test.ts` and `web/tests/legal.test.ts` check the main points. No student copy, no detector promise, no invented reviews (G1.1).
 - The look is explained in `DESIGN.md`. The five versions on the home page live in `web/lib/versions.ts`, and a test checks each verdict.

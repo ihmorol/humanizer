@@ -714,6 +714,11 @@ def test_by_hand_a_pass_cleans_up_and_leaves_the_orders_to_the_operator(tmp_path
     assert len(list((tmp_path / "jobs").glob("records/*.csv"))) == 1
     assert [o["status"] for o in db.rows.values()] == ["paid", "processing"] and db.notices == []
     assert "3 order(s) cleaned; by hand" in capsys.readouterr().out
+    # An order that version 2 had begun would wait for ever: the operator gets it, with the reason.
+    assert "by hand" in db.rows["o2"]["pause_reason"] and "pause_reason" not in db.rows["o1"]
+    db.rows["o2"]["pause_reason"] = "StealthWriter needs a login"
+    assert queue.main(["--config", str(cfg)]) == 0
+    assert db.rows["o2"]["pause_reason"] == "StealthWriter needs a login"
 
 
 def test_main_refuses_a_jobs_dir_inside_the_project(tmp_path, monkeypatch):

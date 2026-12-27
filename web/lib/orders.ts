@@ -181,6 +181,7 @@ export function sidebarGroups<T extends Pick<Order, "status" | "trx_id">>(orders
 /** The operator's queues, in the order they are worked. */
 export const QUEUES = [
   { id: "payments", title: "Payments to check" },
+  { id: "work", title: "To humanize" },
   { id: "review", title: "Ready for review" },
   { id: "failed", title: "Failed or paused" },
   { id: "progress", title: "In progress" },
@@ -188,8 +189,13 @@ export const QUEUES = [
 
 export type QueueId = (typeof QUEUES)[number]["id"];
 
+/** The queues of the version that runs. By hand a paid order is the operator's work, so nothing is only "in progress". */
+export function queuesFor(automatic: boolean) {
+  return QUEUES.filter((q) => q.id !== (automatic ? "work" : "progress"));
+}
+
 /** The queue an order waits in, or null: not paid yet, or closed. */
-export function queueOf(o: Pick<Order, "status" | "trx_id" | "pause_reason">): QueueId | null {
+export function queueOf(o: Pick<Order, "status" | "trx_id" | "pause_reason">, automatic: boolean): QueueId | null {
   if (o.pause_reason) return "failed"; // a login or a spent budget needs the operator
   switch (o.status) {
     case "awaiting_payment":
@@ -199,21 +205,25 @@ export function queueOf(o: Pick<Order, "status" | "trx_id" | "pause_reason">): Q
     case "failed":
       return "failed";
     case "paid":
+      return automatic ? "progress" : "work";
     case "processing":
-      return "progress";
+      return automatic ? "progress" : "failed"; // by hand no worker goes on with it
     default:
       return null;
   }
 }
 
 /** How many orders wait in each queue, or null when the read failed: an unknown number must not look like zero. */
-export function queueCounts(read: {
-  data: Pick<Order, "status" | "trx_id" | "pause_reason">[] | null;
-  error: { message: string } | null;
-}): Record<QueueId, number> | null {
+export function queueCounts(
+  read: { data: Pick<Order, "status" | "trx_id" | "pause_reason">[] | null; error: { message: string } | null },
+  automatic: boolean,
+): Record<QueueId, number> | null {
   if (read.error || !read.data) return null;
-  const counts = { payments: 0, review: 0, failed: 0, progress: 0 };
-  for (const id of read.data.map(queueOf)) if (id) counts[id] += 1;
+  const counts = { payments: 0, work: 0, review: 0, failed: 0, progress: 0 };
+  for (const o of read.data) {
+    const id = queueOf(o, automatic);
+    if (id) counts[id] += 1;
+  }
   return counts;
 }
 

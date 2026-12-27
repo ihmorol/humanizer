@@ -45,7 +45,7 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
           description={
             automatic
               ? "Work from the top: payments, then results, then failures."
-              : "Check the payments first. Then humanize each paid document, upload it on its page, and approve it."
+              : "Work from the top: payments, then the documents to humanize, then the last look before the delivery."
           }
         />
         <p className={`flex items-baseline gap-2 text-sm ${worker && !worker.late ? "text-fg-3" : "text-warn"}`}>
@@ -68,6 +68,7 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
         id="payments"
         empty="No TrxIDs waiting"
         orders={orders}
+        automatic={automatic}
       >
         {(o) => (
           <>
@@ -88,7 +89,24 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
           </>
         )}
       </Queue>
-      <Queue id="review" empty="Nothing to review" orders={orders}>
+      {!automatic && (
+        <Queue id="work" empty="No paid documents waiting" orders={orders} automatic={automatic}>
+          {(o) => (
+            <>
+              <Who order={o} />
+              <p className="text-sm text-fg-2">
+                <span className="figure">{num(o.words)}</span> words
+              </p>
+              <div className="@3xl:text-right">
+                <Link href={`/admin/orders/${o.id}`} className="btn">
+                  Open
+                </Link>
+              </div>
+            </>
+          )}
+        </Queue>
+      )}
+      <Queue id="review" empty="Nothing to review" orders={orders} automatic={automatic}>
         {(o) => (
           <>
             <Who order={o} />
@@ -105,12 +123,14 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
           </>
         )}
       </Queue>
-      <Queue id="failed" empty="Nothing failed or paused" orders={orders}>
+      <Queue id="failed" empty="Nothing failed or paused" orders={orders} automatic={automatic}>
         {(o) => (
           <>
             <Who order={o} />
             {o.pause_reason ? (
               <p className="text-sm wrap-anywhere text-warn">Paused: {o.pause_reason}</p>
+            ) : o.status === "processing" ? (
+              <p className="text-sm text-warn">The worker stops with it. In a few minutes you can finish it by hand.</p>
             ) : (
               <p className="text-sm wrap-anywhere text-bad">Failed: {o.fail_reason ?? "no reason given"}</p>
             )}
@@ -122,24 +142,16 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
           </>
         )}
       </Queue>
-      <Queue id="progress" empty="Nothing queued" orders={orders}>
-        {(o) => (
-          <>
-            <Who order={o} />
-            <p className="text-sm text-fg-2">
-              <span className="figure">{num(o.words)}</span> words ·{" "}
-              {o.status !== "paid" ? "Processing" : automatic ? "Waiting for the worker" : <span className="text-warn">Waiting for you</span>}
-            </p>
-            {o.status === "paid" && !automatic && (
-              <div className="@3xl:text-right">
-                <Link href={`/admin/orders/${o.id}`} className="btn-quiet">
-                  Humanize
-                </Link>
-              </div>
-            )}
-          </>
-        )}
-      </Queue>
+      {automatic && (
+        <Queue id="progress" empty="Nothing queued" orders={orders} automatic={automatic}>
+          {(o) => (
+            <>
+              <Who order={o} />
+              <p className="text-sm text-fg-2">{o.status === "paid" ? "Waiting for the worker" : "Processing"}</p>
+            </>
+          )}
+        </Queue>
+      )}
       <FindOrder />
     </div>
   );
@@ -168,14 +180,16 @@ function Queue({
   id,
   empty,
   orders: all,
+  automatic,
   children,
 }: {
   id: QueueId;
   empty: string;
   orders: Order[];
+  automatic: boolean;
   children: (o: Order) => ReactNode;
 }) {
-  const orders = all.filter((o) => queueOf(o) === id);
+  const orders = all.filter((o) => queueOf(o, automatic) === id);
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-16 space-y-2.5">
       <h2 id={`${id}-title`} className="flex items-baseline gap-2 text-[15px]">
