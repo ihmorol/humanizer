@@ -83,7 +83,8 @@ gmail_app_password = ""
 
 # --- Claude: the AI engine ---
 # Anthropic asks services to use an API key: https://platform.claude.com/settings/keys
-# Empty: the worker uses the Claude login of this PC.
+# Empty: the worker uses the Claude login of this PC. Then first turn off that Anthropic may
+# train on your chats: https://claude.ai/settings/data-privacy-controls
 anthropic_api_key = ""
 """
 EMPTY = tomllib.loads(FORM)
@@ -102,6 +103,8 @@ SHAPES = {  # line of the form -> (what it must look like, in words)
 }
 SECRET = ("supabase_token", "vercel_token", "google_client_secret", "gmail_app_password", "anthropic_api_key")
 
+PRIVACY = "https://claude.ai/settings/data-privacy-controls"
+
 DONE, YOU, FAILED, LATER = "done", "you", "failed", "later"
 SAY = {DONE: "ok     ", YOU: "YOU    ", FAILED: "FAILED ", LATER: "later  "}
 
@@ -111,18 +114,20 @@ class Step(NamedTuple):
     title: str
     after: tuple = ()    # the steps that come first
     lines: tuple = ()    # the lines of the form that it needs
+    maybe: tuple = ()    # the lines that it also reads and that may stay empty
 
 
 STEPS = (
     Step("packages", "The worker's packages"),
     Step("chrome", "Google Chrome", ("packages",)),
-    Step("claude", "Claude Code"),
+    Step("claude", "Claude Code", maybe=("anthropic_api_key",)),
     Step("fence", "The fence around Claude", ("claude",)),
     Step("code", "The same code here and on GitHub"),
-    Step("supabase", "The Supabase project", (), ("supabase_token",)),
+    Step("supabase", "The Supabase project", (), ("supabase_token",), ("supabase_project",)),
     Step("database", "The database", ("code", "supabase"), ("supabase_token", "operator_email")),
-    Step("vercel", "The Vercel project", ("code", "supabase"), ("supabase_token", "vercel_token", "contact_email")),
-    Step("site", "The website", ("database", "vercel"), ("vercel_token",)),
+    Step("vercel", "The Vercel project", ("code", "supabase"), ("supabase_token", "vercel_token", "contact_email"),
+         ("vercel_project",)),
+    Step("site", "The website", ("database", "vercel"), ("vercel_token",), ("site_url",)),
     Step("google", "The sign-in with Google", ("site",), ("supabase_token", "google_client_id", "google_client_secret")),
     Step("emails", "Emails", (), ("gmail_address", "gmail_app_password", "operator_email")),
     Step("schedule", "The worker's schedule", ("packages", "site", "emails")),
@@ -224,7 +229,7 @@ class GoLive:
         self.form, self.wrong = read_form(self.path)
         self.secrets = {self.form[name] for name in SECRET if self.form[name]}
         self.memory = self.home / "golive.json"
-        self.state = {"done": [], "built": None}
+        self.state = {"done": [], "built": None, "files": []}
         if self.memory.exists():
             self.state.update(json.loads(self.memory.read_text(encoding="utf-8")))
         self.results = {}
@@ -310,6 +315,13 @@ class GoLive:
             if not signed_in() and not (self.ask("Claude Code is not signed in on this PC. Open its sign-in now?")
                                         and self.show(*login, env=engine.env(self.home)) and signed_in()):
                 raise OwnerNeeded(f"put an API key in anthropic_api_key, or sign in with: {shlex.join(login)}")
+            # On a personal plan one setting lets Anthropic keep the texts for 5 years and train on them.
+            if not self.state.get("no_training"):
+                if not self.ask(f"The worker uses your own Claude account for customers' texts. Open {PRIVACY}. Is it turned off there "
+                                "that Anthropic may use your chats to train its models?"):
+                    raise OwnerNeeded("put an API key in anthropic_api_key, or turn off that Anthropic may train on your chats: "
+                                      f"{PRIVACY}. Then run this command in a terminal, and it asks you once")
+                self.state["no_training"] = True
         return f"version {engine.version()}, {engine.model}"
 
     def copy_of_claude(self):
@@ -368,7 +380,12 @@ class GoLive:
     def database(self):
         ran = self.manage.migrate(self.ref, MIGRATIONS)
         self.manage.sql(self.ref, ADMIN, self.form["operator_email"])
+        self.state["files"] += self.new_files()
         return f"{len(ran)} files run, admin {self.form['operator_email']}"
+
+    def new_files(self):
+        """The files for the database that came with a later version."""
+        return sorted({p.name for p in MIGRATIONS.glob("*.sql")} - {*self.state["files"]})
 
     def vercel(self):
         self.pages = Vercel(self.form["vercel_token"])
@@ -472,11 +489,14 @@ class GoLive:
         if waits:
             return LATER, f"after: {', '.join(waits)}"
         empty = [name for name in step.lines if not self.form[name]]
-        if empty and step.name in self.state["done"]:
+        before = step.name in self.state["done"]
+        new = self.new_files() if before and step.name == "database" else []
+        if empty and before and not new:
             return DONE, f"as before. Not looked at again, because the form has no {' and no '.join(empty)}"
-        wrong = [f"{name} must be {self.wrong[name]}" for name in step.lines if name in self.wrong]
+        wrong = [f"{name} must be {self.wrong[name]}" for name in step.lines + step.maybe if name in self.wrong]
         if empty or wrong:
-            return YOU, "; ".join([*([f"fill in {', '.join(empty)}"] if empty else []), *wrong])
+            why = f" (this version has new files for the database: {', '.join(new)})" if new else ""
+            return YOU, "; ".join([*([f"fill in {', '.join(empty)}{why}"] if empty else []), *wrong])
         try:
             return DONE, getattr(self, step.name)() or ""
         except OwnerNeeded as err:

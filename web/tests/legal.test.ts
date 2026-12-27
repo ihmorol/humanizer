@@ -53,6 +53,13 @@ test("the pages say what the worker and the database really delete, and when", (
   expect(t).toMatch(/without finishing the order is deleted within 15 days/); // _abandoned() looks once a day
 });
 
+test("the 14 days are ours: the outside services follow their own rules, and we say so", () => {
+  expect(text(PRIVACY)).toMatch(/StealthWriter and Anthropic follow their own rules[^\n]*We can’t delete it there/);
+  const trust = readFileSync(fileURLToPath(new URL("../app/(site)/trust/page.tsx", import.meta.url)), "utf8");
+  expect(trust.replace(/\s+/g, " ")).toMatch(/StealthWriter and Anthropic may keep the text longer than we do/);
+  expect(FAQ.flatMap((g) => g.items).find((i) => i.q === "How long do you keep it?")!.a).toMatch(/follow their own rules/);
+});
+
 test("the payment window and the rule for the file after a refund are the ones in the code", () => {
   expect(text(TERMS)).toContain(`within ${PAY_DAYS} days`);
   expect(FAQ.flatMap((g) => g.items).find((i) => i.q === "How do I pay?")!.a).toContain(`${PAY_DAYS} days`);

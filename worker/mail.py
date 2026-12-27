@@ -61,8 +61,9 @@ MESSAGES = {
                      "The worker stopped this order: {detail}\n\nLook at it, then press Retry for a new budget or "
                      "refund it."),
     "no_engine": (OPERATOR, "The worker runs no orders",
-                  "Paid orders wait, but no AI engine may run: {detail}\n\nThis happens after Claude Code or the "
-                  "model changes. Run the parity eval again (docs/go-live.md)."),
+                  "Paid orders wait, but no AI engine may run: {detail}\n\nThis happens after Claude Code, the model "
+                  "or our own checks change. In the project folder on the worker PC run: python3 -m worker.golive\n\n"
+                  "It asks you before it does the quality check again."),
 }
 STILL_OPEN = {  # the operator may have done it before the email goes out
     "payment_to_check": lambda o: o["status"] == "awaiting_payment" and o["trx_id"],

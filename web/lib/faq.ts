@@ -64,7 +64,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: "How long do you keep it?",
-        a: `${RETENTION_DAYS} days from the day you order. Then your file, the result and every copy we hold are deleted. We keep only the order record, such as the date, word count and price.`,
+        a: `${RETENTION_DAYS} days from the day you order. Then your file, the result and every copy we hold are deleted. We keep only the order record, such as the date, word count and price. StealthWriter and Anthropic follow their own rules for the text that passed through them.`,
       },
       {
         q: "Can I send something confidential?",

@@ -37,6 +37,7 @@ export const PRIVACY: Section[] = [
       `A file that you upload without finishing the order is deleted within ${RETENTION_DAYS + 1} days.`,
       "We keep the order record (date, word count, price, status, score and TrxID) for our accounts, but not the document.",
       "You can ask us to delete the files earlier. Write to us with your order code.",
+      "These dates are ours. StealthWriter and Anthropic follow their own rules. Anthropic says that it deletes the text within 30 days, or later when safety or the law asks for it. We can’t delete it there for you.",
     ],
   },
   {

@@ -55,8 +55,8 @@ export default function Trust() {
           ))}
         </dl>
         <p className="mt-6 max-w-[44rem] text-fg-2">
-          Each of these services handles the text under its own terms. Please don’t send a document you aren’t allowed to
-          share with them.
+          Each of these services handles the text under its own terms. StealthWriter and Anthropic may keep the text longer
+          than we do, and we can’t delete it there. Please don’t send a document you aren’t allowed to share with them.
         </p>
       </section>
 

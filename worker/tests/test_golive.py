@@ -2,6 +2,7 @@ import contextlib
 import copy
 import json
 import os
+import shutil
 import smtplib
 import stat
 import subprocess
@@ -181,6 +182,23 @@ def test_a_wrong_line_makes_only_its_own_step_wait(place):
     assert states["opening"] == "you" and "11 digits" in place.said["opening"]
 
 
+@pytest.mark.parametrize("line, value, step, words", [
+    ("supabase_project", "Humanizer", "supabase", "20 letters"),
+    ("vercel_project", "my site!", "vercel", "the project's name"),
+    ("site_url", "http://humanizer.example/home", "site", "https:// and your domain"),
+    ("anthropic_api_key", "sk ant …", "claude", "the whole key"),
+])
+def test_a_line_that_may_stay_empty_must_still_be_right(place, line, value, step, words):
+    states = place.fill(**{line: value}).go()
+    assert states[step] == "you" and line in place.said[step] and words in place.said[step]
+    assert value not in "\n".join(place.printed) and states["emails"] == "done"
+
+
+def test_every_line_of_the_form_belongs_to_a_step():
+    used = [line for step in golive.STEPS for line in (*step.lines, *step.maybe)]
+    assert set(used) == set(golive.EMPTY) == set(golive.SHAPES)
+
+
 # --- A whole run ---
 
 def test_a_filled_form_brings_the_service_up(place):
@@ -233,6 +251,24 @@ def test_the_tokens_can_go_after_the_service_is_up(place):
     place.cloud.calls.clear()
     assert place.go() == dict.fromkeys(ALL, "done")
     assert place.cloud.calls == [] and place.snapshot() == before
+
+
+def test_a_later_version_with_a_new_database_file_asks_for_the_token_again(place, tmp_path):
+    place.fill().go()
+    place.fill(supabase_token="", vercel_token="")
+    assert place.go()["database"] == "done"
+    later = tmp_path / "migrations"
+    shutil.copytree(golive.MIGRATIONS, later)
+    shutil.copy(golive.MIGRATIONS.parent / "applied.sql", tmp_path)
+    (later / "20270101000000_more.sql").write_text("select 1;")
+    place.patch.setattr(golive, "MIGRATIONS", later)
+    states = place.go()
+    assert states["database"] == "you" and states["site"] == states["opening"] == "later"
+    assert "supabase_token" in place.said["database"] and "20270101000000_more.sql" in place.said["database"]
+    assert place.fill().go() == dict.fromkeys(ALL, "done")
+    assert "20270101000000" in place.cloud.recorded
+    place.fill(supabase_token="", vercel_token="")
+    assert place.go()["database"] == "done"
 
 
 def test_a_step_that_broke_later_is_not_fine_because_it_was(place):
@@ -403,6 +439,24 @@ def test_without_a_key_claudes_own_login_is_used(place):
     assert [line for line in place.ran if line.endswith("auth login")]
     place.programs.clear()
     assert place.go()["claude"] == "done"
+
+
+def test_a_personal_claude_account_must_not_train_on_customers_texts(place):
+    """On a personal plan one setting lets Anthropic keep the texts for 5 years and train on them.
+    No program can read that setting, so the owner has to say that it is off."""
+    place.answer = False
+    states = place.fill(anthropic_api_key="").go()
+    assert states["claude"] == "you" and "claude.ai/settings/data-privacy-controls" in place.said["claude"]
+    assert states["fence"] == states["quality"] == states["opening"] == "later"
+    place.answer = True
+    assert place.go()["claude"] == "done"
+    place.answer = False
+    assert place.go()["claude"] == "done"  # asked once
+
+
+def test_an_api_key_needs_no_question_about_training(place):
+    place.fill().go()
+    assert not [q for q in place.asked if "train" in q]
 
 
 def test_a_wrong_anthropic_key_is_not_kept(place):

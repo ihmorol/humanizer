@@ -215,3 +215,8 @@ def test_the_operator_address_and_the_site_are_required(tmp_path, db):
         mail.main(config(tmp_path, smtp_user="hi@example.com", operator_email=""))
     with pytest.raises(SystemExit, match="site_url"):
         mail.main(config(tmp_path, smtp_user="hi@example.com", site_url=""))
+
+
+def test_the_email_about_a_missing_engine_names_the_command_that_helps():
+    sent, _ = run(DB("no_engine"))
+    assert "python3 -m worker.golive" in sent[0].get_content()
