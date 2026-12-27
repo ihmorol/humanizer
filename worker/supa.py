@@ -92,6 +92,12 @@ class Supabase:
     def update_notice(self, notice_id, values):
         self._call("PATCH", f"/rest/v1/notices?id=eq.{int(notice_id)}", values)
 
+    def automatic(self):
+        """Does the worker do the orders (version 2), or the operator by hand (version 1)? Only a plain
+        true is a yes. python3 -m worker.golive writes it, and the site reads it the same way."""
+        rows = self._call("GET", "/rest/v1/settings?select=value&key=eq.automatic")
+        return bool(rows) and rows[0]["value"] is True
+
     def seen(self, when_iso):
         """The worker ran: the admin pages show when."""
         self._call("PATCH", "/rest/v1/worker_seen?id=is.true", {"seen_at": when_iso})

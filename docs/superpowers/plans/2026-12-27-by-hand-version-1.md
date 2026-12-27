@@ -48,8 +48,8 @@
 
 ### Task 3: The worker
 
-- [ ] Failing tests in `worker/tests/test_queue.py` and `test_supa.py`: by hand a pass cleans up and saves the list, claims no order, asks for no engine and sends no `no_engine` email; a missing or odd value is by hand.
-- [ ] The code. Tests. Commit.
+- [x] Failing tests in `worker/tests/test_queue.py` and `test_supa.py`: by hand a pass cleans up and saves the list, claims no order, asks for no engine and sends no `no_engine` email; a missing or odd value is by hand.
+- [x] The code. Tests. Commit.
 
 ### Task 4: Go-live
 

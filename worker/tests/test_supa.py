@@ -169,3 +169,13 @@ def test_notices_and_the_heartbeat(server):
         ("GET", "/rest/v1/orders?delete_requested_at=not.is.null&files_deleted_at=is.null"),
     ]
     assert json.loads(server.calls[0].body) == {"kind": "stealthwriter_stopped", "detail": "needs a login", "order_id": "o1"}
+
+
+@pytest.mark.parametrize("rows, automatic", [
+    ([{"value": True}], True), ([{"value": False}], False), ([], False), ([{"value": "true"}], False), ([{"value": 1}], False),
+])
+def test_only_a_plain_true_hands_the_orders_to_the_worker(server, rows, automatic):
+    """The site reads it the same way: toSettings() in web/lib/settings.ts."""
+    server.replies.append((200, json.dumps(rows).encode()))
+    assert Supabase(server.url, "k").automatic() is automatic
+    assert server.calls[0].path == "/rest/v1/settings?select=value&key=eq.automatic"
