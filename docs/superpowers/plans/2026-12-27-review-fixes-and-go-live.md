@@ -150,12 +150,12 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 ### Task 8: One command to go live
 
-**Files:** create `worker/golive.py`, `worker/cloud.py`, `worker/tests/test_golive.py`, `worker/tests/test_cloud.py`; modify `.gitignore` only if needed.
+**Files:** create `worker/golive.py`, `worker/cloud.py`, `worker/tests/test_golive.py`, `worker/tests/test_cloud.py`, `worker/tests/fakecloud.py`, `web/supabase/applied.sql`, `web/tests/applied.test.ts`; modify `worker/sw_driver.py` (it remembers a login that worked) and `worker/supa.py` (a new secret key goes in the `apikey` header only).
 
-- [ ] **Step 1: Check each call** against the published API descriptions of Supabase and Vercel.
-- [ ] **Step 2: Write the failing tests** against fake servers: an empty form, a half-filled form, a wrong key, a second run that changes nothing, the migrations on a new and on an old database. No key ever appears in the output.
-- [ ] **Step 3: Implement.** Every step can run again. Each one ends as done, waiting for you, or failed with the reason.
-- [ ] **Step 4: Run all worker tests, commit.** `feat(worker): one command to go live`
+- [x] **Step 1: Check each call** against the published API descriptions of Supabase and Vercel.
+- [x] **Step 2: Write the failing tests** against fake servers: an empty form, a half-filled form, a wrong key, a second run that changes nothing, the migrations on a new and on an old database. No key ever appears in the output.
+- [x] **Step 3: Implement.** Every step can run again. Each one ends as done, waiting for you, or failed with the reason.
+- [x] **Step 4: Run all worker tests, commit.** `feat(worker): one command to go live`
 
 ### Task 9: Docs and the last check
 

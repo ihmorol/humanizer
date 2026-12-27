@@ -15,6 +15,8 @@ SKILL_DIR = ROOT / ".claude" / "skills" / "stealth-humanizer"
 sys.path.insert(0, str(SKILL_DIR / "scripts"))
 os.environ.setdefault("STEALTH_PLAIN", "1")
 
+SIGNED_IN = "signed_in"  # a file in the browser profile: the last StealthWriter login worked
+
 DEFAULTS = {
     "copies": 5,
     "target_human": 90,

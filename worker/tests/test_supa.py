@@ -35,11 +35,19 @@ def server():
     srv.server_close()
 
 
-def test_every_call_carries_the_key(server):
+def test_a_secret_key_goes_in_the_apikey_header_only(server):
+    """It is not a JWT, so Supabase says never to send it as a Bearer token. A browser's name in
+    User-Agent would get it refused, so we send our own."""
     Supabase(server.url, "sb_secret_x").orders(status="paid")
     h = server.calls[0].headers
-    assert h["apikey"] == "sb_secret_x"
-    assert h["authorization"] == "Bearer sb_secret_x"
+    assert h["apikey"] == "sb_secret_x" and "authorization" not in h
+    assert h["user-agent"] == "humanizer-worker"
+
+
+def test_the_older_service_role_key_is_the_bearer_token_too(server):
+    Supabase(server.url, "eyJ.old.key").orders(status="paid")
+    h = server.calls[0].headers
+    assert h["apikey"] == "eyJ.old.key" and h["authorization"] == "Bearer eyJ.old.key"
 
 
 def test_orders_filters_and_sorts(server):

@@ -116,7 +116,7 @@ describe("tables and functions", () => {
     const call = async (method: string, path: string, body?: unknown, extra = {}) => {
       const res = await fetch(`${local.url}/rest/v1/${path}`, {
         method, body: body === undefined ? undefined : JSON.stringify(body),
-        headers: { apikey: SECRET, authorization: `Bearer ${SECRET}`, "content-type": "application/json", ...extra },
+        headers: { apikey: SECRET, "content-type": "application/json", ...extra },
       });
       const text = await res.text();
       return { status: res.status, data: text ? JSON.parse(text) : null };

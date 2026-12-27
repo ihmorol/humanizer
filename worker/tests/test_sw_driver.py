@@ -1,3 +1,4 @@
+import contextlib
 import socket
 import threading
 import types
@@ -7,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 
-from worker import sw_driver
+from worker import SIGNED_IN, sw_driver
 from worker.sw_driver import StealthWriter, outcome
 
 
@@ -144,8 +145,35 @@ def test_check_returns_the_score(tmp_path):
 
 
 def test_check_stops_on_a_login_page(tmp_path):
+    """The login has run out, so go-live must ask for a new one."""
+    marker = tmp_path / "profile" / SIGNED_IN
+    marker.parent.mkdir()
+    marker.touch()
+    assert driver(tmp_path, Page()).check("chunk_01/round-1.txt") == 93 and marker.exists()
     with pytest.raises(sw_driver.SWStop, match="login"):
         driver(tmp_path, Page(url="https://stealthwriter.ai/sign-in")).check("chunk_01/round-1.txt")
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("last, signed_in", [
+    ("https://stealthwriter.ai/dashboard/humanizer", True),
+    ("https://stealthwriter.ai/sign-in?redirect_url=%2Fdashboard", False),
+    ("https://accounts.google.com/dashboard", False),
+    ("about:blank", False),
+])
+def test_a_login_is_remembered_only_when_it_worked(tmp_path, monkeypatch, last, signed_in):
+    """The page that the owner closed the window on tells."""
+    page = types.SimpleNamespace(goto=lambda url: None, wait_for_event=lambda *a, **k: None, url=last)
+    chrome = types.SimpleNamespace(pages=[page], close=lambda: None)
+    pw = types.SimpleNamespace(chromium=types.SimpleNamespace(launch_persistent_context=lambda *a, **k: chrome))
+    monkeypatch.setattr(sw_driver, "sync_playwright", lambda: contextlib.nullcontext(pw))
+    if signed_in:
+        sw_driver.login(tmp_path)
+    else:
+        (tmp_path / SIGNED_IN).touch()
+        with pytest.raises(SystemExit, match="not signed in"):
+            sw_driver.login(tmp_path)
+    assert (tmp_path / SIGNED_IN).exists() is signed_in
 
 
 @pytest.mark.parametrize("status, order_only", [

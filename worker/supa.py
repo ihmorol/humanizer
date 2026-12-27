@@ -25,7 +25,9 @@ def _q(path):
 class Supabase:
     def __init__(self, url, key, timeout=60):
         self.url, self.timeout = url.rstrip("/"), timeout
-        self.headers = {"apikey": key, "Authorization": f"Bearer {key}"}
+        self.headers = {"apikey": key, "User-Agent": "humanizer-worker"}
+        if not key.startswith("sb_"):  # the older service_role key is a JWT and is read from here
+            self.headers["Authorization"] = f"Bearer {key}"
 
     def _call(self, method, path, body=None, ctype="application/json", raw=False, headers=None):
         if body is not None and not isinstance(body, bytes):

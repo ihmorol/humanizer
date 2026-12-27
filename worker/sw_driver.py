@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from http.server import HTTPServer
 from pathlib import Path
 
-from worker import SKILL_DIR, load_config, private_folder  # sets sys.path for the skill scripts
+from worker import SIGNED_IN, SKILL_DIR, load_config, private_folder  # sets sys.path for the skill scripts
 from playwright.sync_api import Error as PlaywrightError, sync_playwright  # noqa: E402
 from sw_receiver import make_handler  # noqa: E402
 
@@ -159,6 +159,7 @@ class StealthWriter:
 
     def _guard(self):
         if "sign-in" in self.page.url or "login" in self.page.url:
+            (self.profile / SIGNED_IN).unlink(missing_ok=True)
             raise SWStop("StealthWriter needs a login: run python -m worker.sw_driver --login")
         if self.page.locator(CAPTCHA).count():
             raise SWStop("StealthWriter shows a verification check: the operator must complete it")
@@ -211,7 +212,14 @@ def login(profile):
         page.goto(URL)
         print("Log in to StealthWriter in the Chrome window, set Level 8 and the model, then close the window.")
         page.wait_for_event("close", timeout=0)
+        last = page.url  # still known after the window is gone
         ctx.close()
+    marker = Path(profile) / SIGNED_IN
+    if not last.startswith(URL.rsplit("/", 1)[0]):
+        marker.unlink(missing_ok=True)
+        sys.exit("not signed in: the last page was not the StealthWriter dashboard. Run this again, log in, and close the "
+                 "window when you see the dashboard")
+    marker.touch()
 
 
 def main(argv=None):
