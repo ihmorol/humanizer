@@ -59,6 +59,8 @@ Operator
 - **What stays after 14 days.** The order record: date, word count, price, status, score and TrxID. The database drops the file name, the "things to check" and the failure reason together with the files.
 - **Budgets.** Each order has a number of AI calls per chunk and of detector scans (`worker/budget.py`). A spent budget pauses it until the operator decides.
 - **Emails.** A trigger on `orders` writes to the `notices` table, the worker adds its own stops, and `worker/mail.py` sends them over SMTP from the worker PC. An email holds an order code, a status, an amount and a link.
+- **A look from outside.** The emails leave from the worker PC, so that PC can't tell anybody that it is off. `/api/health` on the site says whether the worker was seen lately, and GitHub asks it once an hour (`.github/workflows/watch.yml`). A failed look makes GitHub email the owner.
+- **Going live.** `python3 -m worker.golive` sets up the accounts and the worker PC from one form file outside the project. It changes nothing that is fine already, and it opens for orders as the last step. The site also builds and runs without any key, and then it says that ordering is closed. The owner's guide is `docs/go-live.md`.
 - **The local copy.** `npm run local` in `web/` runs the web app, a Supabase stand-in with the real migrations and a practice worker with simulated copies. It needs no account.
 
 **Order states**
@@ -78,13 +80,15 @@ An order is refunded once. After a part refund of a delivered order the customer
 
 **Scheduling.** `python -m worker.schedule` runs the worker every 15 minutes and the emails every 5 minutes on whichever PC holds `worker/config.toml` and the StealthWriter login: with systemd timers on Linux, with the Task Scheduler on Windows. When nobody is signed in to the desktop, Chrome can't open, so the orders wait and the operator gets an email.
 
-**Capacity.** The binding limit is StealthWriter scans. Free plan: about 1 chunk a day (building and testing only). Starter ($20/mo, 50 scans/day): about 5,000 words a day. Each chunk of about 900 words needs 5 scans for the copies and 1 to 3 for its rounds, so an order of 5,000 words needs 36 to 48. Measure it with real orders before raising `max_queue_words`. Claude Code subscription limits are the next ceiling; move fusion to an API key when volume needs it.
+**Capacity.** The binding limit is StealthWriter scans. Free plan: about 1 chunk a day (building and testing only). Starter ($20/mo, 50 scans/day): about 5,000 words a day. Each chunk of about 900 words needs 5 scans for the copies and 1 to 3 for its rounds, so an order of 5,000 words needs 36 to 48. Measure it with real orders before raising `max_queue_words`. The limits of the Claude account are the next ceiling: a personal plan has a session limit and a weekly one, an API key has a rate limit.
 
 ## Testing Decisions
 
 - Test external behavior at the highest seam: `pipeline.process(job_dir, source, sw, fuse)` with a fake StealthWriter (writes copy files) and a fake fusion (writes fused text). One test proves a DOCX goes in and a DOCX with the same headings and rewritten paragraphs comes out.
 - Unit tests only where logic branches: extraction rules, chunking limits and index mapping, fused-output validation, score loop stopping rules, plain-mode sentence splitting.
-- The live StealthWriter driver and `claude -p` are not unit tested. Each has one documented manual smoke run on the free plan.
+- The live StealthWriter site is not in the tests. Its driver is tested against a made-up page, and Plan 1, Task 8 describes the run with the real one.
+- `python -m worker.fence` runs the real Claude Code against a scripted model on this PC. It costs nothing, and the worker tests run it where `claude` is installed.
+- The go-live command is tested against made-up servers that answer like Supabase, Vercel, Google and Anthropic (`worker/tests/fakecloud.py`).
 - Prior art: the skill's own `tests/` (unittest, temp folders, no fixtures). Worker tests use pytest with `tmp_path`, no frameworks or mocks libraries: plain fake classes.
 - Web app: route handlers and price calculation tested; RLS policies checked with two test users (customer A cannot read B's orders).
 
@@ -93,14 +97,15 @@ An order is refunded once. After a part refund of a delivered order the customer
 - **Students and graded academic work.** No marketing, features or checks aimed at assignments, theses or Turnitin. Decided 2026-12-14.
 - Futuristic motion-graphics landing page (later, separate spec).
 - Card or international payments, merchant-of-record services.
-- StealthWriter or Claude APIs (none used now; the copy files make swapping the engine a local change).
+- StealthWriter's API, and the Claude API without Claude Code (the copy files make swapping the engine a local change).
 - Entering freeze words in StealthWriter automatically.
 - Multiple StealthWriter accounts, account rotation, CAPTCHA solving.
 - Customer-facing guarantee of 100% human.
 
 ## Further Notes
 
-- Accepted risks: StealthWriter's terms ban unauthorized automation and reselling the service; an account ban stops the service. Sending StealthWriter a request for written permission is recommended. Quality evidence so far is StealthWriter scoring itself.
+- Accepted risks: StealthWriter's terms forbid reselling without written permission and abuse by automated means; an account ban stops the service. Sending StealthWriter a request for written permission is recommended. Quality evidence so far is StealthWriter scoring itself.
+- Open risk: Anthropic asks services to use an API key, and a personal Claude plan is made for ordinary, individual use. On a personal plan one setting also lets Anthropic keep the texts for 5 years and train on them. So go-live takes an API key first, and without one it asks the owner if that setting is off.
 - Accepted risk (owner's decision, 2026-12-14): the fusion step runs Claude Code unattended on untrusted customer text with edit rights and `Bash(python:*)` in the project folder, so a document with hidden instructions could try to change files or run code on the worker PC. The operator's review before delivery is the control. Consequence for Plan 3: keep secrets (the Supabase service key) outside the project folder, because Claude can read files there.
   Plan 3 narrowed this once the worker PC started holding the Supabase secret key: the key is read from a file outside the project folder, never from the environment.
   Plan 6 closed the rest: Claude has file tools only and no shell, it reads the skill and the order's own folder and nothing else, and nothing personal of the PC reaches its prompt. `python -m worker.fence` tries to break this with the real program.

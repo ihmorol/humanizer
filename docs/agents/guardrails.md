@@ -22,15 +22,16 @@ These rules hold for every agent (Claude Code, Codex, OpenCode or any other) and
 | G2.1 | Customer text and files NEVER go in git. Job folders live outside the project (`jobs_dir`, default `~/humanizer-jobs`), and only the worker's own user can open them. | The documents are confidential and the repo is public. | `.gitignore`; `check_job()` in `worker/fuse.py` refuses a job folder inside the project; `private_folder()` in `worker/__init__.py` |
 | G2.2 | NEVER put customer text in issues, PR text, commit messages, CI logs, test fixtures, prompts to other services or chat. Test and eval data is synthetic. | Same. | Review; `worker/tests/test_mail.py` (no email holds a file name or anything else from the document) |
 | G2.3 | Customer files are deleted 14 days after the order, from storage and from the worker PC. What names or quotes the document goes with them: the file name, the report and the failure reason. | User story 9 in the spec. | `sweep()` in `worker/queue.py` and its tests; `order_changed()` in the web migration and `web/tests/db.test.ts`. It also does an early deletion that a customer asked for. The engine keeps no transcript of its own (`FENCE` in `worker/engines/claude.py`). |
-| G2.4 | Customer text goes only to StealthWriter and to fusion engines the privacy page names. Before a new engine provider (for example OpenAI for Codex) sees customer text, the privacy page MUST name it. | The privacy page promises where documents go. | Review; `web/tests/legal.test.ts` (the privacy page names every provider in the parity record) |
+| G2.4 | Customer text goes only to StealthWriter and to fusion engines the privacy page names. Before a new engine provider (for example OpenAI for Codex) sees customer text, the privacy page MUST name it. No provider may train on it. | The privacy page promises where documents go. | Review; `web/tests/legal.test.ts` (the privacy page names every provider in the parity record). Without an API key `claude()` in `worker/golive.py` asks the owner if Anthropic's training setting is off. |
 
 ## G3. Secrets
 
 | ID | Rule | Why | Checked by |
 |---|---|---|---|
-| G3.1 | The Supabase secret key lives only on the worker PC, in a file outside the project (default `~/.humanizer/supabase_secret_key`). NEVER in an env variable, NEVER in git. | Every program the worker starts inherits the environment, the fusion engine too. | `read_secret()` in `worker/__init__.py` and its tests. The mail password and the Anthropic key follow the same rule. |
+| G3.1 | The Supabase secret key lives only on the worker PC, in a file outside the project (default `~/.humanizer/supabase_secret_key`). NEVER in an env variable, NEVER in git. | Every program the worker starts inherits the environment, the fusion engine too. | `read_secret()` in `worker/__init__.py` and its tests. The mail password and the Anthropic key follow the same rule. The site has a secret key of its own in Vercel. |
 | G3.2 | The secret key NEVER reaches the browser. Only server code in `web/` and the worker use it. | It bypasses row-level security. | Review |
-| G3.3 | NEVER print, log, commit or paste a secret, token, cookie or password. NEVER type a password into a site. | Leaks are permanent. | Review |
+| G3.3 | NEVER print, log, commit or paste a secret, token, cookie or password. NEVER type a password into a site. | Leaks are permanent. | Review; `say()` in `worker/golive.py` hides every key, and each of its tests checks the output |
+| G3.4 | The key files in `~/.humanizer` belong to the owner, and so does the go-live form `~/.humanizer/keys.toml`. An agent NEVER opens them, and it NEVER runs `worker/golive.py` with real keys unless the user asks for that run in the chat. | The two tokens in the form can do anything in the owner's Supabase and Vercel accounts, and the command changes live data (G12.1). | Review |
 
 ## G4. Untrusted text and the engine contract
 
@@ -98,7 +99,7 @@ The engine contract. Claude Code meets it today through the fence in `worker/eng
 | ID | Rule | Why | Checked by |
 |---|---|---|---|
 | G9.1 | An engine touches customer text only after it passes the parity eval on the fixed fixtures: every case passes the gate, and its source and edit numbers are within the limits set from Claude's baseline. | Equal quality, whatever the agent. | `cleared_engines()` in `worker/fuse.py`, `worker/evals/parity.py` and `worker/tests/test_parity.py`. With no pass on record the worker runs no order. |
-| G9.2 | Run the parity eval again after any change to the prompts, the skill, the gate, the engine's CLI version or the model. A change without a new pass turns the engine off. | Quality drifts silently. | The fingerprint, CLI version and model in the parity record (`worker/evals/__init__.py`). Claude runs with its self-update off. |
+| G9.2 | Run the parity eval again after any change to the prompts, the skill, the gate, the engine's CLI version or the model. A change without a new pass turns the engine off. | Quality drifts silently. | The fingerprint, CLI version and model in the parity record (`worker/evals/__init__.py`). Claude runs with its self-update off, and go-live gives the worker its own copy of the program (`copy_of_claude()` in `worker/golive.py`). |
 | G9.3 | Parity fixtures are synthetic business texts and their StealthWriter copies, never customer text. | G2.2. | Review |
 
 ## G10. Code workflow
