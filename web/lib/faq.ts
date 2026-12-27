@@ -18,7 +18,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: "Do you promise a score on AI detectors?",
-        a: "No. We aim for 90% human or more on StealthWriter’s AI check, and we show you the score. No one can promise how another detector will judge a text.",
+        a: "No. We aim for 90% human or more on the AI check we use, and we show you the score. No one can promise how another detector will judge a text.",
       },
       {
         q: "Should I read it before I send it?",
@@ -64,15 +64,15 @@ export const FAQ: FaqGroup[] = [
     items: [
       {
         q: "Who sees my document?",
-        a: "Its text passes through StealthWriter, which writes the versions and scores them, and Anthropic’s Claude, which compares and combines them. Then a person on our side reads the result.",
+        a: "Its text passes through a special model that writes the versions, an AI check that scores them, and frontier large language models that compare and combine them. Outside companies run these models, and our privacy policy names them. Then a person on our side reads the result.",
       },
       {
         q: "How long do you keep it?",
-        a: `${RETENTION_DAYS} days from the day you order. Then your file, the result and every copy we hold are deleted. We keep only the order record, such as the date, word count and price. StealthWriter and Anthropic follow their own rules for the text that passed through them.`,
+        a: `${RETENTION_DAYS} days from the day you order. Then your file, the result and every copy we hold are deleted. We keep only the order record, such as the date, word count and price. The companies that run the models follow their own rules for the text that passed through them.`,
       },
       {
         q: "Can I send something confidential?",
-        a: "Only if you are allowed to share it with the services named above. If you are not sure, ask in your company first.",
+        a: "Only if you are allowed to share it with the companies named in our privacy policy. If you are not sure, ask in your company first.",
       },
     ],
   },
