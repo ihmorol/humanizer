@@ -54,13 +54,14 @@ test("search engines are kept out of the signed-in pages", () => {
   expect(map).toMatch(/^https?:.*\/sitemap\.xml$/);
 });
 
-test("no other site can frame ours, and links out don't leak order pages", async () => {
+test("no other site can frame ours or take our forms, and links out don't leak order pages", async () => {
   const [{ source, headers }] = await nextConfig.headers!();
   expect(source).toBe("/:path*");
   expect(Object.fromEntries(headers.map((h) => [h.key, h.value]))).toMatchObject({
-    "Content-Security-Policy": "frame-ancestors 'none'",
+    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
   });
 });
 
@@ -72,4 +73,8 @@ test("every admin page checks for itself that an admin asks", () => {
   for (const page of pages) expect(readFileSync(`${root}${page}`, "utf8"), page).toMatch(/await requireAdmin\(\);/);
   // The one admin action that uses the secret key itself, not a database function that checks.
   expect(readFileSync(`${root}actions.ts`, "utf8")).toMatch(/function startCorrection[\s\S]{0,160}await requireAdmin\(\);/);
+});
+
+test("the development server doesn't print what somebody pastes into an order (G2.2)", () => {
+  expect(nextConfig.logging).toMatchObject({ serverFunctions: false });
 });

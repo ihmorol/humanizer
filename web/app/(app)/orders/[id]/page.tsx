@@ -8,19 +8,27 @@ import { Approved, LoadingRows, PageHead, StatusBadge, StatusTrack } from "@/app
 import { requireUser } from "@/lib/auth";
 import {
   canDownload,
+  changesByItself,
   CUSTOMER_COLUMNS,
   errorMessage,
   filesDeletedOn,
   formatDate,
   holdReason,
+  keptNote,
   num,
   orderCode,
+  PAY_DAYS,
+  payBy,
+  RETENTION_DAYS,
   taka,
+  tooLateToPay,
   type CustomerOrder,
 } from "@/lib/orders";
 import { getSettings } from "@/lib/settings";
+import { mailLink, SITE } from "@/lib/site";
 import { queuedWords } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { AutoRefresh } from "../../auto-refresh";
 import { submitTrx } from "../actions";
 
 export const metadata: Metadata = { title: "Order" };
@@ -48,6 +56,7 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
 
   return (
     <div className="space-y-8">
+      {changesByItself(order) && <AutoRefresh />}
       <PageHead
         trail={
           <>
@@ -86,7 +95,7 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
               </p>
             </section>
           )}
-          {order.status === "delivered" && <Delivered order={order} />}
+          {(order.status === "delivered" || (refunded && canDownload(order, false))) && <Delivered order={order} />}
           {refunded && (
             <section className="card space-y-3 p-5 sm:p-6">
               <StatusBadge order={order} />
@@ -116,9 +125,21 @@ async function OrderView({ params, searchParams }: PageProps<"/orders/[id]">) {
                 ? "The files for this order are being deleted, as you asked."
                 : `Your files are deleted on ${formatDate(filesDeletedOn(order.created_at))}.`}
           </p>
+          <p className="px-1 pt-2 text-fg-3">
+            A question about this order? <WriteToUs order={order} />.
+          </p>
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Opens an email to us with the order code in the subject. */
+function WriteToUs({ order }: { order: CustomerOrder }) {
+  return (
+    <a href={mailLink(SITE.contact, `Order ${orderCode(order.id)}`) ?? "/contact"} className="link">
+      Write to us
+    </a>
   );
 }
 
@@ -139,7 +160,7 @@ function PayField({
     <div className="rounded-(--radius-control) bg-tint py-2 pr-2 pl-3.5">
       <dt className="label">{label}</dt>
       <dd className="flex items-center justify-between gap-3">
-        <span className={`${code ? "code" : "figure"} min-w-0 text-[17px] font-semibold break-all text-fg`}>{value}</span>
+        <span className={`${code ? "code" : "figure"} text-[17px] font-semibold whitespace-nowrap text-fg`}>{value}</span>
         <CopyButton value={copy} label={copyLabel} />
       </dd>
     </div>
@@ -148,8 +169,26 @@ function PayField({
 
 async function Payment({ order }: { order: CustomerOrder }) {
   const [s, queued] = await Promise.all([createClient().then(getSettings), queuedWords()]);
+  if (tooLateToPay(order, new Date())) {
+    return (
+      <section className="card space-y-4 p-5 sm:p-6" aria-labelledby="pay">
+        <h2 id="pay" className="text-[17px] tracking-[-0.01em]">
+          Please don’t pay for this order any more
+        </h2>
+        <p className="max-w-[38rem] text-fg-2">
+          An order can be paid within {PAY_DAYS} days. The files are deleted after {RETENTION_DAYS} days, so there would
+          be too little time for the work. Send the document again as a new order. If you have already paid,{" "}
+          <WriteToUs order={order} /> with the TrxID.
+        </p>
+        <Link href="/new" className="btn">
+          New order
+        </Link>
+      </section>
+    );
+  }
   const code = orderCode(order.id);
   const waiting = Boolean(order.trx_id || order.trx_rejected_at); // they have paid, or say so
+  const kept = waiting ? null : keptNote(order);
   const hold = waiting ? null : holdReason(order.words, s, queued);
   if (hold) {
     return (
@@ -175,14 +214,17 @@ async function Payment({ order }: { order: CustomerOrder }) {
         </h2>
         <p className="text-fg-2">
           In the bKash app, choose Send Money. Send the amount to this number and write the order code as the
-          reference.
+          reference.{!waiting && ` Please pay by ${formatDate(payBy(order.created_at))}.`}
         </p>
       </div>
-      <dl className="grid gap-3 sm:grid-cols-[1.35fr_1fr_1.1fr]">
-        <PayField label="Send Money to" value={s.bkash_number} copy={s.bkash_number} copyLabel="bKash number" />
-        <PayField label="Amount" value={taka(order.price_bdt)} copy={String(order.price_bdt)} copyLabel="amount" />
-        <PayField label="Reference" value={code} copy={code} copyLabel="order code" code />
-      </dl>
+      {kept && <p className="notice">{kept}</p>}
+      <div className="@container">
+        <dl className="grid gap-3 @lg:grid-cols-[1.35fr_1fr_1.1fr]">
+          <PayField label="Send Money to" value={s.bkash_number} copy={s.bkash_number} copyLabel="bKash number" />
+          <PayField label="Amount" value={taka(order.price_bdt)} copy={String(order.price_bdt)} copyLabel="amount" />
+          <PayField label="Reference" value={code} copy={code} copyLabel="order code" code />
+        </dl>
+      </div>
       {order.trx_id && (
         <p role="status" className="notice">
           We’re checking TrxID <span className="code text-fg">{order.trx_id}</span>. Work starts once it’s
@@ -228,6 +270,9 @@ function TrxForm({ order, label }: { order: CustomerOrder; label: string }) {
 }
 
 function Delivered({ order }: { order: CustomerOrder }) {
+  // A correction before the delivery is ours to know. After it, the customer may still have the earlier file.
+  const { corrected_at, delivered_at } = order;
+  const corrected = corrected_at && delivered_at && corrected_at > delivered_at ? corrected_at : null;
   return (
     <section className="card space-y-5 p-5 sm:p-6" aria-labelledby="ready">
       <div className="flex flex-wrap items-start justify-between gap-6">
@@ -237,7 +282,10 @@ function Delivered({ order }: { order: CustomerOrder }) {
             <h2 id="ready" className="text-[17px] tracking-[-0.01em]">
               Your document is ready
             </h2>
-            <p className="text-fg-3">Approved by a person</p>
+            <p className="text-fg-3">
+              Approved by a person
+              {corrected && `. We corrected it on ${formatDate(corrected)}, so please use the new file.`}
+            </p>
           </div>
         </div>
         {order.score !== null && (

@@ -135,6 +135,12 @@ def test_a_change_to_the_prompts_skill_or_gate_turns_the_engine_off():
     assert len(lines) == 1 and "changed since its parity pass" in lines[0]
 
 
+def test_the_fingerprint_covers_every_file_that_decides_a_fusion():
+    names = {p.relative_to(fuse.ROOT).as_posix() for p in evals._sources()}
+    assert {"worker/gate.py", "worker/meaning.py", "worker/prompts/rules.md",
+            ".claude/skills/stealth-humanizer/SKILL.md"} <= names
+
+
 def test_every_engine_names_its_provider():
     # The privacy page must name the provider before it sees customer text (G2.4).
     assert set(engines.PROVIDERS) == set(engines.NAMES)
@@ -223,11 +229,12 @@ class Writer:
         return self._version
 
     def run(self, prompt, job, timeout):
-        self.runs.append(Path(job).name)
+        case = Path(job).parent.name  # job: the engine's desk in the folder of the case
+        self.runs.append(case)
         if self.error:
             raise self.error
         out = re.search(r"Output file: (.+)", prompt).group(1).strip()
-        Path(out).write_text(self.texts[Path(job).name], encoding="utf-8")
+        Path(out).write_text(self.texts[case], encoding="utf-8")
         return Usage(self.name, self.model, self._version, 2.5, 1000, 200, 0.05)
 
 
@@ -377,6 +384,16 @@ class FakeSW:
             write(self.job / chunk / f"v{v:02d}.json", json.dumps({"chunk": chunk, "copy": v, "text": "",
                                                                     "sentences": []}))
             write(self.job / chunk / f"v{v:02d}.txt", "")
+
+
+def test_an_open_fence_stops_the_eval_before_any_engine_runs(tmp_path, monkeypatch):
+    # A new CLI version brings new permission code. It is tried before the engine is cleared (G4.2).
+    monkeypatch.setattr(parity.fence, "check", lambda cfg: ["read a key: it must be refused"])
+    monkeypatch.setattr(parity, "evaluate", lambda *a, **k: pytest.fail("the engine ran"))
+    config = tmp_path / "c.toml"
+    config.write_text(f'jobs_dir = "{(tmp_path / "jobs").as_posix()}"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="read a key"):
+        parity.main(["--engine", "claude", "--config", str(config)])
 
 
 def test_make_copies_fills_the_fixtures_from_stealthwriter(tmp_path):

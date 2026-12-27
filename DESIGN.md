@@ -63,7 +63,9 @@ typography:
 rounded:
   site-card: 20px
   site-control: 999px
+  site-note: 14px
   control: 9.6px
+  note: 9.6px
   card: 12px
 spacing:
   site-width: 1248px
@@ -123,6 +125,8 @@ In the page, a level is a color and a thin line, not a shadow. A card has a fain
 - **Kept**: a fact that is the same in the draft and the result. A lilac block, or an outline in the draft.
 - **Approved**: a green check. Only where a person approved a delivery.
 - **StatusBadge**, **StatusTrack**: the order's state in words, and its five steps.
+- **Notices** (`.notice`, `.error`): their own corner (`--radius-note`), because a pill with several lines looks broken. Long words break, so a file name never makes the page wider than the phone.
+- **My orders**: one line per order with the file name first. It becomes a table when its own space is 52rem wide, not when the window is, because the sidebar takes a part of the window.
 - **Calculator** (pricing): uses the same price rule as the order.
 
 ## Motion

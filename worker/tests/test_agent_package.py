@@ -86,11 +86,13 @@ def test_shared_skill_link_points_at_the_vendored_skill():
     assert link.resolve() == (ROOT / ".claude" / "skills" / "stealth-humanizer").resolve()
 
 
-def test_prompts_name_only_scripts_that_exist():
-    named = [s for p in (ROOT / "worker" / "prompts").glob("*.md")
-             for s in re.findall(r"\.claude/skills/stealth-humanizer/scripts/\w+\.py", read(p))]
-    assert named
-    assert [s for s in named if not (ROOT / s).is_file()] == []
+def test_the_worker_runs_scripts_that_exist_and_no_prompt_names_one():
+    # The engine has no shell (C4): the worker runs the skill's scripts before it starts.
+    named = re.findall(r'_script\(job, "(\w+\.py)"', read(ROOT / "worker" / "fuse.py"))
+    assert sorted(named) == ["align_versions.py", "freeze_terms.py"]
+    scripts = ROOT / ".claude" / "skills" / "stealth-humanizer" / "scripts"
+    assert [s for s in named if not (scripts / s).is_file()] == []
+    assert [p.name for p in (ROOT / "worker" / "prompts").glob("*.md") if ".py" in read(p)] == []
 
 
 @pytest.mark.parametrize("doc", PACKAGE, ids=lambda p: p.name)

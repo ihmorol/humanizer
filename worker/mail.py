@@ -1,7 +1,7 @@
 """Send the emails that wait in the notices table: to the operator (a payment to check, a
 result to review, a worker that stopped) and to the customer (paid, delivered, refunded).
 
-    python -m worker.mail            one pass; Task Scheduler runs it every 5 minutes
+    python -m worker.mail            one pass; worker/schedule.py runs it every 5 minutes
 
 The database adds a notice when an order changes (the order_changed trigger) and the worker
 adds one when it stops. An email holds an order code, a status, an amount and a link. It
@@ -37,6 +37,9 @@ MESSAGES = {
     "delivered": (CUSTOMER, "Your document is ready: order {code}",
                   "A person on our side checked the result, and you can download it now. Read it through before you "
                   "use it.\n\nWe delete your files on {deleted_on}, so download the result before then."),
+    "corrected": (CUSTOMER, "A corrected document: order {code}",
+                  "We corrected your document, and the new version is on your order page. It replaces the earlier one."
+                  "\n\nWe delete your files on {deleted_on}, so download it before then."),
     "refunded": (CUSTOMER, "Refund for order {code}",
                  "We refunded ৳{refund} to the bKash number you paid from."),
     "payment_to_check": (OPERATOR, "Check a payment: order {code}, ৳{price}",
@@ -48,14 +51,19 @@ MESSAGES = {
     "stealthwriter_stopped": (OPERATOR, "The worker stopped at StealthWriter",
                               "Order {code} waits: {detail}\n\nFor a login or a check, act on the worker PC. After a "
                               "daily limit it goes on by itself."),
+    "order_stuck": (OPERATOR, "StealthWriter gives no result for order {code}",
+                    "The worker tried it and stopped: {detail}\n\nThe other orders go on. This one is tried again "
+                    "every hour, and after 36 hours it fails. Look at its text, or refund it."),
     "engines_paused": (OPERATOR, "The worker waits for the AI engine",
-                       "Order {code} waits: {detail}\n\nIt goes on by itself when the limit resets."),
+                       "Order {code} waits: {detail}\n\nAfter a limit or a lost connection it goes on by itself. "
+                       "For a login, a key or a model, do what the reason says on the worker PC."),
     "budget_spent": (OPERATOR, "Order {code} used up its budget",
                      "The worker stopped this order: {detail}\n\nLook at it, then press Retry for a new budget or "
                      "refund it."),
     "no_engine": (OPERATOR, "The worker runs no orders",
-                  "Paid orders wait, but no AI engine may run: {detail}\n\nThis happens after Claude Code or the "
-                  "model changes. Run the parity eval again (docs/go-live.md)."),
+                  "Paid orders wait, but no AI engine may run: {detail}\n\nThis happens after Claude Code, the model "
+                  "or our own checks change. In the project folder on the worker PC run: python3 -m worker.golive\n\n"
+                  "It asks you before it does the quality check again."),
 }
 STILL_OPEN = {  # the operator may have done it before the email goes out
     "payment_to_check": lambda o: o["status"] == "awaiting_payment" and o["trx_id"],

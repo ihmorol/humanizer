@@ -23,3 +23,6 @@ export function kindOf(name: string): FileKind | null {
 export function countWords(text: string): number {
   return text.match(/\S+/g)?.length ?? 0;
 }
+
+/** A file we can't work on. The message is for the customer, before any payment. */
+export class UnreadableFile extends Error {}

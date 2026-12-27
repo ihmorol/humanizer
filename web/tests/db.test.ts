@@ -1,4 +1,5 @@
-import type { PGlite } from "@electric-sql/pglite";
+import { readdirSync, readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, test } from "vitest";
 import { CUSTOMER_COLUMNS } from "@/lib/orders";
 import { A, B, OWNER, addOrder, asService, asUser, freshDb, orderRow } from "./helpers/db";
@@ -157,11 +158,22 @@ describe("admin delivers or refunds", () => {
     await expect(call(OWNER, "refund", a, 1001)).rejects.toThrow("bad_amount");
   });
 
-  test("unpaid or closed orders cannot be refunded", async () => {
-    const unpaid = await addOrder(db, A);
-    const delivered = await addOrder(db, A, { status: "delivered", output_path: "x" });
-    await expect(call(OWNER, "refund", unpaid, 1000)).rejects.toThrow("not_allowed");
-    await expect(call(OWNER, "refund", delivered, 1000)).rejects.toThrow("not_allowed");
+  test("unpaid, running and refunded orders cannot be refunded", async () => {
+    for (const status of ["awaiting_payment", "processing", "refunded", "partially_refunded"]) {
+      const a = await addOrder(db, A, { status, output_path: "x" });
+      await expect(call(OWNER, "refund", a, 1000)).rejects.toThrow("not_allowed");
+    }
+  });
+
+  test("a delivered order can be refunded too: the refund page asks customers to report wrong sentences", async () => {
+    const delivered_at = new Date().toISOString();
+    const part = await addOrder(db, A, { status: "delivered", output_path: "x", delivered_at });
+    const full = await addOrder(db, A, { status: "delivered", output_path: "x", delivered_at });
+    await call(OWNER, "refund", part, 300);
+    await call(OWNER, "refund", full, 1000);
+    // delivered_at stays: it says that the customer has had the file.
+    expect(await orderRow(db, part)).toMatchObject({ status: "partially_refunded", refund_bdt: 300, delivered_at: expect.any(Date) });
+    expect(await orderRow(db, full)).toMatchObject({ status: "refunded", refund_bdt: 1000 });
   });
 
   test("retry sends a failed order back to the queue", async () => {
@@ -176,6 +188,167 @@ describe("admin delivers or refunds", () => {
     await expect(call(A, "deliver", a)).rejects.toThrow("not_allowed");
     await expect(call(A, "refund", a, 1000)).rejects.toThrow("not_allowed");
     await expect(call(A, "retry", f)).rejects.toThrow("not_allowed");
+  });
+});
+
+describe("a made-up or late payment", () => {
+  const queued = async () => Number((await asService<{ n: number }>(db, "select public.queue_words() as n"))[0].n);
+  const user = (n: number): typeof A => ({ sub: `d0000000-0000-4000-8000-00000000000${n}`, email: `d${n}@example.com` });
+  beforeAll(async () => {
+    for (const n of [1, 2, 3]) await db.query("insert into auth.users (id, email) values ($1, $2)", [user(n).sub, user(n).email]);
+  });
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+
+  test("after one rejection a customer's unpaid orders hold no place in the queue", async () => {
+    const before = await queued();
+    const a = await addOrder(db, user(1), { words: 5000 });
+    await call(user(1), "submit_trx", a, "PA2C3D4E51");
+    expect(await queued()).toBe(before + 5000);
+    await call(OWNER, "reject_payment", a, "PA2C3D4E51");
+    await call(user(1), "submit_trx", a, "PA2C3D4E52");
+    const next = await addOrder(db, user(1), { words: 5000 });
+    await call(user(1), "submit_trx", next, "PA2C3D4E53");
+    expect(await queued()).toBe(before);
+    await call(OWNER, "mark_paid", a, "PA2C3D4E52"); // a typo costs nothing
+    expect(await queued()).toBe(before + 5000);
+    await db.query("update public.orders set status = 'delivered' where id = $1", [a]);
+  });
+
+  test("after five rejections the customer has to write to us, on any order", async () => {
+    const a = await addOrder(db, user(2));
+    for (let n = 1; n <= 5; n++) {
+      await call(user(2), "submit_trx", a, `PB2C3D4E5${n}`);
+      await call(OWNER, "reject_payment", a, `PB2C3D4E5${n}`);
+    }
+    await expect(call(user(2), "submit_trx", a, "PB2C3D4E56")).rejects.toThrow("too_many_trx");
+    await expect(call(user(2), "submit_trx", await addOrder(db, user(2)), "PB2C3D4E57")).rejects.toThrow("too_many_trx");
+    await expect(call(A, "submit_trx", await addOrder(db, A), "PB2C3D4E58")).resolves.toBeDefined();
+  });
+
+  test("the operator can enter a payment that a customer sent in a message", async () => {
+    const a = await addOrder(db, user(2));
+    await expect(call(user(2), "enter_payment", a, "PC2C3D4E51")).rejects.toThrow("not_allowed");
+    await expect(call(OWNER, "enter_payment", a, "nope")).rejects.toThrow("invalid_trx");
+    await call(OWNER, "enter_payment", a, " pc2c3d4e51 ");
+    expect(await orderRow(db, a)).toMatchObject({ status: "paid", trx_id: "PC2C3D4E51", paid_at: expect.any(Date) });
+    const notices = await asService<{ kind: string }>(db, "select kind from public.notices where order_id = $1", [a]);
+    expect(notices).toEqual([{ kind: "payment_confirmed" }]);
+    await expect(call(OWNER, "enter_payment", a, "PC2C3D4E52")).rejects.toThrow("not_allowed"); // paid already
+    const gone = await addOrder(db, user(2), { files_deleted_at: new Date().toISOString() });
+    await expect(call(OWNER, "enter_payment", gone, "PC2C3D4E53")).rejects.toThrow("not_allowed");
+  });
+
+  test("a first payment comes within 10 days, so the work and the download fit in the 14", async () => {
+    const early = await addOrder(db, user(3), { created_at: daysAgo(9.9) });
+    await call(user(3), "submit_trx", early, "PD2C3D4E51");
+    const late = await addOrder(db, user(3), { created_at: daysAgo(10.1) });
+    await expect(call(user(3), "submit_trx", late, "PD2C3D4E52")).rejects.toThrow("too_late");
+  });
+
+  test("who paid in time can still correct the TrxID, and the operator can still confirm it", async () => {
+    const typo = await addOrder(db, user(3), { created_at: daysAgo(11), trx_id: "PE2C3D4E51" });
+    await call(user(3), "submit_trx", typo, "PE2C3D4E52");
+    await call(OWNER, "mark_paid", typo, "PE2C3D4E52");
+    const rejected = await addOrder(db, user(3), { created_at: daysAgo(11), trx_rejected_at: daysAgo(1) });
+    await call(user(3), "submit_trx", rejected, "PE2C3D4E53");
+    expect(await orderRow(db, rejected)).toMatchObject({ trx_id: "PE2C3D4E53" });
+  });
+});
+
+describe("a corrected result", () => {
+  const kinds = async (id: string) =>
+    (await asService<{ kind: string }>(db, "select kind from public.notices where order_id = $1 order by id", [id])).map((r) => r.kind);
+
+  test("before delivery only the operator knows; after it the customer hears about it once", async () => {
+    const a = await addOrder(db, A, { status: "review", output_path: "x" });
+    await call(OWNER, "mark_corrected", a);
+    expect((await orderRow(db, a)).corrected_at).not.toBeNull();
+    expect(await kinds(a)).toEqual([]);
+    await call(OWNER, "deliver", a);
+    await call(OWNER, "mark_corrected", a);
+    await call(OWNER, "mark_corrected", a); // uploaded twice in a row: one email
+    expect(await kinds(a)).toEqual(["delivered", "corrected"]);
+    await asService(db, "update public.notices set closed_at = now() where order_id = $1", [a]);
+    await call(OWNER, "refund", a, 100); // after a part refund the customer keeps the file
+    await call(OWNER, "mark_corrected", a);
+    expect(await kinds(a)).toEqual(["delivered", "corrected", "refunded", "corrected"]);
+    const [seen] = await asUser<{ at: unknown }>(db, A, "select corrected_at as at from public.orders where id = $1", [a]);
+    expect(seen.at).not.toBeNull();
+  });
+
+  test("not on other orders, and not by customers", async () => {
+    const refused = [
+      { status: "processing", output_path: "x" }, { status: "review" }, { status: "refunded", output_path: "x" },
+      { status: "partially_refunded", output_path: "x" }, // refunded before it was delivered
+      { status: "delivered", output_path: "x", delivered_at: new Date().toISOString(), files_deleted_at: new Date().toISOString() },
+      { status: "delivered", output_path: "x", delivered_at: new Date().toISOString(), delete_requested_at: new Date().toISOString() },
+    ];
+    for (const extra of refused) {
+      await expect(call(OWNER, "mark_corrected", await addOrder(db, A, extra))).rejects.toThrow("not_allowed");
+    }
+    const mine = await addOrder(db, A, { status: "review", output_path: "x" });
+    await expect(call(A, "mark_corrected", mine)).rejects.toThrow("not_allowed");
+  });
+});
+
+describe("finding an order", () => {
+  const find = async (who: typeof A, q: string | null) =>
+    (await asUser<{ id: string }>(db, who, "select id from public.find_orders($1)", [q])).map((r) => r.id);
+
+  test("by its code, the email or the TrxID, closed orders too", async () => {
+    const a = await addOrder(db, B, { status: "delivered", trx_id: "FN2C3D4E51" });
+    const code = a.slice(0, 8).toUpperCase();
+    expect(await find(OWNER, ` ${code} `)).toEqual([a]);
+    expect(await find(OWNER, "fn2c3d4e51")).toEqual([a]);
+    expect(await find(OWNER, "B@example")).toContain(a);
+    expect(await find(OWNER, "nobody@example.com")).toEqual([]);
+    expect(await find(OWNER, "%")).toEqual([]); // not a pattern
+    expect((await find(OWNER, ""))[0]).toBe(a); // no words: the newest orders
+    expect(await find(OWNER, null)).toContain(a);
+  });
+
+  test("at most 50, and only for admins", async () => {
+    await db.query(`insert into public.orders (user_id, email, kind, filename, words, price_bdt, input_path)
+      select $1, 'many@example.com', 'docx', 'm.docx', 1, 1, 'many/' || n from generate_series(1, 60) n`, [B.sub]);
+    expect(await find(OWNER, "many@example.com")).toHaveLength(50);
+    expect(await find(B, "many@example.com")).toEqual([]);
+    await expect(asUser(db, null, "select id from public.find_orders('x')")).rejects.toThrow(/permission denied/);
+    await db.query("delete from public.orders where email = 'many@example.com'");
+  });
+});
+
+describe("after the files are deleted", () => {
+  const report = { words: 900, score: 91, chunks: [{ chunk: "chunk_01", checks: "- Compare: the Northwind merger" }] };
+
+  test("nothing that names or quotes the document stays", async () => {
+    const a = await addOrder(db, A, { status: "failed", filename: "Northwind merger.docx", report, score: 91, fail_reason: "S3: Northwind" });
+    await asService(db, "update public.orders set files_deleted_at = now() where id = $1", [a]);
+    expect(await orderRow(db, a)).toMatchObject({ filename: "Deleted document", report: null, fail_reason: null, score: "91", words: 1200 });
+    // A pass that was still writing brings nothing back, but may say why the order failed.
+    await asService(db, "update public.orders set report = $2, filename = 'x', fail_reason = 'the files were deleted' where id = $1", [a, report]);
+    expect(await orderRow(db, a)).toMatchObject({ filename: "Deleted document", report: null, fail_reason: "the files were deleted" });
+  });
+});
+
+describe("the last migration on a database with old orders", () => {
+  test("keeps them, and cleans the ones whose files are gone", async () => {
+    const folder = new URL("../supabase/migrations/", import.meta.url);
+    const files = readdirSync(folder).filter((f) => f.endsWith(".sql")).sort();
+    const last = files.pop()!;
+    expect(last).toBe("20261227010000_review_fixes.sql");
+    const old = new PGlite();
+    await old.exec(readFileSync(new URL("../local/supabase-stub.sql", import.meta.url), "utf8"));
+    for (const f of files) await old.exec(readFileSync(new URL(f, folder), "utf8"));
+    await old.query("insert into auth.users (id, email) values ($1, $2)", [A.sub, A.email]);
+    const open = await addOrder(old, A, { status: "review", filename: "Open.docx", report: { chunks: [] } });
+    const gone = await addOrder(old, A, { status: "delivered", filename: "Gone.docx", report: { chunks: [] }, files_deleted_at: new Date().toISOString() });
+    const rejected = await addOrder(old, A, { trx_rejected_at: new Date().toISOString() });
+    await old.exec(readFileSync(new URL(last, folder), "utf8"));
+    expect(await orderRow(old, open)).toMatchObject({ filename: "Open.docx", report: { chunks: [] }, trx_rejections: 0 });
+    expect(await orderRow(old, gone)).toMatchObject({ filename: "Deleted document", report: null, status: "delivered" });
+    expect(await orderRow(old, rejected)).toMatchObject({ trx_rejections: 1 });
+    expect((await old.query("select kind from public.notices")).rows).toEqual([]); // no emails about old orders
+    await old.close();
   });
 });
 
@@ -205,6 +378,14 @@ describe("settings and admins", () => {
     expect(await asUser(db, OWNER, "select public.is_admin() as ok")).toEqual([{ ok: true }]);
   });
 
+  test("only an account made with Google is an admin", async () => {
+    // With another provider switched on, somebody else could make an account with the owner's address.
+    for (const provider of ["email", "phone", null]) {
+      expect(await asUser(db, { ...OWNER, provider }, "select public.is_admin() as ok")).toEqual([{ ok: false }]);
+      expect(await asUser(db, { ...OWNER, provider }, "select id from public.admin_orders()")).toEqual([]);
+    }
+  });
+
   test("the worker's key can claim a paid order", async () => {
     const id = await addOrder(db, A, { status: "paid", trx_id: "WK2C3D4E5F" });
     const rows = await asService(db, "update public.orders set status = 'processing' where id = $1 and status = 'paid' returning id", [id]);
@@ -227,7 +408,7 @@ describe("operator-only columns", () => {
 
   test("a customer cannot read the report or the fail reason of their own order", async () => {
     const a = await addOrder(db, A, { status: "review", report, fail_reason: "earlier failure" });
-    for (const col of ["report", "fail_reason", "*"]) {
+    for (const col of ["report", "fail_reason", "trx_rejections", "*"]) {
       await expect(asUser(db, A, `select ${col} from public.orders where id = $1`, [a])).rejects.toThrow(/permission denied/);
     }
   });
@@ -285,7 +466,7 @@ describe("the work limit", () => {
     const before = await queued();
     await addOrder(db, A, { words: 100, status: "paid" });
     await addOrder(db, A, { words: 20, status: "processing" });
-    await addOrder(db, A, { words: 3, trx_id: "QW2C3D4E5F" });
+    await addOrder(db, B, { words: 3, trx_id: "QW2C3D4E5F" }); // B never had a TrxID rejected
     expect(await queued()).toBe(before + 123);
   });
 

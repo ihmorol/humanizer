@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "no
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findPython } from "./python.ts";
 import { startLocal, USERS } from "./supabase.ts";
 
 const WEB = fileURLToPath(new URL("../", import.meta.url));
@@ -72,8 +73,17 @@ start("The web app", process.execPath, [join(WEB, "node_modules/next/dist/bin/ne
 }, "inherit");
 
 const log = join(HOME, "worker.log");
-start("The practice worker", process.env.PYTHON ?? "python",
-  ["-X", "utf8", "-u", "-m", "worker.practice", "--config", config, "--every", "10"], join(WEB, ".."), {}, openSync(log, "a"));
+const root = fileURLToPath(new URL("../../", import.meta.url)).replace(/[\\/]$/, "");
+const python = findPython(root);
+if (python) {
+  start("The practice worker", python,
+    ["-X", "utf8", "-u", "-m", "worker.practice", "--config", config, "--every", "10"], root, {}, openSync(log, "a"));
+} else {
+  console.error(`
+The practice worker did not start, so a paid order stays in the queue: no Python here has the worker's packages.
+In the project folder: python3 -m venv .venv, then .venv/bin/pip install -r worker/requirements.txt
+(on Windows: python -m venv .venv, then .venv\\Scripts\\pip install -r worker\\requirements.txt)`);
+}
 
 console.log(`
 Humanizer, the local copy

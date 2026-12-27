@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { startCorrection } from "@/app/(app)/admin/actions";
+import { finishCorrection, startCorrection } from "@/app/(app)/admin/actions";
 import { kindOf, MAX_FILE_MB, MIME } from "@/lib/files";
 import { createClient } from "@/lib/supabase/browser";
 
@@ -14,11 +14,13 @@ async function replaceResult(id: string, file: File): Promise<string | null> {
   const { error } = await createClient()
     .storage.from("outputs")
     .uploadToSignedUrl(slot.path, slot.token, file, { contentType: MIME.docx, upsert: true });
-  return error ? "The upload failed. Please try again." : null;
+  if (error) return "The upload failed. Please try again.";
+  return (await finishCorrection(id))?.error ?? null;
 }
 
-/** The operator fixes a small mistake in Word and puts the corrected file in place of the result. */
-export function CorrectResult({ id }: { id: string }) {
+/** The operator fixes a small mistake in Word and puts the corrected file in place of the result: before the
+ * delivery, or after it when the customer found the mistake. */
+export function CorrectResult({ id, delivered }: { id: string; delivered: boolean }) {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -42,8 +44,9 @@ export function CorrectResult({ id }: { id: string }) {
       <summary className="cursor-pointer text-sm font-medium text-fg marker:text-fg-3">Correct the result</summary>
       <form onSubmit={onSubmit} className="mt-3 space-y-3" aria-busy={pending}>
         <label htmlFor="corrected" className="block max-w-[38rem] text-sm text-fg-2">
-          For a small mistake: download the result, fix it in Word and upload it here. It replaces the worker’s file. The
-          score stays as it was measured.
+          For a small mistake: download the result, fix it in Word and upload it here. It replaces the result. The score
+          stays as it was measured.
+          {delivered && " The customer gets an email that a corrected document is ready, so check the file before you upload it."}
         </label>
         <div className="flex flex-wrap items-center gap-3">
           <input
@@ -65,7 +68,9 @@ export function CorrectResult({ id }: { id: string }) {
         )}
         {done && (
           <p role="status" className="notice">
-            Replaced. Download the result once more to check it, then approve it.
+            {delivered
+              ? "Replaced. The customer gets an email in a few minutes."
+              : "Replaced. Download the result once more to check it, then approve it."}
           </p>
         )}
       </form>

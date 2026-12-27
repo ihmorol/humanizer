@@ -48,7 +48,9 @@ python -m worker.sw_driver --login                                      # log in
 python -m worker.run_local input.docx --job ~/humanizer-jobs/test-1     # one document end to end
 python -m worker.queue                                                  # one pass: retention, then every paid order
 python -m worker.mail                                                   # one pass: the waiting emails
-powershell -ExecutionPolicy Bypass -File worker\schedule.ps1            # run both passes on a schedule (Task Scheduler)
+python -m worker.schedule                                               # run both passes on a schedule (systemd timers or the Task Scheduler)
+python -m worker.fence                                                  # does the fence around Claude hold? The real program, a scripted model, no cost
+python3 -m worker.golive                                                # the owner only (G3.4): puts the service online, see docs/go-live.md
 cd web && npm run local                                                 # the whole product on this PC: test users, simulated results, no account
 cd web && npm test                                                      # web tests (Vitest; PGlite runs the migrations)
 cd web && npm run lint && npm run build                                 # what CI's web job runs after the tests

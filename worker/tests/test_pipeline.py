@@ -115,6 +115,16 @@ def test_save_leaves_no_temp_file(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
 
 
+def test_source_words_count_a_typed_list_number_too(tmp_path):
+    # The site counts "1." as a word, so the worker's own count must do the same.
+    d = docx.Document()
+    d.add_paragraph("1. " + LONG)
+    d.save(str(tmp_path / "in.docx"))
+    (tmp_path / "job").mkdir()
+    pipeline.prepare(tmp_path / "job", tmp_path / "in.docx", CFG)
+    assert pipeline.source_words(tmp_path / "job") == len(LONG.split()) + 1
+
+
 def test_source_words_counts_every_paragraph(tmp_path):
     src = make_docx(tmp_path / "in.docx")
     job = tmp_path / "job"

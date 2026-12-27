@@ -42,9 +42,10 @@ def run(db, send=None):
 
 
 CUSTOMER = {"payment_confirmed": order(status="paid"), "payment_rejected": order(trx_id=None),
-            "delivered": order(status="delivered"), "refunded": order(status="refunded", refund_bdt=1500)}
+            "delivered": order(status="delivered"), "corrected": order(status="delivered"), "refunded": order(status="refunded", refund_bdt=1500)}
 OPERATOR = {"payment_to_check": order(), "ready_for_review": order(status="review"), "order_failed": order(status="failed"),
             "stealthwriter_stopped": order(status="processing"), "engines_paused": order(status="processing"),
+            "order_stuck": order(status="processing"),
             "budget_spent": order(status="processing"), "no_engine": None}
 
 
@@ -76,8 +77,8 @@ def test_no_email_holds_anything_from_the_document(kind):
 
 
 def test_every_kind_the_database_allows_has_a_message():
-    sql = (ROOT / "web" / "supabase" / "migrations" / "20261224010000_launch_readiness.sql").read_text(encoding="utf-8")
-    kinds = re.search(r"kind text not null check \(kind in \((.+?)\)\)", sql, re.S).group(1)
+    sql = "\n".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "web" / "supabase" / "migrations").glob("*.sql")))
+    kinds = [k for k in re.findall(r"check \(kind in \((.+?)\)\)", sql, re.S) if "payment_to_check" in k][-1]  # the last word
     assert set(mail.MESSAGES) == set(re.findall(r"'(\w+)'", kinds)) == set(CUSTOMER) | set(OPERATOR)
 
 
@@ -214,3 +215,8 @@ def test_the_operator_address_and_the_site_are_required(tmp_path, db):
         mail.main(config(tmp_path, smtp_user="hi@example.com", operator_email=""))
     with pytest.raises(SystemExit, match="site_url"):
         mail.main(config(tmp_path, smtp_user="hi@example.com", site_url=""))
+
+
+def test_the_email_about_a_missing_engine_names_the_command_that_helps():
+    sent, _ = run(DB("no_engine"))
+    assert "python3 -m worker.golive" in sent[0].get_content()

@@ -29,7 +29,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from worker import engines, evals, fuse, gate, load_config
+from worker import engines, evals, fence, fuse, gate, load_config
 from worker.engines.base import EnginesPaused
 from align_versions import HUMAN_COLORS  # the skill's scripts are on sys.path once worker is imported
 
@@ -334,6 +334,10 @@ def main(argv=None):
         print(f"copies made for: {', '.join(made) or 'none, every fixture has 5'}. "
               "Read them, then commit worker/evals/fixtures/.")
         return 0
+    problems = fence.check(cfg) if args.engine == "claude" else []
+    if problems:
+        sys.exit(f"the fence around {args.engine} does not hold (C2 to C4), so nothing was recorded:\n"
+                 + "\n".join(f"- {p}" for p in problems))
     try:
         entry = evaluate(engines.get(args.engine, cfg), engines.PROVIDERS[args.engine], FIXTURES, root,
                          evals.RECORD, scan=_scanner(cfg) if args.scan else None)

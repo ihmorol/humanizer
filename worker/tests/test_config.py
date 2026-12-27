@@ -1,7 +1,10 @@
+import os
 from pathlib import Path
+
 import pytest
 
-from worker import ROOT, load_config, read_secret
+from worker import DEFAULTS, ROOT, load_config, read_secret
+from worker.tests.conftest import AS_SHIPPED
 
 
 def test_config_file_overrides_defaults(tmp_path):
@@ -28,16 +31,34 @@ def test_new_settings_have_defaults(tmp_path):
     assert cfg["supabase_url"] == ""
     assert cfg["retention_days"] == 14
     # Outside the project: Claude may write only in the job folder, never in the project.
-    jobs = Path(cfg["jobs_dir"]).resolve()
+    jobs = Path(AS_SHIPPED["jobs_dir"]).resolve()
     assert not jobs.is_relative_to(ROOT)
     assert not jobs.is_relative_to(Path.home() / ".humanizer")  # Read-denied to Claude
-    assert cfg["secret_key_file"].endswith("supabase_secret_key")
+    assert AS_SHIPPED["secret_key_file"].endswith("supabase_secret_key")
+
+
+def test_no_test_uses_the_live_folders_of_this_pc(tmp_path):
+    # queue.main() with a config that names no jobs_dir made a list in the real ~/humanizer-jobs.
+    live = {name for name, value in AS_SHIPPED.items() if isinstance(value, str) and value.startswith(str(Path.home()))}
+    assert live >= {"jobs_dir", "browser_profile", "secret_key_file", "smtp_password_file", "anthropic_key_file"}
+    for name in live:
+        assert Path(DEFAULTS[name]).is_relative_to(tmp_path)
+        assert Path(load_config(tmp_path / "none.toml")[name]).is_relative_to(tmp_path)
 
 
 def test_secret_is_read_and_stripped(tmp_path):
     f = tmp_path / "key"
     f.write_text("sb_secret_abc\n", encoding="utf-8")
     assert read_secret({"secret_key_file": str(f)}) == "sb_secret_abc"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows keeps a user's files private by itself")
+def test_a_key_file_that_others_can_read_is_closed(tmp_path):
+    f = tmp_path / "key"
+    f.write_text("sb_secret_abc\n", encoding="utf-8")
+    f.chmod(0o644)
+    read_secret({"secret_key_file": str(f)})
+    assert f.stat().st_mode & 0o777 == 0o600
 
 
 def test_secret_inside_the_project_is_refused():

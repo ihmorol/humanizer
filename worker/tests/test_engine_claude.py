@@ -1,15 +1,17 @@
 """The Claude Code engine: its fence (C1 to C5), its usage report and its version."""
 import json
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
-from worker import ROOT, engines, fuse
+from worker import ROOT, SKILL_DIR, engines, fuse
 from worker.engines import claude
-from worker.engines.base import EngineError, EngineLimit, EngineUnavailable, FuseError, Usage
+from worker.engines.base import EngineBlocked, EngineError, EngineLimit, EngineUnavailable, FuseError, Usage
 
 ECHO_ARGV = "import json, sys; print(json.dumps(sys.argv[1:]))"
 
@@ -24,7 +26,7 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "re
                   "usage": {"input_tokens": 100, "cache_creation_input_tokens": 20,
                             "cache_read_input_tokens": 30, "output_tokens": 50},
                   "modelUsage": {"claude-haiku-5-5": {"outputTokens": 5},
-                                 "claude-opus-5-5": {"outputTokens": 45}}}))
+                                 "claude-opus-5-6": {"outputTokens": 45}}}))
 '''
 
 
@@ -69,43 +71,56 @@ def test_timeout_kills_the_whole_process_tree():
     assert time.monotonic() - start < 20
 
 
-def test_allowlist_has_no_open_python():
-    assert "Bash(python:*)" not in claude.ALLOWED
-    bash = [a for a in claude.ALLOWED if a.startswith("Bash(")]
-    assert bash and all(".claude/skills/stealth-humanizer/scripts/" in a for a in bash)
+def flags(argv, name):
+    """The values after a flag, up to the next one."""
+    i = argv.index(name) + 1
+    end = next((k for k in range(i, len(argv)) if argv[k].startswith("--")), len(argv))
+    return argv[i:end]
 
 
-def test_allowlist_opens_no_file_tool_beyond_the_working_folders():
-    # A bare Read, Write, Edit, Glob or Grep allow rule pre-approves that tool on every path
-    # of the disk: other orders' job folders, the Windows Startup folder. Without one, -p
-    # refuses every file call outside the project folder and the job folder (--add-dir),
-    # and acceptEdits still lets Claude write in the job folder (C2, C3).
-    for tool in ("Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep"):
-        assert not any(a == tool or a.startswith(f"{tool}(") for a in claude.ALLOWED), tool
-    assert all(a.startswith("Bash(") for a in claude.ALLOWED)
+def echoed(**kw):
+    return json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30, **kw))
+
+
+def test_the_engine_has_file_tools_only_and_no_shell():
+    # A shell has side doors: with `cat < file` Claude Code 2.1.220 read any file on the disk,
+    # allowed or not (worker/fence.py shows it). So the worker runs the skill's two scripts
+    # itself, and the engine gets no command, no web, no sub-agent and no skill tool (C4).
+    assert flags(echoed(), "--tools") == ["Read,Write,Edit,Glob,Grep"]
+
+
+def test_no_tool_is_allowed_by_name():
+    # A Read, Write or Bash allow rule would pre-approve that tool on every path of the disk:
+    # other orders' job folders, the autostart folders. Without one, -p refuses every file call
+    # outside the skill and the job folder, and acceptEdits still writes in the job (C2, C3).
+    argv = echoed()
+    assert not [a for a in argv if a in ("--allowedTools", "--allowed-tools", "--dangerously-skip-permissions")]
+    assert not [a for a in argv if a.startswith("Bash")]
+
+
+def test_nothing_personal_reaches_the_engine():
+    # The owner's own CLAUDE.md, skills, plugins, hooks and tool servers would change a
+    # customer's text (G6.6), and a saved session would keep it after 14 days (G2.3).
+    argv = echoed()
+    for flag in ("--setting-sources=", "--strict-mcp-config", "--safe-mode", "--disable-slash-commands",
+                 "--no-session-persistence"):
+        assert flag in argv, flag
+
+
+def test_the_engine_works_from_the_skill_folder(tmp_path):
+    # Its working folder is readable to it. The project folder can hold web/.env.local.
+    where = "import os; print(os.getcwd())"
+    assert Path(claude.run_claude("hi", fake(where), 30).strip()) == SKILL_DIR
 
 
 def test_command_writes_only_through_accept_edits_in_the_job_folder(tmp_path):
-    argv = json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30, add_dirs=[tmp_path]))
+    argv = echoed(add_dirs=[tmp_path])
     assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
-    assert argv[argv.index("--add-dir") + 1] == str(tmp_path)
-
-
-def test_every_prompt_command_is_allowed():
-    prefixes = [a[len("Bash("):-len(":*)")] for a in claude.ALLOWED if a.startswith("Bash(")]
-    for name in ("fuse", "revise", "rules", "retry"):
-        text = (fuse.PROMPTS / f"{name}.md").read_text(encoding="utf-8")
-        for line in text.splitlines():
-            m = re.match(r"\s*(?:\d+\.\s*)?(python\s.+)", line)
-            if m:
-                assert any(m.group(1).startswith(p + " ") for p in prefixes), line
+    assert flags(argv, "--add-dir") == [str(tmp_path)]
 
 
 def test_command_denies_code_edits_and_secret_reads():
-    argv = json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30))
-    i = argv.index("--disallowedTools")
-    assert argv[i + 1:i + 1 + len(claude.DENIED)] == claude.DENIED
-    assert argv.index("--allowedTools") < i
+    assert flags(echoed(), "--disallowedTools") == claude.DENIED
     # The whole project folder: no planted tomllib.py, conftest.py or .git/hooks/*.
     for rule in (f"Edit({claude.rule_path(ROOT)}/**)", "Read(~/.humanizer/**)"):
         assert rule in claude.DENIED
@@ -119,6 +134,7 @@ def test_every_denied_rule_is_well_formed():
 def _cfg(tmp_path):
     return {"secret_key_file": str(tmp_path / "keys" / "supabase_secret_key"),
             "smtp_password_file": str(tmp_path / "keys" / "smtp_password"),
+            "anthropic_key_file": str(tmp_path / "keys" / "anthropic_api_key"),
             "browser_profile": str(tmp_path / "sw-profile")}
 
 
@@ -129,6 +145,7 @@ def test_denied_adds_the_worker_secrets_from_the_config(tmp_path):
     for tool in ("Read", "Edit"):
         assert f"{tool}({key})" in rules
         assert f"{tool}({claude.rule_path(tmp_path / 'keys' / 'smtp_password')})" in rules
+        assert f"{tool}({claude.rule_path(tmp_path / 'keys' / 'anthropic_api_key')})" in rules
         assert f"{tool}({claude.rule_path(tmp_path / 'sw-profile')}/**)" in rules
         assert f"{tool}(~/.claude/**)" in rules
         assert f"{tool}(~/.ssh/**)" in rules
@@ -155,7 +172,7 @@ def test_rule_path_uses_claude_codes_absolute_form_on_posix():
 def test_claude_reports_usage_from_json(tmp_path):
     usage = claude.Claude(fake(FAKE_JSON_CLAUDE)).run("hi", tmp_path, 60)
     assert isinstance(usage, Usage)
-    assert (usage.engine, usage.model, usage.version) == ("claude", "claude-opus-5-5", "2.1.220")
+    assert (usage.engine, usage.model, usage.version) == ("claude", "claude-opus-5-6", "2.1.220")
     assert (usage.input_tokens, usage.output_tokens, usage.cost_usd) == (150, 50, 0.42)
     assert usage.seconds >= 0
 
@@ -166,16 +183,16 @@ def test_claude_usage_without_json_is_unknown_not_an_error(tmp_path):
 
 
 def test_claude_asks_for_json_output_and_the_set_model(tmp_path):
-    argv = json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30, model="claude-opus-5-5"))
+    argv = json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30, model="claude-opus-5-6"))
     i = argv.index("--output-format")
     assert argv[i + 1] == "json"
-    assert argv[argv.index("--model") + 1] == "claude-opus-5-5"
+    assert argv[argv.index("--model") + 1] == "claude-opus-5-6"
     assert "--model" not in json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30))
 
 
 def test_claude_never_passes_fallback_model():
     # G8.3: no silent switch to another model.
-    for model in ("", "claude-opus-5-5"):
+    for model in ("", "claude-opus-5-6"):
         argv = json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30, model=model))
         assert not [a for a in argv if "fallback" in a]
     assert "fallback" not in claude.Path(claude.__file__).read_text(encoding="utf-8").replace(
@@ -188,15 +205,13 @@ def test_claude_version_is_read():
     assert claude.Claude(["no-such-claude-binary-xyz"]).version() == "unknown"
 
 
-def test_claude_keeps_the_allow_and_deny_lists(tmp_path):
+def test_claude_keeps_the_deny_list(tmp_path):
     deny = claude.denied(_cfg(tmp_path))
     engine = claude.Claude(fake(ECHO_ARGV) + ["--"], deny=deny)
     job = tmp_path / "job"
     job.mkdir()
     argv = json.loads(claude.run_claude("hi", engine.cmd, 30, deny=engine.deny, add_dirs=[job]))
-    a, d = argv.index("--allowedTools"), argv.index("--disallowedTools")
-    assert argv[a + 1:d] == claude.ALLOWED
-    assert argv[d + 1:d + 1 + len(deny)] == deny
+    assert flags(argv, "--disallowedTools") == deny
     assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
     assert "-p" in argv
 
@@ -298,3 +313,122 @@ def test_overloaded_529_stays_a_limit_and_a_400_stays_an_error(tmp_path):
     with pytest.raises(EngineError) as err:
         claude.Claude(failing(stderr="API Error: 400 invalid request")).run("hi", tmp_path, 60)
     assert not isinstance(err.value, (EngineLimit, EngineUnavailable))
+
+
+def api_error(status, result):
+    """What Claude Code 2.1.220 prints for a failed API call (checked with worker/fence.py's stand-in)."""
+    return json.dumps({"type": "result", "subtype": "success", "is_error": True, "terminal_reason": "api_error",
+                       "api_error_status": status, "result": result})
+
+
+@pytest.mark.parametrize("status, result", [
+    (429, "You've hit your session limit · resets 3:45pm"),
+    (429, "You've hit your weekly limit · resets Mon 12:00am"),
+    (429, "You've hit your Opus limit · resets 3:45pm"),
+    (429, "API Error: Request rejected (429) · This request would exceed your rate limit"),
+    (529, "API Error: 529 Overloaded. This is a server-side issue, usually temporary"),
+    (400, "Credit balance is too low"),
+    (400, "Credit balance too low · Add funds: https://platform.claude.com/settings/billing"),
+    (None, "You've hit your org's monthly spend limit · visit https://claude.ai/admin-settings/usage to raise it"),
+    (None, "You've hit your team's shared budget · ask your admin to raise it"),
+    (None, "Server is temporarily limiting requests"),
+])
+def test_every_limit_wording_is_a_limit(tmp_path, status, result):
+    # Before: "You've hit your session limit" was not on the list, so it failed the paid order.
+    with pytest.raises(EngineLimit):
+        claude.Claude(failing(api_error(status, result))).run("hi", tmp_path, 60)
+
+
+@pytest.mark.parametrize("status, result", [
+    (None, "API Error: Unable to connect to API (ENOTFOUND)"),
+    (None, "API Error: Unable to connect to API (ConnectionRefused)"),
+    (None, "Can't reach the API server — check your internet or DNS (ENOTFOUND)"),
+    (None, "No internet route — check your connection or VPN (EHOSTUNREACH)"),
+    (None, "Connection dropped (ECONNRESET)"),
+    (None, "Request timed out. Check your internet connection and proxy settings"),
+    (None, "A wording from a later version"),
+    (500, "API Error: 500 Internal server error."),
+    (504, "API Error: 504 Gateway timeout"),
+    (408, "API Error: 408 Request timeout"),
+])
+def test_no_internet_and_server_errors_are_unavailable(tmp_path, status, result):
+    # The internet drops for an hour: the order waits, it must not fail.
+    with pytest.raises(EngineUnavailable) as err:
+        claude.Claude(failing(api_error(status, result))).run("hi", tmp_path, 60)
+    assert not isinstance(err.value, EngineBlocked)
+
+
+@pytest.mark.parametrize("status, result", [
+    (None, "Not logged in · Please run /login"),
+    (None, "Failed to authenticate: OAuth session expired and could not be refreshed"),
+    (None, "Login expired · Please run /login"),
+    (401, "Invalid API key · Fix external API key"),
+    (403, "Failed to authenticate. API Error: 403 Your account does not have access"),
+    (403, "This organization has been disabled"),
+])
+def test_an_expired_login_waits_for_the_operator(tmp_path, status, result):
+    # One expired login failed every paid order, one after another.
+    engine = claude.Claude(failing(api_error(status, result)))
+    with pytest.raises(EngineBlocked, match="auth login") as err:
+        engine.run("hi", tmp_path, 60)
+    assert isinstance(err.value, EngineUnavailable)  # the order waits, like a lost connection
+
+
+def test_a_model_the_account_cannot_use_names_the_model(tmp_path):
+    out = api_error(404, "There's an issue with the selected model (claude-opus-5-6). It may not exist")
+    with pytest.raises(EngineBlocked, match="claude-opus-5-6"):
+        claude.Claude(failing(out), model="claude-opus-5-6").run("hi", tmp_path, 60)
+
+
+def test_a_refused_key_names_the_key_file(tmp_path):
+    key = tmp_path / "anthropic_api_key"
+    key.write_text("sk-ant-test-not-real\n", encoding="utf-8")
+    out = api_error(401, "Invalid API key · Fix external API key")
+    with pytest.raises(EngineBlocked, match="anthropic_api_key") as err:
+        claude.Claude(failing(out), key_file=key).run("hi", tmp_path, 60)
+    assert "sk-ant" not in str(err.value)
+
+
+def test_a_bad_request_is_still_the_orders_own_error(tmp_path):
+    for result in ("API Error: 400 something is not valid", "Prompt is too long"):
+        with pytest.raises(EngineError) as err:
+            claude.Claude(failing(api_error(400, result))).run("hi", tmp_path, 60)
+        assert not isinstance(err.value, (EngineLimit, EngineUnavailable)), result
+
+
+# The API key: a file outside the project, handed over by a helper command.
+def test_a_key_file_reaches_claude_through_a_helper(tmp_path):
+    key = tmp_path / "it's a folder" / "anthropic_api_key"
+    key.parent.mkdir()
+    key.write_text("sk-ant-test-not-real\n", encoding="utf-8")
+    argv = json.loads(claude.run_claude("hi", fake(ECHO_ARGV) + ["--"], 30, key_file=key))
+    settings = json.loads(flags(argv, "--settings")[0])
+    assert list(settings) == ["apiKeyHelper"]
+    assert "sk-ant" not in " ".join(argv)  # a command line is visible to every program
+    said = subprocess.run(settings["apiKeyHelper"], shell=True, capture_output=True, text=True).stdout
+    assert said == "sk-ant-test-not-real"
+
+
+def test_without_a_key_file_claude_uses_its_own_login(tmp_path):
+    assert "--settings" not in echoed()
+    assert "--settings" not in echoed(key_file=tmp_path / "no-such-file")
+
+
+def test_the_owners_own_variables_do_not_reach_the_engine(tmp_path, monkeypatch):
+    # Another key, another server or a nested session would change who reads the text, and how.
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDECODE"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))  # a folder, not a secret: where the login is
+    env = claude.Claude(["claude"]).env(tmp_path / "job")
+    assert not [k for k in env if k.startswith("ANTHROPIC_") or k in ("CLAUDECODE", "CLAUDE_CODE_USE_BEDROCK")]
+    assert env["CLAUDE_CONFIG_DIR"] == str(tmp_path)
+    assert env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] == "1"  # no reports, no telemetry
+    assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"  # no notes from the owner's own sessions
+    assert env["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"] == "1"  # no commit messages in the prompt
+
+
+def test_a_key_file_inside_the_project_is_refused(tmp_path):
+    cfg = {**_cfg(tmp_path), "claude_cmd": ["claude"], "claude_timeout_s": 9,
+           "anthropic_key_file": str(ROOT / "worker" / "anthropic_api_key")}
+    with pytest.raises(ValueError, match="inside the project folder"):
+        engines.get("claude", cfg)

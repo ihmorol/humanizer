@@ -8,6 +8,7 @@ chunk_max = 1000      # never more than this per chunk
 # Set browser_profile only to keep the login cookies somewhere other than the default.
 # browser_profile = "C:/Users/YOU/.humanizer/sw-profile"   # StealthWriter login cookies: never share or commit
 headless = false      # StealthWriter may refuse headless Chrome
+sw_rest_minutes = 60  # after a login page, a check or the daily limit the browser stays closed this long; a login ends it
 # Set claude_cmd only if `claude` is not found on PATH.
 # claude_cmd = ["C:/Users/YOU/bin/claude.cmd"]              # output of: python -c "import shutil; print(shutil.which('claude'))"
 claude_timeout_s = 1800
@@ -44,10 +45,15 @@ retention_days = 14
 # site_url = "https://your-site.example"    # for the links
 # mail_dir = "C:/Users/YOU/humanizer-mail"  # write .eml files here instead of sending, to look first
 
+# The API key for Claude goes in a file OUTSIDE this project folder. Without that file the worker
+# uses the login of this PC (`claude auth login`). Anthropic asks services to use an API key:
+# https://code.claude.com/docs/en/legal-and-compliance
+# anthropic_key_file = "/home/YOU/.humanizer/anthropic_api_key"
+
 # Per-engine settings go LAST in this file (a TOML table takes every line below it).
 # For Claude, cmd and timeout_s default to claude_cmd and claude_timeout_s above.
 # Never set a smaller or untested model to get past a limit (G8.3).
 # model is required: an engine fuses only with a parity pass for its exact CLI version and
 # model (worker/evals/parity.json). After a change, run: python -m worker.evals.parity --engine claude
 [engines.claude]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"

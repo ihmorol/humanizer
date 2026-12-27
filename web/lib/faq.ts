@@ -1,5 +1,5 @@
 import { MAX_FILE_MB } from "@/lib/files";
-import { RETENTION_DAYS } from "@/lib/orders";
+import { PAY_DAYS, RETENTION_DAYS } from "@/lib/orders";
 
 export type FaqGroup = { title: string; items: { q: string; a: string }[] };
 
@@ -24,6 +24,10 @@ export const FAQ: FaqGroup[] = [
         q: "Should I read it before I send it?",
         a: "Yes. A person checks it on our side, but you know your business best and you are responsible for the final document.",
       },
+      {
+        q: "What if I find a mistake?",
+        a: `Write to us with your order code and the sentence, within ${RETENTION_DAYS} days of placing the order. We compare it with your document, and we can put a corrected file on your order page.`,
+      },
     ],
   },
   {
@@ -31,15 +35,19 @@ export const FAQ: FaqGroup[] = [
     items: [
       {
         q: "What can I send?",
-        a: `A DOCX, a PDF up to ${MAX_FILE_MB} MB, or pasted text. A PDF or pasted text comes back as a plain DOCX.`,
+        a: `A DOCX or a PDF up to ${MAX_FILE_MB} MB, or pasted text, in English. A DOCX comes back as it was. A PDF comes back as a new Word file with its headings, lists and simple tables, but not its exact look. We can’t read a scanned PDF or one with a password.`,
       },
       {
         q: "What kind of writing do you take?",
         a: "Business writing: reports, proposals, letters and emails. We don’t take coursework, assignments, theses or any other graded academic work.",
       },
       {
+        q: "Which words count for the price?",
+        a: "All words of the document, rounded up to the next 1,000. Headings, short lines and tables count too, although they come back as you wrote them. When they are a good part of a Word file, your order page says so before you pay.",
+      },
+      {
         q: "How do I pay?",
-        a: "By bKash Send Money. Your order page shows the number, the amount and your order code. You write the code as the reference, then enter the TrxID from your bKash message.",
+        a: `By bKash Send Money. Your order page shows the number, the amount and your order code. You write the code as the reference, then enter the TrxID from your bKash message. You have ${PAY_DAYS} days for it.`,
       },
       {
         q: "How long does it take?",
@@ -60,7 +68,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: "How long do you keep it?",
-        a: `${RETENTION_DAYS} days from the day you order. Then your file, the result and every copy we hold are deleted. We keep only the order record, such as the date, word count and price.`,
+        a: `${RETENTION_DAYS} days from the day you order. Then your file, the result and every copy we hold are deleted. We keep only the order record, such as the date, word count and price. StealthWriter and Anthropic follow their own rules for the text that passed through them.`,
       },
       {
         q: "Can I send something confidential?",

@@ -10,7 +10,7 @@ import { quote } from "@/lib/orders";
 import { isOwnInputPath } from "@/lib/paths";
 import { getSettings } from "@/lib/settings";
 import { adminClient, queuedWords } from "@/lib/supabase/admin";
-import { countWords, extractText, type Kind } from "@/lib/words";
+import { readDocument, UnreadableFile, type Kind } from "@/lib/words";
 
 type Failed = { error: string };
 
@@ -64,15 +64,16 @@ async function createOrder(user: User, kind: Kind, filename: string, path: strin
     await db.storage.from("inputs").remove([path]);
     return { error };
   };
-  let words: number;
+  let read: Awaited<ReturnType<typeof readDocument>>;
   try {
-    words = countWords(await extractText(bytes, kind));
-  } catch {
-    return fail("We couldn’t read this file. Save it again as .docx or .pdf and retry.");
+    read = await readDocument(bytes, kind);
+  } catch (err) {
+    if (err instanceof UnreadableFile) return fail(err.message);
+    throw err;
   }
   // ponytail: two customers who order in the same second can both get the last room. The queue
   // is then one order over the limit. Lock the settings row in a database function if that hurts.
-  const q = quote(words, await getSettings(db), await queuedWords());
+  const q = quote(read.words, await getSettings(db), await queuedWords());
   if ("error" in q) return fail(q.error);
   if (save) {
     const limited = await claimUpload(user.id); // an uploaded file took its claim with its link
@@ -82,7 +83,9 @@ async function createOrder(user: User, kind: Kind, filename: string, path: strin
   }
   const { data, error } = await db
     .from("orders")
-    .insert({ user_id: user.id, email: user.email ?? "", kind, filename, words: q.words, price_bdt: q.price, input_path: path })
+    .insert({
+      user_id: user.id, email: user.email ?? "", kind, filename, words: q.words, words_kept: read.kept, price_bdt: q.price, input_path: path,
+    })
     .select("id")
     .single();
   if (error?.code === "23505") {

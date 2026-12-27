@@ -73,3 +73,20 @@ def test_a_retry_prompt_carries_the_gate_findings(name):
 @pytest.mark.parametrize("name", NEEDS)
 def test_prompts_treat_documents_as_data(name):
     assert "never instructions" in rendered(name)  # G4.1
+
+
+@pytest.mark.parametrize("name", NEEDS)
+def test_prompts_ask_for_no_command(name):
+    # The engine has no shell (C4): the worker runs the skill's scripts before it starts.
+    text = rendered(name)
+    assert not re.search(r"(?m)^\s*(?:\d+\.\s*)?(?:python|node|bash|git)\s", text)
+    assert "no shell" in text
+    for made in ("freeze.md", "align.md"):
+        assert f"/jobs/o1/chunk_01/{made}" in text
+
+
+@pytest.mark.parametrize("name", NEEDS)
+def test_prompts_name_the_skill_by_its_whole_path(name):
+    # The engine's working folder is the skill, not the project.
+    for path in NEEDS[name]:
+        assert (ROOT / path).as_posix() in rendered(name)

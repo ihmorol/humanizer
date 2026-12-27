@@ -19,8 +19,8 @@ Never trade 1 or 2 for 3.
 | 1. Extract body paragraphs. Titles, headings, short lines, linked paragraphs and tables stay out and come back untouched (G6.5). | Worker | `worker/docio.py` |
 | 2. Chunk: close at 900 words, never over 1,000. A long paragraph splits at sentence ends. | Worker | `worker/chunker.py` |
 | 3. Copies: StealthWriter makes 5 copies per chunk, each scanned with V2 (sentence colors and score). | Worker | `worker/sw_driver.py` |
-| 4. Freeze terms: the terms that must not change, kept per order. | Engine, through `freeze_terms.py` | job folder |
-| 5. Align the copies against the original and mark the base copy. | Engine, through `align_versions.py` | job folder |
+| 4. Freeze terms: the terms that must not change, kept per order. | Worker, with `freeze_terms.py` | `worker/fuse.py` |
+| 5. Align the copies against the original and mark the base copy. | Worker, with `align_versions.py` | `worker/fuse.py` |
 | 6. Fuse: one faithful sentence per original sentence, from the base copy first. | Engine | `worker/prompts/fuse.md` |
 | 7. Gate: the deterministic checks below. | Worker | `worker/gate.py` |
 | 8. Score the fused text with V2 "Check for AI". | Worker | `worker/sw_driver.py` |
@@ -73,18 +73,22 @@ Never trade 1 or 2 for 3.
 
 The aligner flags many of these (`NUM`, `NEW`, `TERM`, `DASH`, `SEMI`, `GLUED`, `HARD`). A missing flag does not prove a sentence is faithful. Read it.
 
-## The gate (`worker/gate.py`)
+## The gate (`worker/gate.py` and `worker/meaning.py`)
 
 Every engine's output passes the same checks before any scan is spent (G5.4, G7.2). The gate is code, so it does not depend on the engine or on its budget. It checks against the original, the copies and the freeze terms as they were before the engine ran, so an engine cannot change them to pass.
 
 - The output contract: paragraph count and order, no notes, headings or code fences.
-- Every number, amount, percent and date in an original paragraph is in the fused paragraph.
+- Every number, amount, percent and date in an original paragraph is in the fused paragraph, with the same size and the same unit. "$5M" is "$5 million", and "17 to 9 days" is "17 days to 9 days". "5 billion", "12" for "12%" and "17 weeks" for "17 days" are errors.
+- What went up with a number still goes up, and "at least 8" is not "at most 8".
+- Every name and acronym in an original paragraph is in the fused paragraph.
 - Every freeze term in an original paragraph is in the fused paragraph, spelled the same way.
 - No spaced dash, en dash, em dash or semicolon.
-- No capitalised name or acronym that is not in the original. Copies invent names too, so a copy is no proof.
+- No name or acronym that is not in the original. Copies invent names too, so a copy is no proof.
 - Every fused sentence is close to a sentence in some copy (or is the original, logged as NOT HUMANIZED): at most about 3 changed words, and at most half the words of a short sentence.
 
-A fail gets one retry with the findings, then the next engine (G8.8). A pass with warnings sends the warnings to the operator's "Things to check".
+A fail gets one retry with the findings, then the next engine (G8.8). A pass with warnings sends the warnings to the operator's "Things to check": text kept as the customer wrote it, a "not" that was lost or is new, and words that turned from up to down without a number.
+
+The checks on meaning compare with the original only, and the original sentence always passes. So when they refuse a good rewording, the text is still right: that sentence stays as the customer wrote it.
 
 ## Revision rounds
 
@@ -111,5 +115,5 @@ Then deliver it, correct a small mistake in Word and upload the corrected file, 
 
 - **StealthWriter's daily limit, a login page or a CAPTCHA:** the order pauses and resumes on a later pass (G5.2).
 - **An engine's usage, rate or token limit:** the order pauses or moves to the next cleared engine. It never fails for this, and it never drops quality (G8.1 to G8.3).
-- **An engine that cannot be reached** (a dropped connection, a server error): it is skipped until the next pass, and with no other engine the order waits, the same as a network error.
+- **An engine that cannot be reached** (a dropped connection, a server error, an expired login, a refused key): it is skipped until the next pass, and with no other engine the order waits. For a login or a key the reason tells the operator what to do.
 - **The order's own budget runs out:** it pauses with the reason, and the operator decides (G8.5).

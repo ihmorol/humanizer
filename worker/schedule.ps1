@@ -4,13 +4,14 @@
 #                    until smtp_user is set in worker/config.toml.
 # StealthWriter needs a visible Chrome window, so the worker runs only when you are logged on.
 #
-# Register (once, from the project folder):  powershell -ExecutionPolicy Bypass -File worker\schedule.ps1
+# Register (once, from the project folder):  python -m worker.schedule
+# That runs this script with its own Python. On Linux it makes systemd timers.
 # Check:     Get-ScheduledTaskInfo -TaskName HumanizerWorker
 # Remove:    Unregister-ScheduledTask -TaskName HumanizerWorker, HumanizerMail -Confirm:$false
 # Logs:      %USERPROFILE%\.humanizer\worker.log and mail.log
 
+param([string]$Python = (Get-Command python -ErrorAction Stop).Source)
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$python = (Get-Command python -ErrorAction Stop).Source
 $logs = Join-Path $HOME ".humanizer"
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 

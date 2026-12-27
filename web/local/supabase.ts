@@ -200,9 +200,11 @@ export async function startLocal({ port, dir, publishable, secret }: Options): P
 
   // ----- sign-in -----
 
+  /** How the account was made. Supabase puts it in the user and in the session token, and is_admin() reads it. */
+  const app_metadata = { provider: "google", providers: ["google"] };
   const user = (name: UserName) => ({
     id: USERS[name].id, email: USERS[name].email, aud: "authenticated", role: "authenticated",
-    app_metadata: { provider: "google", providers: ["google"] }, user_metadata: { full_name: USERS[name].label },
+    app_metadata, user_metadata: { full_name: USERS[name].label },
     created_at: "2026-01-01T00:00:00Z",
   });
   const nameOf = (id: unknown) => (Object.keys(USERS) as UserName[]).find((n) => USERS[n].id === id);
@@ -210,7 +212,7 @@ export async function startLocal({ port, dir, publishable, secret }: Options): P
   function session(name: UserName): Response {
     const { id, email } = USERS[name];
     return json({
-      access_token: sign({ use: "access", sub: id, email, role: "authenticated", aud: "authenticated" }, HOUR, secret),
+      access_token: sign({ use: "access", sub: id, email, role: "authenticated", aud: "authenticated", app_metadata }, HOUR, secret),
       refresh_token: sign({ use: "refresh", sub: id }, 30 * 24 * HOUR, secret),
       token_type: "bearer", expires_in: HOUR, expires_at: now() + HOUR, user: user(name),
     });

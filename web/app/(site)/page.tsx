@@ -27,15 +27,15 @@ export default function Home() {
       <section className="wrap pt-14 sm:pt-24">
         <div className="relative z-10 flex flex-col items-center text-center">
           <p
-            className="rise flex h-9 items-center gap-2.5 rounded-full border border-line-lit bg-muted pr-4 pl-1 text-[13px] font-medium text-fg-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
+            className="rise flex h-9 items-center gap-2.5 rounded-full border border-line-lit bg-muted pr-4 pl-1 text-[13px] font-medium text-fg-2 max-[23rem]:pr-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
             style={rise(0)}
           >
-            <span className="flex h-7 items-center rounded-full bg-ink px-2.5 font-semibold text-ink-fg">
+            <span className="flex h-7 items-center rounded-full bg-ink px-2.5 font-semibold whitespace-nowrap text-ink-fg">
               <Suspense fallback="Price first">
                 <PriceTag />
               </Suspense>
             </span>
-            DOCX, PDF or pasted text
+            <span className="whitespace-nowrap max-[23rem]:hidden">DOCX, PDF or pasted text</span>
           </p>
           <h1
             className="rise mt-7 text-[clamp(2.9rem,12.6vw,6.5rem)] leading-[1.06] font-medium tracking-[-0.06em]"
@@ -206,7 +206,7 @@ async function BigPrice() {
 
 function Block({ title, text, lilac, children }: { title: string; text: string; lilac?: boolean; children: ReactNode }) {
   return (
-    <div className={`flex flex-col justify-between gap-10 rounded-[20px] p-6 sm:p-7 ${lilac ? "bg-lilac text-night" : "border border-line bg-tint"}`}>
+    <div className={`flex min-w-0 flex-col justify-between gap-10 rounded-[20px] p-6 sm:p-7 ${lilac ? "bg-lilac text-night" : "border border-line bg-tint"}`}>
       {children}
       <div>
         <h3 className="text-2xl leading-[1.15] tracking-[-0.035em]">{title}</h3>

@@ -1,3 +1,6 @@
+import io
+import zipfile
+
 import docx
 import pytest
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -72,8 +75,8 @@ def test_rebuild_replaces_only_given_paragraphs(tmp_path):
         "Quarterly Review", "New first text.", "Prepared by Ana", "New second text."]
     assert doc.paragraphs[0].style.name == "Heading 1"
     assert doc.tables[0].cell(0, 0).text == LONG
-    runs = doc.paragraphs[3].runs
-    assert len(runs) == 1 and runs[0].bold is True
+    runs = doc.paragraphs[3].runs  # most of it was plain, so it stays plain
+    assert len(runs) == 1 and not runs[0].bold
 
 
 def test_only_plain_text_paragraphs_are_humanized(tmp_path):
@@ -111,3 +114,127 @@ def test_txt_with_a_bom_has_no_stray_character(tmp_path):
     src.write_bytes(b"\xef\xbb\xbfAlpha para.\n\nBeta para.")
     out = docio.to_docx(src, tmp_path / "out.docx")
     assert docx.Document(str(out)).paragraphs[0].text == "Alpha para."
+
+
+# Plan 6: pasted text, odd characters, formatting inside a paragraph.
+def lines(*rows):
+    return docio.paragraphs_from_text("\n".join(rows))
+
+
+SHORT = "Revenue grew in every region this year."
+LONGER = LONG + " " + LONG2
+
+
+def test_text_with_one_line_per_paragraph_keeps_its_paragraphs():
+    # What a browser gives for text pasted from Word or Google Docs.
+    rows = ["Summary", LONGER, SHORT, LONGER, "Next steps", LONG2]
+    assert lines(*rows) == rows
+
+
+def test_a_wrapped_email_joins_its_lines_but_not_its_greeting_or_sign_off():
+    assert lines(
+        "Dear Farzana,",
+        "",
+        "Thank you for the call on Tuesday. As agreed, the move to the new office will",
+        "take place on 24 April, and the facilities team has 12 days to finish the",
+        "network. Please tell me by Friday if this is a problem.",
+        "",
+        "Best regards,",
+        "Tomas Reuter",
+        "Process Analyst") == [
+        "Dear Farzana,",
+        "Thank you for the call on Tuesday. As agreed, the move to the new office will take place on 24 April, "
+        "and the facilities team has 12 days to finish the network. Please tell me by Friday if this is a problem.",
+        "Best regards,", "Tomas Reuter", "Process Analyst"]
+
+
+def test_list_items_in_text_stay_apart():
+    assert lines(
+        "These points need to be done before the move to the new office can start:",
+        "- Send the floor plan to all heads of department before the end of next week,",
+        "  with the names of the people who sit in each room.",
+        "- Test the doors.",
+        "1. First",
+        "2) Second") == [
+        "These points need to be done before the move to the new office can start:",
+        "- Send the floor plan to all heads of department before the end of next week, with the names of the people who sit in each room.",
+        "- Test the doors.", "1. First", "2) Second"]
+
+
+def test_control_characters_never_reach_the_word_file(tmp_path):
+    src = tmp_path / "in.txt"
+    src.write_text("The team\x00 met\x07 the\x08 target.\x0bA new line.\x0cA new page.\ufeff Soft\u00adhyphen.", encoding="utf-8")
+    out = docio.to_docx(src, tmp_path / "out.docx")
+    assert [p.text for p in docx.Document(str(out)).paragraphs] == ["The team met the target.", "A new line.", "A new page. Softhyphen."]
+
+
+def test_a_text_file_from_windows_is_read(tmp_path):
+    src = tmp_path / "in.txt"
+    src.write_bytes("The client\u2019s budget \u2013 \u20ac5,000 \u2013 is fixed.".encode("cp1252"))
+    assert docx.Document(str(docio.to_docx(src, tmp_path / "a.docx"))).paragraphs[0].text == "The client\u2019s budget \u2013 \u20ac5,000 \u2013 is fixed."
+    src.write_bytes("Alpha para.".encode("utf-16"))
+    assert docx.Document(str(docio.to_docx(src, tmp_path / "b.docx"))).paragraphs[0].text == "Alpha para."
+
+
+def rewritten(tmp_path, parts, new):
+    """[(text, bold, italic)] of a paragraph made of (text, style) parts, after its text was replaced."""
+    d = docx.Document()
+    p = d.add_paragraph()
+    for text, style in parts:
+        run = p.add_run(text)
+        run.bold, run.italic = "b" in style or None, "i" in style or None
+    d.save(str(tmp_path / "in.docx"))
+    docio.rebuild(tmp_path / "in.docx", {0: new}, tmp_path / "out.docx")
+    return [(r.text, bool(r.bold), bool(r.italic)) for r in docx.Document(str(tmp_path / "out.docx")).paragraphs[0].runs]
+
+
+def test_a_bold_lead_in_stays_bold_and_the_rest_does_not(tmp_path):
+    assert rewritten(tmp_path, [("Summary.", "b"), (" The team met the target this quarter.", "")],
+                     "Summary. This quarter the team hit the target.") == [
+        ("Summary.", True, False), (" This quarter the team hit the target.", False, False)]
+
+
+def test_bold_and_italic_words_inside_a_paragraph_keep_their_look(tmp_path):
+    assert rewritten(tmp_path, [("We signed with ", ""), ("North", "b"), ("wind ", "b"), ("in May, a ", ""), ("very", "i"), (" good deal.", "")],
+                     "In May we signed a good deal with Northwind.") == [
+        ("In May we signed a good deal with ", False, False), ("Northwind", True, False), (".", False, False)]
+
+
+def test_a_paragraph_that_was_all_bold_stays_bold(tmp_path):
+    assert rewritten(tmp_path, [("The team met ", "b"), ("the target.", "b")], "The target was met.") == [("The target was met.", True, False)]
+
+
+def test_a_typed_number_or_bullet_is_not_part_of_the_text(tmp_path):
+    # Word's own numbers are not in the text at all. Typed ones went to the engine and could be lost.
+    d = docx.Document()
+    for t in ("1. " + LONG, "(b) " + LONG, "\u2022\t" + LONG, "2026 was a good year for the whole team in Dhaka."):
+        d.add_paragraph(t)
+    d.save(str(tmp_path / "in.docx"))
+    blocks = docio.extract(tmp_path / "in.docx")
+    assert [(b["kind"], b["text"]) for b in blocks] == [("para", LONG)] * 3 + [("para", "2026 was a good year for the whole team in Dhaka.")]
+    docio.rebuild(tmp_path / "in.docx", {i: "New text." for i in range(4)}, tmp_path / "out.docx")
+    assert [p.text for p in docx.Document(str(tmp_path / "out.docx")).paragraphs] == [
+        "1. New text.", "(b) New text.", "\u2022\tNew text.", "New text."]
+
+
+def test_a_word_file_that_unpacks_too_large_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(docio, "MAX_UNPACKED_MB", 1)
+    src = make_docx(tmp_path / "in.docx")
+    with zipfile.ZipFile(src, "a", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/media/big.xml", b"0" * (2 * 1024 * 1024))
+    assert src.stat().st_size < 100_000
+    with pytest.raises(ValueError, match="too large"):
+        docio.to_docx(src, tmp_path / "out.docx")
+
+
+def test_a_file_that_is_no_word_file_says_so(tmp_path):
+    src = tmp_path / "in.docx"
+    src.write_bytes(b"not a zip")
+    with pytest.raises(ValueError, match="not a Word file"):
+        docio.to_docx(src, tmp_path / "out.docx")
+    with io.BytesIO() as f:
+        with zipfile.ZipFile(f, "w") as z:
+            z.writestr("hello.txt", "hi")
+        src.write_bytes(f.getvalue())
+    with pytest.raises(ValueError, match="not a Word file"):
+        docio.to_docx(src, tmp_path / "out.docx")

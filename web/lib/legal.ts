@@ -1,10 +1,10 @@
-import { RETENTION_DAYS } from "@/lib/orders";
+import { PAY_DAYS, RETENTION_DAYS } from "@/lib/orders";
 import { SITE } from "@/lib/site";
 
 export type Section = { title: string; body: string[] };
 
-export const PRIVACY_UPDATED = "24 December 2026";
-export const TERMS_UPDATED = "14 December 2026";
+export const PRIVACY_UPDATED = "27 December 2026";
+export const TERMS_UPDATED = "27 December 2026";
 
 export const PRIVACY: Section[] = [
   {
@@ -16,7 +16,7 @@ export const PRIVACY: Section[] = [
   {
     title: "What we collect",
     body: [
-      "Your Google account name and email address, when you sign in. We never see your Google password.",
+      "Your name and email address. You sign in with your Google account, and Google gives them to us. We never see your Google password.",
       "The documents you upload or paste, and the humanized result.",
       "Order details: word count, price, status, human score, and the bKash transaction ID (TrxID) you give us. We never see your bKash PIN or balance.",
     ],
@@ -25,17 +25,19 @@ export const PRIVACY: Section[] = [
     title: "Where your documents go",
     body: [
       "To do the work, the text of your document passes through two outside services. StealthWriter writes several rewritten versions of each part of your text and scores how human it reads. Anthropic’s Claude, an AI model, combines the best of those versions and checks every number, name and term against your original.",
-      "The site runs on Vercel, and your files are kept in private cloud storage (Supabase) and on the computer that runs the work. A person on our side reads the result before it is delivered.",
-      "We email you about your order: when the payment is confirmed or not found, when the result is ready, and when we refund you. These emails go through Gmail (Google). They hold your order code and a link, and they never hold your document or its name.",
+      "The site runs on Vercel. When you order, it opens your file there for a moment to count the words, and keeps no copy there. Your files are kept in private cloud storage (Supabase) and on the computer that runs the work. A person on our side reads the result before it is delivered.",
+      "We email you about your order: when the payment is confirmed or not found, when the result is ready or corrected, and when we refund you. These emails go through Gmail (Google). They hold your order code and a link, and they never hold your document or its name.",
       "Each of these services handles the text under its own terms. Please don’t send us documents you aren’t allowed to share with them.",
     ],
   },
   {
     title: "When we delete it",
     body: [
-      `Your uploaded file, the result and every copy we hold are deleted ${RETENTION_DAYS} days after you place the order. Download your result before then.`,
-      "We keep the order record (date, word count, price, status, score and TrxID) for our accounts, but not the document.",
+      `Your uploaded file, the result and every copy we hold are deleted ${RETENTION_DAYS} days after you place the order, and so is the file’s name. Download your result before then.`,
+      `A file that you upload without finishing the order is deleted within ${RETENTION_DAYS + 1} days.`,
+      "We keep the order record (date, your email address, word count, price, status, score and TrxID) for our accounts, but not the document.",
       "You can ask us to delete the files earlier. Write to us with your order code.",
+      "These dates are ours. StealthWriter and Anthropic follow their own rules. Anthropic says that it deletes the text within 30 days, or later when safety or the law asks for it. We can’t delete it there for you.",
     ],
   },
   {
@@ -68,7 +70,8 @@ export const TERMS: Section[] = [
   {
     title: "Price and payment",
     body: [
-      "The price is set per 1,000 words, counting every word in the document and rounding up to the next 1,000. You see it before you pay. Payment is by bKash, and work starts once we have confirmed your TrxID.",
+      "The price is set per 1,000 words, counting every word in the document and rounding up to the next 1,000. Words in headings, short lines and tables count too, although they come back as you wrote them. You see the price before you pay. Payment is by bKash, and work starts once we have confirmed your TrxID.",
+      `An order can be paid within ${PAY_DAYS} days. After that, please place a new one.`,
     ],
   },
   {
@@ -89,7 +92,7 @@ export const TERMS: Section[] = [
   },
 ];
 
-export const REFUNDS_UPDATED = "23 December 2026";
+export const REFUNDS_UPDATED = "27 December 2026";
 
 /** The refund page. It explains the refund rule in TERMS in steps, and promises nothing more than TERMS does. */
 export const REFUNDS: Section[] = [
@@ -104,7 +107,7 @@ export const REFUNDS: Section[] = [
     title: "How the money comes back",
     body: [
       "We send it by hand to the bKash number you paid from. Your order page then shows the order as refunded, with the amount.",
-      "A refunded order has no file to download.",
+      "After a full refund there is no file to download. If we refund a part of the price after the delivery, you keep the file.",
     ],
   },
   {
@@ -117,6 +120,7 @@ export const REFUNDS: Section[] = [
     title: "If something in the result looks wrong",
     body: [
       `Write to us with your order code and the sentence. Please do it within ${RETENTION_DAYS} days of placing the order, because after that the files are deleted and we can’t compare them.`,
+      "We compare the sentence with your document. We can put a corrected file on your order page, and you get an email when it is there.",
     ],
   },
   {

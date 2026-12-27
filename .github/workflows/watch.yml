@@ -1,0 +1,22 @@
+# Asks the live site once an hour whether the worker is alive. The worker sends all our emails, so it
+# can't tell anybody that its computer is off. A failed run makes GitHub email the owner of this repo.
+# It starts to work when the repository variable SITE_URL is set (python3 -m worker.golive does it).
+name: Watch the live site
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    if: vars.SITE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask /api/health
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: curl --silent --show-error --fail-with-body --max-time 30 --retry 3 --retry-all-errors "$SITE_URL/api/health"

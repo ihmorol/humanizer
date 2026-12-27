@@ -51,7 +51,7 @@ describe("sign-in", () => {
   test("gives a session the server can check, and claims for the proxy", async () => {
     const c = await signIn("customer");
     expect((await c.auth.getUser()).data.user).toMatchObject({ id: USERS.customer.id, email: USERS.customer.email });
-    expect((await c.auth.getClaims()).data?.claims).toMatchObject({ sub: USERS.customer.id, role: "authenticated" });
+    expect((await c.auth.getClaims()).data?.claims).toMatchObject({ sub: USERS.customer.id, role: "authenticated", app_metadata: { provider: "google" } });
     expect((await c.auth.refreshSession()).error).toBeNull();
     expect((await c.auth.signOut()).error).toBeNull();
   });
@@ -116,7 +116,7 @@ describe("tables and functions", () => {
     const call = async (method: string, path: string, body?: unknown, extra = {}) => {
       const res = await fetch(`${local.url}/rest/v1/${path}`, {
         method, body: body === undefined ? undefined : JSON.stringify(body),
-        headers: { apikey: SECRET, authorization: `Bearer ${SECRET}`, "content-type": "application/json", ...extra },
+        headers: { apikey: SECRET, "content-type": "application/json", ...extra },
       });
       const text = await res.text();
       return { status: res.status, data: text ? JSON.parse(text) : null };
@@ -136,6 +136,17 @@ describe("tables and functions", () => {
     expect((await call("PATCH", "worker_seen?id=is.true", { seen_at: new Date().toISOString() })).status).toBe(204);
     expect((await call("GET", "orders?paid_at=not.is.null&files_deleted_at=is.null")).data).toEqual([]);
     expect((await call("GET", "orders?words=like.1")).status).toBe(400); // not supported here: say so, never guess
+  });
+
+  test("the operator's new functions: find an order, enter a payment, correct a result", async () => {
+    const { data } = await admin.from("orders").insert(row("p/9.docx")).select("id").single();
+    const operator = await signIn("operator");
+    const mine = await signIn("customer");
+    const found = await operator.rpc("find_orders", { q: data!.id.slice(0, 8).toUpperCase() }).select("id, status, corrected_at");
+    expect(found.data).toEqual([{ id: data!.id, status: "awaiting_payment", corrected_at: null }]);
+    expect((await mine.rpc("find_orders", { q: "" })).data).toEqual([]);
+    expect((await operator.rpc("enter_payment", { order_id: data!.id, trx: "ZZ2C3D4E51" })).error).toBeNull();
+    expect((await operator.rpc("mark_corrected", { order_id: data!.id })).error?.message).toBe("not_allowed");
   });
 
   test("no key, no data", async () => {

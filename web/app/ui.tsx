@@ -8,7 +8,7 @@ export function Item({ label, children }: { label: string; children: ReactNode }
   return (
     <div className="min-w-0">
       <dt className="label">{label}</dt>
-      <dd className="mt-0.5 truncate font-medium text-fg">{children}</dd>
+      <dd className="mt-0.5 font-medium break-words text-fg">{children}</dd>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { deliver, markPaid, refund, rejectPayment, requestDeletion, retry } from "@/app/(app)/admin/actions";
+import { deliver, enterPayment, markPaid, refund, rejectPayment, requestDeletion, retry } from "@/app/(app)/admin/actions";
 import { SubmitButton } from "@/app/client-ui";
 import { Download } from "@/app/icons";
 import { ActionButton, Item, LoadingRows, PageHead } from "@/app/ui";
@@ -10,7 +10,9 @@ import {
   canDelete,
   canDownload,
   canDownloadOriginal,
+  canRefund,
   canReplaceResult,
+  dueNote,
   engineLabel,
   errorMessage,
   formatDate,
@@ -20,6 +22,7 @@ import {
   type Order,
   type Report,
 } from "@/lib/orders";
+import { mailLink } from "@/lib/site";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { CorrectResult } from "./correct-result";
@@ -40,6 +43,8 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
   if (!data) notFound();
   const order = data as Order;
   const message = errorMessage(error);
+  const open = ["paid", "processing", "review", "failed"].includes(order.status);
+  const due = open ? dueNote(order.paid_at, new Date()) : null;
   const dash = "–";
 
   return (
@@ -50,7 +55,10 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
             <Link href="/admin" className="transition-colors duration-150 hover:text-fg">
               Review
             </Link>{" "}
-            / <span className="code">{orderCode(order.id)}</span> · {order.email}
+            / <span className="code">{orderCode(order.id)}</span> ·{" "}
+            <a href={mailLink(order.email, `Order ${orderCode(order.id)}`) ?? undefined} className="break-all hover:text-fg hover:underline">
+              {order.email}
+            </a>
           </>
         }
         title={order.filename}
@@ -78,28 +86,36 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
             : "The worker deletes the files of this order on its next pass."}
         </p>
       )}
-      <dl className="card grid grid-cols-2 p-5 gap-x-6 gap-y-5 sm:grid-cols-4">
-        <Item label="Status">
-          <span className="inline-block first-letter:uppercase">{order.status.replaceAll("_", " ")}</span>
-        </Item>
-        <Item label="Words">
-          <span className="figure">{num(order.words)}</span>
-        </Item>
-        <Item label="Price">
-          <span className="figure">{taka(order.price_bdt)}</span>
-        </Item>
-        <Item label="TrxID">
-          <span className="code">{order.trx_id ?? dash}</span>
-        </Item>
-        <Item label="Placed">{formatDate(order.created_at)}</Item>
-        <Item label="Paid">{order.paid_at ? formatDate(order.paid_at) : dash}</Item>
-        <Item label="Score">
-          <span className="figure">{order.score !== null ? `${Number(order.score)}%` : dash}</span>
-        </Item>
-        <Item label="Refunded">
-          <span className="figure">{order.refund_bdt ? taka(order.refund_bdt) : dash}</span>
-        </Item>
-      </dl>
+      <div className="@container">
+        <dl className="card grid grid-cols-2 p-5 gap-x-6 gap-y-5 @xl:grid-cols-4">
+          <Item label="Status">
+            <span className="inline-block first-letter:uppercase">{order.status.replaceAll("_", " ")}</span>
+            {due && <span className={`block text-sm font-normal ${due.late ? "text-bad" : "text-fg-3"}`}>{due.text}</span>}
+          </Item>
+          <Item label="Words">
+            <span className="figure">{num(order.words)}</span>
+          </Item>
+          <Item label="Price">
+            <span className="figure">{taka(order.price_bdt)}</span>
+          </Item>
+          <Item label="TrxID">
+            <span className="code">{order.trx_id ?? dash}</span>
+            {order.trx_rejections > 0 && (
+              <span className="block text-sm font-normal text-warn">{num(order.trx_rejections)} rejected before</span>
+            )}
+          </Item>
+          <Item label="Placed">{formatDate(order.created_at)}</Item>
+          <Item label="Paid">{order.paid_at ? formatDate(order.paid_at) : dash}</Item>
+          <Item label="Score">
+            <span className="figure">{order.score !== null ? `${Number(order.score)}%` : dash}</span>
+          </Item>
+          <Item label="Refunded">
+            <span className="figure">{order.refund_bdt ? taka(order.refund_bdt) : dash}</span>
+          </Item>
+          {order.delivered_at && <Item label="Delivered">{formatDate(order.delivered_at)}</Item>}
+          {order.corrected_at && <Item label="Corrected">{formatDate(order.corrected_at)}</Item>}
+        </dl>
+      </div>
       <Actions order={order} />
       {order.report && <ReportView report={order.report} />}
     </div>
@@ -109,7 +125,8 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
 function Actions({ order }: { order: Order }) {
   const back = `/admin/orders/${order.id}`;
   const s = order.status;
-  const refundable = s === "paid" || s === "review" || canDecide(order);
+  const refundable = canRefund(order);
+  const delivered = order.delivered_at !== null;
   const original = canDownloadOriginal(order, true);
   const anything = (s === "awaiting_payment" && order.trx_id) || canDownload(order, true) || original || refundable;
   return (
@@ -153,7 +170,7 @@ function Actions({ order }: { order: Order }) {
           )}
         </div>
       )}
-      {canReplaceResult(order) && <CorrectResult id={order.id} />}
+      {canReplaceResult(order) && <CorrectResult id={order.id} delivered={delivered} />}
       {refundable && (
         <form action={refund} className="space-y-2 border-t border-line pt-4">
           <input type="hidden" name="id" value={order.id} />
@@ -180,13 +197,44 @@ function Actions({ order }: { order: Order }) {
             </SubmitButton>
           </div>
           <p id="refund-note" className="text-sm text-fg-3">
-            Send the money back by bKash first, then record it here. The full price closes the order as refunded, a
-            smaller amount as partly refunded. Neither gives the customer a download.
+            Send the money back by bKash first, then record it here. An order can be refunded once.{" "}
+            {delivered
+              ? "After the full price the customer can’t download the file any more. After a smaller amount they keep it."
+              : "The full price closes the order as refunded, a smaller amount as partly refunded. Neither gives the customer a download."}
           </p>
         </form>
       )}
-      {s === "awaiting_payment" && !order.trx_id && (
-        <p className="text-sm text-fg-3">Waiting for the customer’s TrxID.</p>
+      {s === "awaiting_payment" && !order.trx_id && !order.files_deleted_at && !order.delete_requested_at && (
+        <form action={enterPayment} className="space-y-2 border-t border-line pt-4">
+          <input type="hidden" name="id" value={order.id} />
+          <input type="hidden" name="back" value={back} />
+          <label htmlFor="trx" className="block text-sm font-medium text-fg">
+            Enter a payment yourself
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <input
+              id="trx"
+              name="trx"
+              required
+              minLength={8}
+              maxLength={12}
+              pattern="[A-Za-z0-9]{8,12}"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="9AB3CD45EF"
+              className="input code w-44 uppercase"
+              aria-describedby="trx-note"
+            />
+            <SubmitButton quiet pending="Saving…">
+              Mark paid
+            </SubmitButton>
+          </div>
+          <p id="trx-note" className="text-sm text-fg-3">
+            The order waits for the customer’s TrxID. If they sent it to you in a message, find the payment in bKash
+            first, then enter the TrxID here. Work starts at once.
+          </p>
+        </form>
       )}
       {!anything && s !== "awaiting_payment" && !canDelete(order) && (
         <p className="text-sm text-fg-3">No actions for this order.</p>

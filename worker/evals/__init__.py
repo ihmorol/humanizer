@@ -43,7 +43,8 @@ def passing_entry(record, name, version, model):
 
 def _sources():
     """What decides the fusion besides the engine (G9.2): the prompts, the gate and the skill."""
-    files = [*sorted((ROOT / "worker" / "prompts").glob("*.md")), ROOT / "worker" / "gate.py"]
+    files = [*sorted((ROOT / "worker" / "prompts").glob("*.md")), ROOT / "worker" / "gate.py",
+             ROOT / "worker" / "meaning.py"]
     files += sorted(p for p in SKILL_DIR.rglob("*") if p.is_file()
                     and not {"tests", "__pycache__"} & set(p.relative_to(SKILL_DIR).parts)
                     and p.suffix != ".pyc")

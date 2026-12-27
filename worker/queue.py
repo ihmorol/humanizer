@@ -2,10 +2,11 @@
 
     python -m worker.queue            one pass: retention, then every waiting order
 
-Windows Task Scheduler runs a pass every 15 minutes (worker/schedule.ps1). One
+worker/schedule.py runs a pass every 15 minutes, on Linux and on Windows. One
 worker at a time; an order stopped half way resumes on the next pass.
 """
 import argparse
+import csv
 import json
 import re
 import shutil
@@ -15,12 +16,12 @@ import traceback
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from worker import ROOT, load_config, pipeline, read_secret
+from worker import ROOT, load_config, pipeline, private_folder, read_secret
 from worker.budget import Budget, BudgetPause
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.fuse import FuseError, check_job, fuser
-from worker.supa import Supabase, SupaError
-from worker.sw_driver import StealthWriter, SWStop
+from worker.supa import RECORD, Supabase, SupaError
+from worker.sw_driver import NoDesktop, Rest, StealthWriter, SWStop, WhenNeeded
 
 EXT = {"docx": "docx", "pdf": "pdf", "text": "txt"}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -37,20 +38,32 @@ def checks(log):
     return re.split(r"(?m)^#", parts[-1], maxsplit=1)[0].strip()[:2000]
 
 
-def kept_as_written(warnings):
-    """The gate's warnings in plain words: text that no copy could replace faithfully (G6.2)."""
-    paras = {}
+def gate_warnings(warnings):
+    """The gate's warnings in plain words: text that no copy could replace faithfully (G6.2), and
+    places where the meaning may have changed (G6.1)."""
+    kept, compare = {}, {}
     for w in warnings:
-        found = re.match(r"S\d+", w["detail"])
-        paras.setdefault(w["para"] + 1, []).append(found.group(0) if found else None)
-    parts = [f"paragraph {n}" + (f" ({', '.join(s)})" if all(s) else "") for n, s in sorted(paras.items())]
-    return f"Kept exactly as the customer wrote it: {', '.join(parts)}" if parts else ""
+        if w["rule"] == "not_humanized":
+            found = re.match(r"S\d+", w["detail"])
+            kept.setdefault(w["para"] + 1, []).append(found.group(0) if found else None)
+        else:
+            compare.setdefault(w["para"] + 1, []).append(w["detail"])
+    lines = []
+    for title, paras in (("Kept exactly as the customer wrote it", kept), ("Compare with the original", compare)):
+        parts = [f"paragraph {n}" + (f" ({', '.join(d)})" if all(d) else "") for n, d in sorted(paras.items())]
+        if parts:
+            lines.append(f"{title}: {', '.join(parts)}")
+    return "\n".join(lines)
+
+
+FROM_PDF = "Made from a PDF: compare the headings, lists and tables with the customer's file."
 
 
 def fresh(job):
     """A newly paid order, or one the operator sent back with Retry: every count starts again."""
     for name in ("budget.json", "stopped_since", "paused_since", "attempts.txt"):
         (Path(job) / name).unlink(missing_ok=True)
+    Rest(job).end()
 
 
 def _fail(db, order, reason, log=print):
@@ -81,13 +94,15 @@ def _attempt(job):
 
 
 NOTICE_GAP = timedelta(hours=12)  # one email per kind of stop, not one per pass
+ABOUT_ONE_ORDER = ("budget_spent", "order_stuck")  # the operator decides about each: one email per order
 
 
 def _tell(db, kind, reason, order_id=None, log=print):
     """Queue an email for the operator (worker/mail.py sends it), once per kind in 12 hours.
     Best effort: a failed alert never stops the work."""
+    about = order_id if kind in ABOUT_ONE_ORDER else None
     try:
-        if not db.recent_notices(kind, (datetime.now(timezone.utc) - NOTICE_GAP).isoformat()):
+        if not db.recent_notices(kind, (datetime.now(timezone.utc) - NOTICE_GAP).isoformat(), about):
             db.add_notice(kind, reason[:300], order_id)
     except SupaError as err:
         log(f"the operator was not told about {kind}: {err}")
@@ -162,11 +177,14 @@ def handle(db, order, job, make_sw, fuse, cfg):
     if words > order["words"] * WORD_SLACK + 20:
         raise ValueError(f"the file has {words} words but was priced for {order['words']}")
     if not (job / "report.json").exists():
-        with make_sw(job) as sw:
+        with WhenNeeded(lambda: make_sw(job)) as sw:
             pipeline.process(job, src, sw, fuse, cfg)
     report = json.loads((job / "report.json").read_text(encoding="utf-8"))
     for row in report["chunks"]:
-        row["checks"] = "\n".join(filter(None, [checks(job / row["chunk"] / "log.md"), kept_as_written(row.pop("warnings", []))]))
+        row["checks"] = "\n".join(filter(None, [checks(job / row["chunk"] / "log.md"), gate_warnings(row.pop("warnings", []))]))
+    if order["kind"] == "pdf" and report["chunks"]:  # its layout was worked out from the page
+        first = report["chunks"][0]
+        first["checks"] = "\n".join(filter(None, [FROM_PDF, first["checks"]]))
     out = f"{order['user_id']}/{order['id']}.docx"
     db.upload("outputs", out, (job / "result.docx").read_bytes(), DOCX)
     if db.update_order(order["id"], "processing",
@@ -176,30 +194,45 @@ def handle(db, order, job, make_sw, fuse, cfg):
 
 def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     """Resume processing orders, then claim paid ones, oldest first. Returns how many
-    reached review. Stops at the first SWStop: StealthWriter needs the operator (a login,
-    a check, the daily limit); that order resumes on a later pass. An order that keeps
-    stopping for STOP_LIMIT (over the word limit, no score) fails and the queue goes on.
-    EnginesPaused (every fusion engine is limited or unreachable) also ends the pass with the order still
-    processing; it fails only after STOP_LIMIT without a new gated round (G8.1).
+    reached review.
+    SWStop about the account (a login, a check, the daily limit): the browser stays closed for
+    sw_rest_minutes, and until then only an order with a finished result goes on. SWStop about
+    one text: only that order rests and the next one goes on, but two of those in one pass
+    mean that the site has a problem. An order that keeps stopping for STOP_LIMIT fails.
+    NoDesktop (nobody is signed in on the worker PC) ends the pass, and the next one tries again.
+    EnginesPaused (every fusion engine is limited or unreachable) ends the pass with the order
+    still processing; it fails only after STOP_LIMIT without a new gated round (G8.1).
     now: the clock, for tests."""
-    done = 0
+    minutes, rest = cfg.get("sw_rest_minutes", 60), Rest(jobs_dir)
+    done = waiting = stops = 0
     for order in db.orders(status="processing") + db.orders(status="paid"):
+        job = Path(jobs_dir) / order["id"]
+        if not (job / "report.json").exists():
+            t = now or datetime.now(timezone.utc)
+            if rest.until(t) or (order["status"] == "processing" and Rest(job).until(t)):
+                waiting += 1  # a paid one is not claimed: for the customer nothing started yet
+                continue
         if order["status"] == "paid":
-            fresh(Path(jobs_dir) / order["id"])
+            fresh(job)
             order = db.update_order(order["id"], "paid", {"status": "processing"})
         elif order.get("pause_reason"):  # it runs again: from here the operator can't retry or refund it
             order = db.update_order(order["id"], "processing", {"pause_reason": None})
         if order is None:  # an admin changed it meanwhile
             continue
-        job = Path(jobs_dir) / order["id"]
         try:
             handle(db, order, job, make_sw, fuse, cfg)
-        except SWStop as err:  # usually the account's: the order stays processing, resumes next pass
+        except SWStop as err:  # the order stays processing and goes on after the rest
             t = now or datetime.now(timezone.utc)
             if t - _stopped_since(job, t) < STOP_LIMIT:
-                log(f"{order['id']}: StealthWriter stopped, the operator must act: {err}")
-                _pause(db, order, "stealthwriter_stopped", str(err), log)
-                break
+                stops += 1
+                alone = err.order_only and stops == 1
+                if not isinstance(err, NoDesktop):
+                    Rest(job if alone else jobs_dir).start(t, minutes, str(err))
+                log(f"{order['id']}: StealthWriter stopped, {'this order rests' if alone else 'the operator must act'}: {err}")
+                _pause(db, order, "order_stuck" if alone else "stealthwriter_stopped", str(err), log)
+                if isinstance(err, NoDesktop):
+                    break  # the next order needs the window too
+                continue
             _fail(db, order, f"StealthWriter kept stopping for 36 hours: {err}", log)
             (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh
             log(f"{order['id']}: failed: StealthWriter kept stopping")
@@ -233,9 +266,9 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             elif isinstance(err, (ValueError, SupaError)):
                 reason = str(err) or type(err).__name__
             else:  # may quote the customer's document: keep it out of the database
-                reason = f"{type(err).__name__}: see the worker log"
+                reason = f"{type(err).__name__}: error.txt in the order's folder on the worker PC has the details"
                 try:
-                    (job / "error.txt").write_text(f"{type(err).__name__}: {err}\n", encoding="utf-8")
+                    (job / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
                 except OSError:
                     pass
             _fail(db, order, reason, log)
@@ -246,7 +279,29 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
         (job / "paused_since").unlink(missing_ok=True)
         done += 1
         log(f"{order['id']}: ready for review")
+    if waiting:
+        log(f"StealthWriter rests: {waiting} order(s) wait")
     return done
+
+
+def _abandoned(db, jobs_dir, cutoff, now):
+    """Delete uploads that never became an order. Once a day: this lists every customer's folder."""
+    mark = Path(jobs_dir) / "uploads_checked"
+    try:
+        if now - datetime.fromisoformat(mark.read_text(encoding="utf-8").strip()) < timedelta(days=1):
+            return
+    except (OSError, ValueError, TypeError):
+        pass
+    used = db.input_paths()
+    for folder in db.list("inputs"):
+        for obj in db.list("inputs", folder["name"]):
+            path = f"{folder['name']}/{obj['name']}"
+            # no created_at: age unknown, so keep it (an upload may be in progress)
+            if obj.get("id") and obj.get("created_at") and path not in used \
+                    and datetime.fromisoformat(obj["created_at"]) < cutoff:
+                db.remove("inputs", [path])
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(now.isoformat(), encoding="utf-8")
 
 
 def sweep(db, jobs_dir, days, now=None, log=print):
@@ -268,15 +323,32 @@ def sweep(db, jobs_dir, days, now=None, log=print):
             log(f"{o['id']}: job folder not fully deleted, retried next pass")
             continue
         db.set_files_deleted(o["id"], now.isoformat())
-    used = db.input_paths()
-    for folder in db.list("inputs"):
-        for obj in db.list("inputs", folder["name"]):
-            path = f"{folder['name']}/{obj['name']}"
-            # no created_at: age unknown, so keep it (an upload may be in progress)
-            if obj.get("id") and obj.get("created_at") and path not in used \
-                    and datetime.fromisoformat(obj["created_at"]) < cutoff:
-                db.remove("inputs", [path])
+    _abandoned(db, jobs_dir, cutoff, now)
     return len(expired)
+
+
+RECORDS_KEPT = 30
+
+
+def save_records(db, jobs_dir, now):
+    """Once a day a list of all orders, for our accounts: the free Supabase plan makes no backups,
+    and who paid what stands nowhere else. Nothing of a document is in it. An old list is never
+    changed, so orders that are lost in the database are still in yesterday's list."""
+    folder = Path(jobs_dir) / "records"
+    today = folder / f"{now:%Y-%m-%d}.csv"
+    if today.exists():
+        return
+    rows = db.records()
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = today.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8-sig", newline="") as f:
+        out = csv.DictWriter(f, RECORD)
+        out.writeheader()
+        # A customer chose the email address: a spreadsheet must not read it as a formula.
+        out.writerows({k: f"'{v}" if str(v)[:1] in "=+-@" and v else v for k, v in row.items()} for row in rows)
+    tmp.replace(today)
+    for old in sorted(folder.glob("*.csv"))[:-RECORDS_KEPT]:
+        old.unlink()
 
 
 LOCK_PORT = 8764  # holding this port is the lock: the OS frees it if the worker crashes
@@ -289,6 +361,7 @@ def one_pass(cfg, make_sw, make_fuse, port):
         check_job(cfg["jobs_dir"])
     except FuseError as err:
         sys.exit(f"jobs_dir: {err}")
+    private_folder(cfg["jobs_dir"])
     lock = socket.socket()
     try:
         lock.bind(("127.0.0.1", port))
@@ -303,6 +376,10 @@ def one_pass(cfg, make_sw, make_fuse, port):
         except Exception:  # noqa: BLE001 - retention retries next pass; orders must still run
             print(f"retention failed, retried next pass:\n{traceback.format_exc()}")
             cleaned = 0
+        try:
+            save_records(db, cfg["jobs_dir"], datetime.now(timezone.utc))
+        except Exception as err:  # noqa: BLE001 - tried again next pass; orders must still run
+            print(f"the list of orders was not saved, tried again next pass: {type(err).__name__}: {err}")
         try:
             fuse_fn = make_fuse()
         except FuseError as err:  # paid orders wait for a cleared engine

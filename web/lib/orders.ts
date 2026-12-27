@@ -35,11 +35,15 @@ export type Order = {
   kind: "docx" | "pdf" | "text";
   filename: string;
   words: number;
+  /** Of these, the words that come back unchanged: tables, headings, short lines. 0 when it is not known. */
+  words_kept: number;
   price_bdt: number;
   input_path: string;
   output_path: string | null;
   trx_id: string | null;
   trx_rejected_at: string | null;
+  /** How many TrxIDs of this order the operator rejected. */
+  trx_rejections: number;
   score: number | null;
   report: Report | null;
   fail_reason: string | null;
@@ -49,6 +53,8 @@ export type Order = {
   created_at: string;
   paid_at: string | null;
   delivered_at: string | null;
+  /** The operator put a corrected file in place of the result. */
+  corrected_at: string | null;
   files_deleted_at: string | null;
   /** The customer asked for an early deletion: the worker deletes the files on its next pass. */
   delete_requested_at: string | null;
@@ -56,13 +62,27 @@ export type Order = {
 
 /** What a customer may read of their own order. The database refuses the operator's columns
  * to customers; admins read every column through admin_orders(). */
-export type CustomerOrder = Omit<Order, "report" | "fail_reason" | "pause_reason">;
+export type CustomerOrder = Omit<Order, "report" | "fail_reason" | "pause_reason" | "trx_rejections">;
 
 export const CUSTOMER_COLUMNS =
-  "id, user_id, email, status, kind, filename, words, price_bdt, input_path, output_path, trx_id, " +
-  "trx_rejected_at, score, refund_bdt, created_at, paid_at, delivered_at, files_deleted_at, delete_requested_at";
+  "id, user_id, email, status, kind, filename, words, words_kept, price_bdt, input_path, output_path, trx_id, " +
+  "trx_rejected_at, score, refund_bdt, created_at, paid_at, delivered_at, corrected_at, files_deleted_at, delete_requested_at";
 
 export const RETENTION_DAYS = 14;
+/** A first payment comes within this many days: the work and the download must fit in RETENTION_DAYS.
+ * submit_trx() in the database holds the same number. */
+export const PAY_DAYS = 10;
+
+/** Shown before the payment when a quarter or more of the words comes back unchanged. */
+export function keptNote({ words, words_kept }: Pick<Order, "words" | "words_kept">): string | null {
+  if (words_kept === 0 || words_kept < words / 4) return null;
+  const about = num(Math.round(words_kept / 10) * 10);
+  return (
+    `About ${about} of these ${num(words)} words would come back exactly as you wrote them, and they count in the price. ` +
+    "They stand in tables, headings and short lines, or in paragraphs with a link, a footnote, a comment, a tracked change or a line break. " +
+    "To have more of the text rewritten, accept the changes and remove the comments in Word, and place a new order instead of paying for this one."
+  );
+}
 
 export function priceBdt(words: number, per1000: number): number {
   return Math.ceil(words / 1000) * per1000;
@@ -207,6 +227,11 @@ export function canDecide(o: Pick<Order, "status" | "pause_reason">): boolean {
   return o.status === "failed" || (o.status === "processing" && o.pause_reason !== null);
 }
 
+/** A refund, all or a part of the price: from the payment on, also after the delivery. One per order. */
+export function canRefund(o: Pick<Order, "status" | "pause_reason">): boolean {
+  return ["paid", "review", "delivered"].includes(o.status) || canDecide(o);
+}
+
 /** Early deletion on request: never while the order is paid for and open, or its payment is being checked. */
 export function canDelete(o: Pick<Order, "status" | "trx_id" | "files_deleted_at" | "delete_requested_at">): boolean {
   if (o.files_deleted_at || o.delete_requested_at) return false;
@@ -214,13 +239,35 @@ export function canDelete(o: Pick<Order, "status" | "trx_id" | "files_deleted_at
   return ["delivered", "refunded", "partially_refunded"].includes(o.status);
 }
 
-/** When the worker last ran, for the operator. It runs every 15 minutes, but one long order can keep it busy. */
+/** How long the worker may be silent. It runs every 15 minutes, but one long order can keep it busy for hours. */
+export const SILENT_MINUTES = 45;
+export const BUSY_MINUTES = 240;
+
+/** When the worker last ran, for the operator. */
 export function workerNote(seenAt: string | null, now: Date, busy: boolean): { late: boolean; text: string } {
   if (!seenAt) return { late: true, text: "The worker has never run." };
   const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(seenAt)) / 60_000));
   if (minutes === 0) return { late: false, text: "The worker ran just now." };
   const [n, unit] = minutes < 120 ? [minutes, "minute"] : [Math.floor(minutes / 60), "hour"];
-  return { late: minutes > (busy ? 240 : 45), text: `The worker last ran ${num(n)} ${unit}${n === 1 ? "" : "s"} ago.` };
+  return { late: minutes > (busy ? BUSY_MINUTES : SILENT_MINUTES), text: `The worker last ran ${num(n)} ${unit}${n === 1 ? "" : "s"} ago.` };
+}
+
+/** We deliver within this many hours of confirming the payment. */
+const DELIVERY_HOURS = 24;
+
+/** How long the operator still has for a paid order. Null before the payment. */
+export function dueNote(paidAt: string | null, now: Date): { late: boolean; text: string } | null {
+  if (!paidAt) return null;
+  const left = Date.parse(paidAt) + DELIVERY_HOURS * 3_600_000 - now.getTime();
+  const minutes = Math.floor(Math.abs(left) / 60_000);
+  const [n, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 72 * 60 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / 1440), "day"];
+  const time = `${n} ${unit}${n === 1 ? "" : "s"}`;
+  return left >= 0 ? { late: false, text: `Due in ${time}` } : { late: true, text: `${time} late` };
+}
+
+/** Can the order change while the customer only waits? Then its page looks again by itself. */
+export function changesByItself(o: Pick<Order, "status" | "trx_id">): boolean {
+  return ["check", "work"].includes(statusTone(o));
 }
 
 export const TRACK = ["Placed", "Paid", "Processing", "In review", "Delivered"] as const;
@@ -240,12 +287,13 @@ export function trackDone(status: Status): number | null {
   return done[status];
 }
 
-/** Customers get delivered results; admins also results waiting for review. Never after deletion. */
-export function canDownload(
-  o: Pick<Order, "status" | "output_path" | "files_deleted_at" | "delete_requested_at">,
-  isAdmin: boolean,
-): boolean {
+type ResultOf = Pick<Order, "status" | "output_path" | "delivered_at" | "files_deleted_at" | "delete_requested_at">;
+
+/** Customers get delivered results, and keep them after a part refund; admins also results waiting for
+ * review. Never after deletion. */
+export function canDownload(o: ResultOf, isAdmin: boolean): boolean {
   if (!o.output_path || o.files_deleted_at || o.delete_requested_at) return false;
+  if (o.status === "partially_refunded") return o.delivered_at !== null;
   return o.status === "delivered" || (isAdmin && o.status === "review");
 }
 
@@ -253,9 +301,10 @@ export function downloadName(filename: string): string {
   return `${filename.replace(/\.(docx|pdf)$/i, "")} (humanized).docx`;
 }
 
-/** The operator may replace a result with a corrected file, until it is delivered. */
-export function canReplaceResult(o: Pick<Order, "status" | "output_path" | "files_deleted_at" | "delete_requested_at">): boolean {
-  return o.status === "review" && canDownload(o, true);
+/** The operator may put a corrected file in place of a result: before the delivery, and after it when
+ * the customer found a mistake. The rule is mark_corrected() in the database. */
+export function canReplaceResult(o: ResultOf): boolean {
+  return canDownload(o, true);
 }
 
 /** The customer's own document, so the operator can compare the result with it. */
@@ -275,6 +324,15 @@ export function downloadUrl(signedUrl: string, name: string): string {
 
 export function filesDeletedOn(createdAt: string): Date {
   return new Date(Date.parse(createdAt) + RETENTION_DAYS * 86_400_000);
+}
+
+export function payBy(createdAt: string): Date {
+  return new Date(Date.parse(createdAt) + PAY_DAYS * 86_400_000);
+}
+
+/** An unpaid order that is too old for a first payment. Who has paid, or says so, can still give the TrxID. */
+export function tooLateToPay(o: Pick<Order, "created_at" | "trx_id" | "trx_rejected_at">, now: Date): boolean {
+  return !o.trx_id && !o.trx_rejected_at && now > payBy(o.created_at);
 }
 
 export function num(n: number): string {
@@ -298,6 +356,8 @@ export function formatDate(d: string | Date): string {
 export const ERRORS = {
   invalid_trx: "Enter the TrxID from your bKash message: 8 to 12 letters and digits.",
   trx_used: "This TrxID is already used on another order.",
+  too_late: `An order can be paid within ${PAY_DAYS} days. Please don’t pay for this one, and place a new order.`,
+  too_many_trx: "We couldn’t find five TrxIDs from you. Please write to us with your order code, and a person looks for your payment.",
   not_allowed: "This order can’t be changed now. Refresh the page and try again.",
   bad_amount: "Enter a refund between ৳1 and the order price.",
   bad_setting: "Check the values: whole numbers above 0, and an 11-digit bKash number starting with 01.",

@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { openDb } from "@/local/db";
 
-export type Who = { sub: string; email: string };
+/** provider: how the account was made. Google when it isn't given. */
+export type Who = { sub: string; email: string; provider?: string | null };
 export const A: Who = { sub: "a0000000-0000-4000-8000-000000000001", email: "a@example.com" };
 export const B: Who = { sub: "b0000000-0000-4000-8000-000000000002", email: "b@example.com" };
 // Upper case on purpose: admin emails match whatever case Google returns.
@@ -21,7 +22,10 @@ export async function freshDb(): Promise<PGlite> {
 /** Run one statement as PostgREST would for this user (null: signed out). Commits unless it throws. */
 export async function asUser<T>(db: PGlite, who: Who | null, sql: string, params: unknown[] = []): Promise<T[]> {
   return db.transaction(async (tx) => {
-    const claims = who ? JSON.stringify({ sub: who.sub, email: who.email, role: "authenticated" }) : "";
+    const provider = who?.provider === undefined ? "google" : who.provider;
+    const claims = who
+      ? JSON.stringify({ sub: who.sub, email: who.email, role: "authenticated", ...(provider && { app_metadata: { provider, providers: [provider] } }) })
+      : "";
     await tx.query("select set_config('request.jwt.claims', $1, true)", [claims]);
     await tx.exec(`set local role ${who ? "authenticated" : "anon"}`);
     return (await tx.query<T>(sql, params)).rows;

@@ -3,8 +3,9 @@
 Only engines that meet the contract C1 to C7 are here (G4.2). Codex and OpenCode are
 candidates, not built until Plan 4, Task 0 clears them.
 """
-from worker.engines.base import (Engine, EngineError, EngineLimit, EnginesPaused, EngineUnavailable,
-                                 FuseError, Usage)
+from worker import close_file, secret_path
+from worker.engines.base import (Engine, EngineBlocked, EngineError, EngineLimit, EnginesPaused,
+                                 EngineUnavailable, FuseError, Usage)
 
 NAMES = ("claude",)
 SETTINGS = ("cmd", "timeout_s", "model")
@@ -43,10 +44,12 @@ def get(name, cfg):
     """The adapter for an engine name, set up from the worker config."""
     if name == "claude":
         from worker.engines.claude import Claude, denied
-        s = settings(name, cfg)
-        return Claude(cmd=s["cmd"], timeout=s["timeout_s"], deny=denied(cfg), model=s["model"])
+        s, key_file = settings(name, cfg), secret_path(cfg, "anthropic_key_file", "Anthropic API key")
+        if key_file.is_file():
+            close_file(key_file, "Anthropic API key")
+        return Claude(cmd=s["cmd"], timeout=s["timeout_s"], deny=denied(cfg), model=s["model"], key_file=key_file)
     raise ValueError(f"unknown fusion engine: {name!r} (known: {', '.join(NAMES)})")
 
 
-__all__ = ["NAMES", "PROVIDERS", "SETTINGS", "Engine", "EngineError", "EngineLimit", "EnginesPaused", "EngineUnavailable", "FuseError",
-           "Usage", "get", "settings", "validate"]
+__all__ = ["NAMES", "PROVIDERS", "SETTINGS", "Engine", "EngineBlocked", "EngineError", "EngineLimit", "EnginesPaused",
+           "EngineUnavailable", "FuseError", "Usage", "get", "settings", "validate"]

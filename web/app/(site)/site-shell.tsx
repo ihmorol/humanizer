@@ -15,7 +15,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <div className="wrap flex h-18 items-center gap-2.5 lg:grid lg:grid-cols-[1fr_auto_1fr]">
           <Link href="/" className="mr-auto flex w-fit items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]">
             <Mark size={30} />
-            {SITE.name}
+            {/* On the smallest phones the mark alone, so the button and the menu fit beside it. */}
+            <span className="max-[22.5rem]:sr-only">{SITE.name}</span>
           </Link>
           <nav
             aria-label="Main"

@@ -15,7 +15,8 @@ const HANDLERS = [
   ["Supabase", "Your file and the result", "Keeps them in private storage. Only your account and ours can open them"],
   ["Our work computer", "The text and the result", "Runs the work on your order"],
   ["A person on our side", "The result and your draft", "Reads it and approves it before you can download"],
-  ["Vercel", "The pages you open", "Runs this website"],
+  ["Vercel", "Your file, for a moment", "Runs this website and counts the words when you order. It keeps no copy"],
+  ["Google", "Your name and email address", "Signs you in, and carries our emails about your order"],
 ];
 
 const DAYS = [
@@ -25,7 +26,7 @@ const DAYS = [
 ];
 
 const KEEP = ["Date, word count and price", "Status, score and TrxID", "Your name and email address"];
-const DELETE = ["The document you sent", "All versions made from it", "The finished result"];
+const DELETE = ["The document you sent, and its name", "All versions made from it", "The finished result"];
 const NEVER = [
   "Sell your data",
   "Use your document for marketing",
@@ -54,8 +55,8 @@ export default function Trust() {
           ))}
         </dl>
         <p className="mt-6 max-w-[44rem] text-fg-2">
-          Each of these services handles the text under its own terms. Please don’t send a document you aren’t allowed to
-          share with them.
+          Each of these services handles the text under its own terms. StealthWriter and Anthropic may keep the text longer
+          than we do, and we can’t delete it there. Please don’t send a document you aren’t allowed to share with them.
         </p>
       </section>
 

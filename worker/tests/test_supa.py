@@ -2,6 +2,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -35,11 +36,19 @@ def server():
     srv.server_close()
 
 
-def test_every_call_carries_the_key(server):
+def test_a_secret_key_goes_in_the_apikey_header_only(server):
+    """It is not a JWT, so Supabase says never to send it as a Bearer token. A browser's name in
+    User-Agent would get it refused, so we send our own."""
     Supabase(server.url, "sb_secret_x").orders(status="paid")
     h = server.calls[0].headers
-    assert h["apikey"] == "sb_secret_x"
-    assert h["authorization"] == "Bearer sb_secret_x"
+    assert h["apikey"] == "sb_secret_x" and "authorization" not in h
+    assert h["user-agent"] == "humanizer-worker"
+
+
+def test_the_older_service_role_key_is_the_bearer_token_too(server):
+    Supabase(server.url, "eyJ.old.key").orders(status="paid")
+    h = server.calls[0].headers
+    assert h["apikey"] == "eyJ.old.key" and h["authorization"] == "Bearer eyJ.old.key"
 
 
 def test_orders_filters_and_sorts(server):
@@ -131,10 +140,20 @@ def test_input_paths_pages_past_1000(server):
     assert "offset=1000" in server.calls[1].path and "order=id.asc" in server.calls[1].path
 
 
+def test_the_records_are_every_order_and_nothing_of_a_document(server):
+    server.replies.append((200, json.dumps([{"id": f"o{i}"} for i in range(1000)]).encode()))
+    server.replies.append((200, json.dumps([{"id": "last"}]).encode()))
+    assert len(Supabase(server.url, "k").records()) == 1001
+    asked = set(parse_qs(urlsplit(server.calls[0].path).query)["select"][0].split(","))
+    assert asked >= {"id", "created_at", "email", "words", "price_bdt", "status", "trx_id", "paid_at", "refund_bdt"}
+    assert not asked & {"*", "filename", "report", "fail_reason", "pause_reason", "input_path", "output_path"}
+
+
 def test_notices_and_the_heartbeat(server):
     db = Supabase(server.url, "k")
     db.add_notice("stealthwriter_stopped", "needs a login", "o1")
     db.recent_notices("stealthwriter_stopped", "2026-12-24T00:00:00+00:00")
+    db.recent_notices("budget_spent", "2026-12-24T00:00:00+00:00", "o1")
     db.open_notices()
     db.update_notice(7, {"result": "sent"})
     db.seen("2026-12-24T00:00:00+00:00")
@@ -143,6 +162,7 @@ def test_notices_and_the_heartbeat(server):
     assert sent == [
         ("POST", "/rest/v1/notices"),
         ("GET", "/rest/v1/notices?kind=eq.stealthwriter_stopped&created_at=gt.2026-12-24T00%3A00%3A00%2B00%3A00&limit=1"),
+        ("GET", "/rest/v1/notices?kind=eq.budget_spent&created_at=gt.2026-12-24T00%3A00%3A00%2B00%3A00&limit=1&order_id=eq.o1"),
         ("GET", "/rest/v1/notices?closed_at=is.null&order=id.asc&limit=100"),
         ("PATCH", "/rest/v1/notices?id=eq.7"),
         ("PATCH", "/rest/v1/worker_seen?id=is.true"),

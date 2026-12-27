@@ -10,6 +10,10 @@ import urllib.parse
 import urllib.request
 
 
+# An order without what names or quotes the document (G2.3): what we keep for our accounts.
+RECORD = ("id", "created_at", "email", "words", "price_bdt", "status", "score", "trx_id", "paid_at", "delivered_at", "refund_bdt")
+
+
 class SupaError(RuntimeError):
     """status: the HTTP code, or None for a transport error (unreachable, timeout)."""
 
@@ -25,7 +29,9 @@ def _q(path):
 class Supabase:
     def __init__(self, url, key, timeout=60):
         self.url, self.timeout = url.rstrip("/"), timeout
-        self.headers = {"apikey": key, "Authorization": f"Bearer {key}"}
+        self.headers = {"apikey": key, "User-Agent": "humanizer-worker"}
+        if not key.startswith("sb_"):  # the older service_role key is a JWT and is read from here
+            self.headers["Authorization"] = f"Bearer {key}"
 
     def _call(self, method, path, body=None, ctype="application/json", raw=False, headers=None):
         if body is not None and not isinstance(body, bytes):
@@ -69,9 +75,12 @@ class Supabase:
         q = urllib.parse.urlencode({"delete_requested_at": "not.is.null", "files_deleted_at": "is.null"})
         return self._call("GET", f"/rest/v1/orders?{q}")
 
-    def recent_notices(self, kind, since_iso):
-        q = urllib.parse.urlencode({"kind": f"eq.{kind}", "created_at": f"gt.{since_iso}", "limit": 1})
-        return self._call("GET", f"/rest/v1/notices?{q}")
+    def recent_notices(self, kind, since_iso, order_id=None):
+        """The last notice of this kind, about any order or about this one."""
+        q = {"kind": f"eq.{kind}", "created_at": f"gt.{since_iso}", "limit": 1}
+        if order_id:
+            q["order_id"] = f"eq.{order_id}"
+        return self._call("GET", f"/rest/v1/notices?{urllib.parse.urlencode(q)}")
 
     def add_notice(self, kind, detail, order_id=None):
         self._call("POST", "/rest/v1/notices", {"kind": kind, "detail": detail, "order_id": order_id})
@@ -87,15 +96,21 @@ class Supabase:
         """The worker ran: the admin pages show when."""
         self._call("PATCH", "/rest/v1/worker_seen?id=is.true", {"seen_at": when_iso})
 
-    def input_paths(self):
-        out, offset = set(), 0
+    def _every_order(self, *columns):
+        out, offset = [], 0
         while True:
-            q = urllib.parse.urlencode({"select": "input_path", "order": "id.asc", "limit": 1000, "offset": offset})
+            q = urllib.parse.urlencode({"select": ",".join(columns), "order": "id.asc", "limit": 1000, "offset": offset})
             page = self._call("GET", f"/rest/v1/orders?{q}")
-            out |= {r["input_path"] for r in page}
+            out += page
             if len(page) < 1000:
                 return out
             offset += 1000
+
+    def input_paths(self):
+        return {r["input_path"] for r in self._every_order("input_path")}
+
+    def records(self):
+        return self._every_order(*RECORD)
 
     def download(self, bucket, path):
         return self._call("GET", f"/storage/v1/object/{bucket}/{_q(path)}", raw=True)
