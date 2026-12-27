@@ -49,6 +49,7 @@
 :root {
   --radius-card: 12px;
   --radius-control: 9.6px;
+  --radius-note: 9.6px;
 }
 
 /* Dark values: the public pages always, the app when the system is dark. */
@@ -156,6 +157,7 @@
   .site {
     --radius-card: 20px;
     --radius-control: 999px;
+    --radius-note: 14px;
     font-size: 16px;
     line-height: 1.55;
   }
@@ -201,10 +203,10 @@
     @apply text-[13px] leading-5 text-fg-3;
   }
   .notice {
-    @apply rounded-(--radius-control) bg-busy/10 px-3.5 py-2.5 text-sm text-fg;
+    @apply rounded-(--radius-note) bg-busy/10 px-3.5 py-2.5 text-sm wrap-anywhere text-fg;
   }
   .error {
-    @apply rounded-(--radius-control) bg-bad/10 px-3.5 py-2.5 text-sm text-bad;
+    @apply rounded-(--radius-note) bg-bad/10 px-3.5 py-2.5 text-sm wrap-anywhere text-bad;
   }
   .display {
     @apply text-[44px] leading-[1] font-medium tracking-[-0.055em] sm:text-[72px];

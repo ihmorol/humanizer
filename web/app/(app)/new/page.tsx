@@ -40,7 +40,7 @@ async function OrderForm() {
     );
   }
   return (
-    <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_17rem]">
+    <div className="grid items-start gap-8 *:min-w-0 xl:grid-cols-[minmax(0,1fr)_17rem]">
       <NewOrderForm per1000={s.price_per_1000_bdt} maxWords={room} />
       <aside aria-label="Price and limits" className="card space-y-4 p-5 text-sm">
         <div>

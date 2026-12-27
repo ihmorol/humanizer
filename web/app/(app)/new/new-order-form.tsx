@@ -93,11 +93,13 @@ export function NewOrderForm({ per1000, maxWords }: { per1000: number; maxWords:
 
       {mode === "file" ? (
         <div className="space-y-2">
-          <div className="dots relative flex min-h-60 flex-col items-center justify-center gap-2 px-6 py-10 text-center rounded-(--radius-card) border border-dashed border-line-strong bg-page transition-colors duration-150 hover:border-ring has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+          <div className="dots relative flex min-h-60 flex-col items-center justify-center gap-2 px-3 py-10 text-center sm:px-6 rounded-(--radius-card) border border-dashed border-line-strong bg-page transition-colors duration-150 hover:border-ring has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
             <span className="mb-1 flex size-11 items-center justify-center rounded-xl border border-line bg-surface">
               <FileUp width={20} height={20} />
             </span>
-            <p className="max-w-full truncate rounded bg-page px-2 text-base font-semibold text-fg">{fileName ?? "Choose a file or drop it here"}</p>
+            <p className={`max-w-full rounded bg-page px-2 text-base font-semibold text-fg ${fileName ? "truncate" : "text-balance"}`}>
+              {fileName ?? "Choose a file or drop it here"}
+            </p>
             <p className="rounded bg-page px-2 text-sm text-fg-3">.docx or .pdf in English, up to {MAX_FILE_MB} MB</p>
             <label htmlFor="file" className="sr-only">
               Document in English, .docx or .pdf, up to {MAX_FILE_MB} MB

@@ -98,9 +98,9 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
           <>
             <Who order={o} />
             {o.pause_reason ? (
-              <p className="text-sm text-warn">Paused: {o.pause_reason}</p>
+              <p className="text-sm wrap-anywhere text-warn">Paused: {o.pause_reason}</p>
             ) : (
-              <p className="text-sm text-bad">Failed: {o.fail_reason ?? "no reason given"}</p>
+              <p className="text-sm wrap-anywhere text-bad">Failed: {o.fail_reason ?? "no reason given"}</p>
             )}
             <div className="@3xl:text-right">
               <Link href={`/admin/orders/${o.id}`} className="btn-quiet">

@@ -139,7 +139,7 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 - [x] **Step 4: The customer.** The order page refreshes itself, the login page helps inside Facebook and Messenger, the contact link carries the order code, a shared link has a preview.
 - [x] **Step 5: The watch from outside.** `/api/health` answers 503 when the worker has been silent too long. A GitHub workflow asks once an hour, and a failed run emails the owner.
 - [x] **Step 6: The words.** Trust, privacy and refund pages say what really happens.
-- [ ] **Step 7: Run all web tests, lint, types and build. Check every page in a browser. Commit in small steps.**
+- [x] **Step 7: Run all web tests, lint, types and build. Check every page in a browser. Commit in small steps.** Every page at six widths, the app in both themes, and one full order of each kind.
 
 ### Task 7: Linux
 
