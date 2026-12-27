@@ -76,7 +76,7 @@ An order is refunded once. After a part refund of a delivered order the customer
 
 **Pricing.** Per 1,000 words (rounded up), prepaid, BDT, set by the admin in `settings`.
 
-**Scheduling.** Windows Task Scheduler runs the worker every 15 minutes and the emails every 5 minutes on whichever PC holds `worker/config.toml` and the StealthWriter login.
+**Scheduling.** `python -m worker.schedule` runs the worker every 15 minutes and the emails every 5 minutes on whichever PC holds `worker/config.toml` and the StealthWriter login: with systemd timers on Linux, with the Task Scheduler on Windows. When nobody is signed in to the desktop, Chrome can't open, so the orders wait and the operator gets an email.
 
 **Capacity.** The binding limit is StealthWriter scans. Free plan: about 1 chunk a day (building and testing only). Starter ($20/mo, 50 scans/day): about 5,000 words a day. Each chunk of about 900 words needs 5 scans for the copies and 1 to 3 for its rounds, so an order of 5,000 words needs 36 to 48. Measure it with real orders before raising `max_queue_words`. Claude Code subscription limits are the next ceiling; move fusion to an API key when volume needs it.
 

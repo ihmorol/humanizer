@@ -2,7 +2,7 @@
 
     python -m worker.queue            one pass: retention, then every waiting order
 
-Windows Task Scheduler runs a pass every 15 minutes (worker/schedule.ps1). One
+worker/schedule.py runs a pass every 15 minutes, on Linux and on Windows. One
 worker at a time; an order stopped half way resumes on the next pass.
 """
 import argparse
@@ -20,7 +20,7 @@ from worker.budget import Budget, BudgetPause
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
 from worker.fuse import FuseError, check_job, fuser
 from worker.supa import Supabase, SupaError
-from worker.sw_driver import Rest, StealthWriter, SWStop, WhenNeeded
+from worker.sw_driver import NoDesktop, Rest, StealthWriter, SWStop, WhenNeeded
 
 EXT = {"docx": "docx", "pdf": "pdf", "text": "txt"}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -198,6 +198,7 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
     sw_rest_minutes, and until then only an order with a finished result goes on. SWStop about
     one text: only that order rests and the next one goes on, but two of those in one pass
     mean that the site has a problem. An order that keeps stopping for STOP_LIMIT fails.
+    NoDesktop (nobody is signed in on the worker PC) ends the pass, and the next one tries again.
     EnginesPaused (every fusion engine is limited or unreachable) ends the pass with the order
     still processing; it fails only after STOP_LIMIT without a new gated round (G8.1).
     now: the clock, for tests."""
@@ -224,9 +225,12 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
             if t - _stopped_since(job, t) < STOP_LIMIT:
                 stops += 1
                 alone = err.order_only and stops == 1
-                Rest(job if alone else jobs_dir).start(t, minutes, str(err))
+                if not isinstance(err, NoDesktop):
+                    Rest(job if alone else jobs_dir).start(t, minutes, str(err))
                 log(f"{order['id']}: StealthWriter stopped, {'this order rests' if alone else 'the operator must act'}: {err}")
                 _pause(db, order, "order_stuck" if alone else "stealthwriter_stopped", str(err), log)
+                if isinstance(err, NoDesktop):
+                    break  # the next order needs the window too
                 continue
             _fail(db, order, f"StealthWriter kept stopping for 36 hours: {err}", log)
             (job / "stopped_since").unlink(missing_ok=True)  # after _fail: an admin retry starts afresh

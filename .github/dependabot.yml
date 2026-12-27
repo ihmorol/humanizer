@@ -1,17 +1,24 @@
+# cooldown: a version is a week old before it comes in. A hijacked one is mostly found in days.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
   - package-ecosystem: pip
     directory: /worker
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
   - package-ecosystem: npm
     directory: /web
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     ignore:
       # Types follow the Node we run (24 in CI). Move this with the Node version.
       - dependency-name: "@types/node"

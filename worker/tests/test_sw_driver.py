@@ -11,6 +11,12 @@ from worker import sw_driver
 from worker.sw_driver import StealthWriter, outcome
 
 
+@pytest.fixture(autouse=True)
+def desktop(monkeypatch):
+    """These tests are about Chrome on a desktop. CI has none."""
+    monkeypatch.setenv("DISPLAY", ":0")
+
+
 def test_outcome_reads_the_helper_status():
     assert outcome("chunk_01: done, 5 copies, V2 human % 95 90") == "done"
     assert outcome("chunk_01: stopped at copy 3: site says: Daily limit reached") == "stopped"
@@ -70,6 +76,30 @@ def test_a_browser_that_will_not_start_is_swstop(tmp_path, monkeypatch):
         sw.__enter__()
     assert fake.stopped
     assert port_is_free(sw.server.server_address[1])
+
+
+def test_no_desktop_is_said_before_chrome_starts(tmp_path, monkeypatch):
+    """After a power cut the timers run before anybody signed in, and Chrome can't open a window."""
+    monkeypatch.setattr(sw_driver, "sync_playwright", lambda: pytest.fail("started the browser"))
+    monkeypatch.setattr(sw_driver.sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    with pytest.raises(sw_driver.NoDesktop, match="sign in to the worker PC"):
+        StealthWriter(tmp_path / "job", tmp_path / "profile", port=0).__enter__()
+    with pytest.raises(SystemExit, match="sign in to the worker PC"):
+        sw_driver.login(tmp_path / "profile")
+
+
+@pytest.mark.parametrize("setting", ["DISPLAY", "WAYLAND_DISPLAY", "headless", "windows"])
+def test_chrome_starts_with_any_desktop_or_none_needed(tmp_path, monkeypatch, setting):
+    monkeypatch.setattr(sw_driver.sys, "platform", "win32" if setting == "windows" else "linux")
+    monkeypatch.delenv("DISPLAY")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    if setting.endswith("DISPLAY"):
+        monkeypatch.setenv(setting, "wayland-0")
+    monkeypatch.setattr(sw_driver, "sync_playwright", lambda: FakePW(launch_error=RuntimeError("Chrome started")))
+    with pytest.raises(RuntimeError, match="Chrome started"):
+        StealthWriter(tmp_path / "job", tmp_path / "profile", port=0, headless=setting == "headless").__enter__()
 
 
 def test_exit_cleans_up_even_when_close_fails(tmp_path):

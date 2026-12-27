@@ -10,7 +10,9 @@ Log in once per machine (also set Level and model there; the profile keeps them)
 """
 import argparse
 import json
+import os
 import re
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
@@ -38,6 +40,17 @@ class SWStop(RuntimeError):
     def __init__(self, message, scan_used=False, order_only=False):
         super().__init__(message)
         self.scan_used, self.order_only = scan_used, order_only
+
+
+class NoDesktop(SWStop):
+    """Nobody is signed in to the desktop, so Chrome can't open a window. StealthWriter was not
+    asked for anything, so nothing has to rest: a sign-in is enough."""
+
+
+def need_desktop():
+    """On Linux the worker may run before anybody signed in: from a timer after a restart, or over SSH."""
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        raise NoDesktop("nobody is signed in to the desktop, so Chrome can't open: sign in to the worker PC")
 
 
 class Rest:
@@ -107,6 +120,8 @@ class StealthWriter:
         self.headless, self.poll_s, self.timeout_s = headless, poll_s, timeout_s
 
     def __enter__(self):
+        if not self.headless:
+            need_desktop()
         self.job.mkdir(parents=True, exist_ok=True)
         try:
             self.server = HTTPServer(("127.0.0.1", self.port), make_handler(self.job.resolve()))
@@ -185,6 +200,10 @@ class StealthWriter:
 
 
 def login(profile):
+    try:
+        need_desktop()
+    except NoDesktop as err:
+        sys.exit(str(err))
     private_folder(profile)  # it holds the login cookies
     with sync_playwright() as pw:
         ctx = pw.chromium.launch_persistent_context(str(profile), channel="chrome", headless=False)

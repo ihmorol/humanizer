@@ -10,7 +10,7 @@ from worker import queue
 from worker.budget import BudgetPause
 from worker.supa import SupaError
 from worker.engines.base import EngineLimit, EnginesPaused, EngineUnavailable
-from worker.sw_driver import Rest, SWStop
+from worker.sw_driver import NoDesktop, Rest, SWStop
 from worker.tests.sample import LONG, LONG2, make_docx, make_pdf
 from worker.tests.test_pipeline import FakeSW, fake_fuse
 
@@ -772,6 +772,29 @@ def test_after_an_account_stop_the_browser_stays_closed_for_a_while(tmp_path):
     # A login ends the rest at once.
     Rest(tmp_path / "jobs").end()
     assert one_pass(62, fake_sw()) == 2
+
+
+def test_without_a_desktop_the_operator_is_told_and_no_rest_starts(tmp_path):
+    # After a power cut nobody is signed in, so Chrome can't open. StealthWriter was not asked
+    # for anything: a sign-in is enough, and the next pass goes on.
+    files = {"inputs/u1/in1.docx": docx_bytes(tmp_path), "inputs/u1/in2.docx": docx_bytes(tmp_path, "b.docx")}
+    db, opened = FakeDB([order(1), order(2)], files), []
+
+    @contextmanager
+    def no_desktop(job):
+        opened.append(job.name)
+        raise NoDesktop("sign in to the worker PC")
+        yield
+
+    def one_pass(minutes, make):
+        return queue.run_orders(db, tmp_path / "jobs", make, fake_fuse, CFG, log=lambda m: None, now=T0 + timedelta(minutes=minutes))
+
+    assert one_pass(0, no_desktop) == 0
+    assert opened == ["o1"]  # the next order would need the window too
+    assert db.rows["o1"]["pause_reason"] == "sign in to the worker PC"
+    assert db.rows["o2"]["status"] == "paid"
+    assert [n["kind"] for n in db.notices] == ["stealthwriter_stopped"]
+    assert one_pass(15, fake_sw()) == 2
 
 
 def test_a_finished_order_is_uploaded_while_stealthwriter_rests(tmp_path):

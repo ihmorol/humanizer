@@ -143,10 +143,10 @@ Each line was seen in a run, a test or the code. The task that fixes it is in br
 
 ### Task 7: Linux
 
-**Files:** create `worker/schedule.py`, `worker/tests/test_schedule.py`; modify `web/local/run.ts`, `worker/requirements.txt`, `.github/dependabot.yml`.
+**Files:** create `worker/schedule.py`, `worker/tests/test_schedule.py`, `web/local/python.ts`, `web/tests/python.test.ts`; modify `worker/schedule.ps1`, `worker/sw_driver.py`, `worker/queue.py`, `web/local/run.ts`, `worker/requirements.txt`, `.github/dependabot.yml`.
 
-- [ ] **Step 1: Write the failing tests:** the unit files for systemd; the Windows path still calls `schedule.ps1`; `npm run local` finds `python3`.
-- [ ] **Step 2: Implement, run all tests, commit.** `feat(worker): run on a schedule on Linux`
+- [x] **Step 1: Write the failing tests:** the unit files for systemd; the Windows path still calls `schedule.ps1`; `npm run local` finds `python3`. When nobody is signed in to the desktop (a restart after a power cut), the pass says so by email and starts no rest.
+- [x] **Step 2: Implement, run all tests, commit.** `feat(worker): run on a schedule on Linux`
 
 ### Task 8: One command to go live
 

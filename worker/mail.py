@@ -1,7 +1,7 @@
 """Send the emails that wait in the notices table: to the operator (a payment to check, a
 result to review, a worker that stopped) and to the customer (paid, delivered, refunded).
 
-    python -m worker.mail            one pass; Task Scheduler runs it every 5 minutes
+    python -m worker.mail            one pass; worker/schedule.py runs it every 5 minutes
 
 The database adds a notice when an order changes (the order_changed trigger) and the worker
 adds one when it stops. An email holds an order code, a status, an amount and a link. It
