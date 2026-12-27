@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
-import { canReplaceResult, errorCode, ERRORS, type Order } from "@/lib/orders";
+import { canHandIn, canReplaceResult, errorCode, ERRORS, parseScore, resultPath, type Order } from "@/lib/orders";
 import { safeNext } from "@/lib/paths";
 import { parseSetting, SETTING_KEYS } from "@/lib/settings";
 import { adminClient } from "@/lib/supabase/admin";
@@ -60,15 +60,24 @@ export async function findOrders(_: unknown, form: FormData): Promise<{ q: strin
   return { q, orders: error ? null : (data as Found[]) };
 }
 
-/** A one-time link to put a corrected file in place of the result. */
-export async function startCorrection(id: string): Promise<{ path: string; token: string } | { error: string }> {
+/** A one-time link to put a file in the result's place: the finished document, or a corrected one. */
+export async function startUpload(id: string): Promise<{ path: string; token: string } | { error: string }> {
   await requireAdmin();
   const { data } = await (await createClient()).rpc("admin_orders").select("*").eq("id", id).maybeSingle();
   const order = data as Order | null;
-  if (!order || !canReplaceResult(order)) return { error: ERRORS.not_allowed };
-  const path = order.output_path as string;
+  const path = !order ? null : canHandIn(order) ? resultPath(order) : canReplaceResult(order) ? order.output_path : null;
+  if (!path) return { error: ERRORS.not_allowed };
   const { data: link, error } = await adminClient().storage.from("outputs").createSignedUploadUrl(path, { upsert: true });
   return error ? { error: "The upload isn’t available right now. Try again in a minute." } : { path, token: link.token };
+}
+
+/** The finished document is in its place: the order waits for the approval. */
+export async function finishHandIn(id: string, rawScore: string): Promise<{ error: string } | null> {
+  const score = parseScore(rawScore);
+  if (score === undefined) return { error: ERRORS.bad_score };
+  const { error } = await (await createClient()).rpc("hand_in", { order_id: id, score });
+  revalidatePath("/", "layout");
+  return error ? { error: ERRORS[errorCode(error)] } : null;
 }
 
 /** The corrected file is in its place: note it on the order. After the delivery the customer gets an email. */

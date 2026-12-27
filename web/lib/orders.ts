@@ -239,6 +239,24 @@ export function canDelete(o: Pick<Order, "status" | "trx_id" | "files_deleted_at
   return ["delivered", "refunded", "partially_refunded"].includes(o.status);
 }
 
+/** May the operator put a finished document on this order? A paid one, or one that the worker failed or
+ * paused. The rule is hand_in() in the database. */
+export function canHandIn(o: Pick<Order, "status" | "pause_reason" | "files_deleted_at" | "delete_requested_at">): boolean {
+  return (o.status === "paid" || canDecide(o)) && !o.files_deleted_at && !o.delete_requested_at;
+}
+
+/** Where a result is kept. hand_in() in the database and worker/queue.py use the same place. */
+export function resultPath(o: Pick<Order, "user_id" | "id">): string {
+  return `${o.user_id}/${o.id}.docx`;
+}
+
+/** The score that the operator measured: a number, null when the field is empty, undefined when it is wrong. */
+export function parseScore(raw: string): number | null | undefined {
+  const v = raw.trim().replace(/\s*%$/, "");
+  if (v === "") return null;
+  return /^\d{1,3}(\.\d+)?$/.test(v) && Number(v) <= 100 ? Number(v) : undefined;
+}
+
 /** How long the worker may be silent. It runs every 15 minutes, but one long order can keep it busy for hours. */
 export const SILENT_MINUTES = 45;
 export const BUSY_MINUTES = 240;
@@ -360,6 +378,7 @@ export const ERRORS = {
   too_many_trx: "We couldn’t find five TrxIDs from you. Please write to us with your order code, and a person looks for your payment.",
   not_allowed: "This order can’t be changed now. Refresh the page and try again.",
   bad_amount: "Enter a refund between ৳1 and the order price.",
+  bad_score: "Enter the score as a number from 0 to 100, or leave it empty.",
   bad_setting: "Check the values: whole numbers above 0, and an 11-digit bKash number starting with 01.",
   bad_queue: "The queue limit can’t be smaller than the largest order.",
 } as const;

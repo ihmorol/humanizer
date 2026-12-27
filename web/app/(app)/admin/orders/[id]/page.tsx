@@ -10,6 +10,7 @@ import {
   canDelete,
   canDownload,
   canDownloadOriginal,
+  canHandIn,
   canRefund,
   canReplaceResult,
   dueNote,
@@ -24,8 +25,9 @@ import {
 } from "@/lib/orders";
 import { mailLink } from "@/lib/site";
 import { requireAdmin } from "@/lib/auth";
+import { getSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
-import { CorrectResult } from "./correct-result";
+import { CorrectResult, HandIn } from "./upload-result";
 
 export default function AdminOrderPage(props: PageProps<"/admin/orders/[id]">) {
   return (
@@ -39,7 +41,11 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
   await requireAdmin();
   const { id } = await params;
   const { error } = await searchParams;
-  const { data } = await (await createClient()).rpc("admin_orders").select("*").eq("id", id).maybeSingle();
+  const supabase = await createClient();
+  const [{ data }, { automatic }] = await Promise.all([
+    supabase.rpc("admin_orders").select("*").eq("id", id).maybeSingle(),
+    getSettings(supabase),
+  ]);
   if (!data) notFound();
   const order = data as Order;
   const message = errorMessage(error);
@@ -116,13 +122,13 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
           {order.corrected_at && <Item label="Corrected">{formatDate(order.corrected_at)}</Item>}
         </dl>
       </div>
-      <Actions order={order} />
+      <Actions order={order} automatic={automatic} />
       {order.report && <ReportView report={order.report} />}
     </div>
   );
 }
 
-function Actions({ order }: { order: Order }) {
+function Actions({ order, automatic }: { order: Order; automatic: boolean }) {
   const back = `/admin/orders/${order.id}`;
   const s = order.status;
   const refundable = canRefund(order);
@@ -170,6 +176,8 @@ function Actions({ order }: { order: Order }) {
           )}
         </div>
       )}
+      {/* While the worker does the work, a paid order is on its way to it. */}
+      {canHandIn(order) && !(automatic && s === "paid") && <HandIn id={order.id} />}
       {canReplaceResult(order) && <CorrectResult id={order.id} delivered={delivered} />}
       {refundable && (
         <form action={refund} className="space-y-2 border-t border-line pt-4">

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { workerProblem } from "@/lib/health";
+import { waitsForWorker, workerProblem } from "@/lib/health";
 import { needsLogin } from "@/lib/paths";
 
 describe("the watch from outside", () => {
@@ -29,6 +29,29 @@ describe("the watch from outside", () => {
     expect(state(60 * 12)).toBeNull();
     expect(state(60 * 27)).toBe("worker_silent");
     expect(state(null)).toBe("worker_silent"); // never ran: go-live isn't finished
+  });
+
+  test("by hand the orders wait for the operator, so only an unsent email waits for the worker", () => {
+    const orders = [{ status: "paid", pause_reason: null }, { status: "processing", pause_reason: null }];
+    expect(waitsForWorker(orders, false, false)).toEqual({ waiting: false, busy: false });
+    expect(waitsForWorker(orders, true, false)).toEqual({ waiting: true, busy: false });
+    expect(waitsForWorker(orders, false, true)).toEqual({ waiting: true, busy: true });
+    expect(waitsForWorker(orders.slice(0, 1), false, true)).toEqual({ waiting: true, busy: false });
+    expect(waitsForWorker([{ status: "processing", pause_reason: "a login" }], false, true)).toEqual({ waiting: true, busy: false });
+    expect(waitsForWorker([], false, true)).toEqual({ waiting: false, busy: false });
+  });
+
+  test("Vercel asks it a few times a day, so that a free Supabase project never falls asleep", () => {
+    // Supabase pauses a free project after a week with too few requests to the database, and says that a few a day are enough.
+    const { crons } = JSON.parse(readFileSync(fileURLToPath(new URL("../vercel.json", import.meta.url)), "utf8")) as {
+      crons: { path: string; schedule: string }[];
+    };
+    expect(crons.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(crons.map((c) => c.schedule)).size).toBe(crons.length);
+    for (const { path, schedule } of crons) {
+      expect(path).toBe("/api/health"); // open without a login, and it reads the database
+      expect(schedule).toMatch(/^\d{1,2} \d{1,2} \* \* \*$/); // the free Vercel plan refuses more than once a day
+    }
   });
 
   test("the address is open to a monitor, and says no more than what is wrong", () => {

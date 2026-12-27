@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { isOpen, parseSetting, roomFor, toSettings, type Settings } from "@/lib/settings";
 
-const SET: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678", orders_paused: false, max_queue_words: 8000 };
+const SET: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678", orders_paused: false, max_queue_words: 8000, automatic: true };
 
 test("settings rows become typed settings; missing ones are closed defaults", () => {
   expect(
@@ -11,9 +11,10 @@ test("settings rows become typed settings; missing ones are closed defaults", ()
       { key: "bkash_number", value: "01712345678" },
       { key: "orders_paused", value: false },
       { key: "max_queue_words", value: 8000 },
+      { key: "automatic", value: true },
     ]),
   ).toEqual(SET);
-  expect(toSettings([])).toEqual({ price_per_1000_bdt: 0, max_words: 0, bkash_number: "", orders_paused: false, max_queue_words: 0 });
+  expect(toSettings([])).toEqual({ price_per_1000_bdt: 0, max_words: 0, bkash_number: "", orders_paused: false, max_queue_words: 0, automatic: false });
 });
 
 test("ordering is open only with a price, a word limit, a queue limit and a bKash number", () => {
@@ -38,6 +39,11 @@ test("the largest order right now is what the queue still takes, up to the order
 test("a pause value nobody understands counts as paused", () => {
   expect(toSettings([{ key: "orders_paused", value: "yes" }]).orders_paused).toBe(true);
   expect(toSettings([{ key: "orders_paused", value: true }]).orders_paused).toBe(true);
+});
+
+test("only a plain true hands the work to the worker: anything else is version 1, by hand", () => {
+  for (const value of [false, null, "true", 1, "yes"]) expect(toSettings([{ key: "automatic", value }]).automatic).toBe(false);
+  expect(parseSetting("automatic", "on")).toBeNull(); // not in the admin form: go-live sets it after its checks
 });
 
 test("admin input is checked before it is saved", () => {

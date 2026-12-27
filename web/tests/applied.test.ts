@@ -16,6 +16,10 @@ test("applied.sql sees which migrations were run by hand, after each one of them
   expect(await applied()).toEqual([]);
   for (const [i, file] of files.entries()) {
     await db.exec(read(`supabase/migrations/${file}`));
+    // applied.sql names the first files, which nothing recorded. Go-live records each later one when it runs it.
+    if (!read("supabase/applied.sql").includes(version(file))) {
+      await db.query("insert into supabase_migrations.schema_migrations (version) values ($1)", [version(file)]);
+    }
     expect(await applied()).toEqual(files.slice(0, i + 1).map(version));
   }
   // Later ones are known from the record alone.

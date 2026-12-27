@@ -72,7 +72,7 @@ test("every admin page checks for itself that an admin asks", () => {
   expect(pages.length).toBeGreaterThanOrEqual(3);
   for (const page of pages) expect(readFileSync(`${root}${page}`, "utf8"), page).toMatch(/await requireAdmin\(\);/);
   // The one admin action that uses the secret key itself, not a database function that checks.
-  expect(readFileSync(`${root}actions.ts`, "utf8")).toMatch(/function startCorrection[\s\S]{0,160}await requireAdmin\(\);/);
+  expect(readFileSync(`${root}actions.ts`, "utf8")).toMatch(/function startUpload[\s\S]{0,160}await requireAdmin\(\);/);
 });
 
 test("the development server doesn't print what somebody pastes into an order (G2.2)", () => {

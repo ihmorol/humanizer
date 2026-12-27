@@ -4,6 +4,7 @@ import {
   canDelete,
   canDownload,
   canDownloadOriginal,
+  canHandIn,
   canRefund,
   canReplaceResult,
   changesByItself,
@@ -18,11 +19,13 @@ import {
   keptNote,
   orderCode,
   originalName,
+  parseScore,
   payBy,
   priceBdt,
   queueCounts,
   queueOf,
   quote,
+  resultPath,
   rows,
   sidebarGroups,
   statusLabel,
@@ -37,7 +40,7 @@ import {
 } from "@/lib/orders";
 import type { Settings } from "@/lib/settings";
 
-const OPEN: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678", orders_paused: false, max_queue_words: 8000 };
+const OPEN: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678", orders_paused: false, max_queue_words: 8000, automatic: false };
 
 describe("price", () => {
   test("is charged per started 1,000 words", () => {
@@ -328,4 +331,30 @@ test("a failed read is an error, never an empty list", () => {
   expect(() => rows({ data: null, error: { message: "function admin_orders does not exist" } })).toThrow(/admin_orders/);
   expect(rows({ data: [1, 2], error: null })).toEqual([1, 2]);
   expect(rows({ data: null, error: null })).toEqual([]);
+});
+
+test("the operator hands in a finished document for a paid order, or for one that the worker gave up", () => {
+  const o = { status: "paid", pause_reason: null, files_deleted_at: null, delete_requested_at: null } as const;
+  expect(canHandIn(o)).toBe(true);
+  expect(canHandIn({ ...o, status: "failed" })).toBe(true);
+  expect(canHandIn({ ...o, status: "processing", pause_reason: "a login" })).toBe(true);
+  expect(canHandIn({ ...o, status: "processing" })).toBe(false); // the worker has it now
+  for (const status of ["awaiting_payment", "review", "delivered", "refunded", "partially_refunded"] as const) {
+    expect(canHandIn({ ...o, status }), status).toBe(false);
+  }
+  expect(canHandIn({ ...o, files_deleted_at: "2026-12-27T00:00:00Z" })).toBe(false);
+  expect(canHandIn({ ...o, delete_requested_at: "2026-12-27T00:00:00Z" })).toBe(false);
+});
+
+test("a finished document gets the place that the database gives it", () => {
+  expect(resultPath({ user_id: "u1", id: "o1" })).toBe("u1/o1.docx"); // hand_in() and worker/queue.py say the same
+});
+
+test("a measured score is a number from 0 to 100, and it may be missing", () => {
+  expect(parseScore(" 93 ")).toBe(93);
+  expect(parseScore("93.5%")).toBe(93.5);
+  expect(parseScore("0")).toBe(0);
+  expect(parseScore("")).toBeNull();
+  for (const wrong of ["101", "-1", "good", "9 3", "NaN", "1e1"]) expect(parseScore(wrong), wrong).toBeUndefined();
+  expect(errorCode({ message: "bad_score" })).toBe("bad_score");
 });
