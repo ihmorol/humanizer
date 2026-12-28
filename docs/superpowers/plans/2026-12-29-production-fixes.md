@@ -87,7 +87,7 @@
 - [x] **Task 1:** the Chrome permission. `worker/sw_driver.py`, `worker/tests/test_sw_driver.py`
 - [x] **Task 2:** orders without files. A new migration, `web/lib/orders.ts`, the two admin pages, `web/tests/db.test.ts`, `web/tests/orders.test.ts`
 - [x] **Task 3:** the deletion after 14 days, old results (8), and the test with the old date (10). `worker/queue.py`, `worker/mail.py`, `worker/tests/test_queue.py`, `worker/tests/test_mail.py`
-- [ ] **Task 4:** network errors. `worker/supa.py`, `worker/tests/test_supa.py`
+- [x] **Task 4:** network errors. `worker/supa.py`, `worker/tests/test_supa.py`
 - [x] **Task 5:** emails and the health check. `worker/mail.py`, `web/lib/health.ts`, `web/app/api/health/route.ts` and their tests
 - [ ] **Task 6:** what the site takes (6, 7, 9). `web/lib/docx.ts`, `web/lib/files.ts`, `web/lib/text.ts`, `web/lib/words.ts`, `worker/pipeline.py`, `worker/queue.py` and their tests
 - [ ] **Task 7:** all tests, the build, one order of each kind on the local copy, `docs/handoff.md` and `docs/go-live.md`

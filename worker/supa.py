@@ -41,12 +41,13 @@ class Supabase:
             h["Content-Type"] = ctype
         req = urllib.request.Request(self.url + path, data=body, method=method, headers=h)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                out = resp.read()
-        except urllib.error.HTTPError as err:
-            detail = err.read()[:300].decode("utf-8", "replace")
-            raise SupaError(f"{method} {path.split('?')[0]} -> {err.code}: {detail}", err.code) from None
-        except (urllib.error.URLError, TimeoutError, http.client.HTTPException) as err:
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    out = resp.read()
+            except urllib.error.HTTPError as err:
+                detail = err.read()[:300].decode("utf-8", "replace")
+                raise SupaError(f"{method} {path.split('?')[0]} -> {err.code}: {detail}", err.code) from None
+        except (OSError, http.client.HTTPException) as err:  # OSError: no route, a reset, a timeout, a broken TLS record
             raise SupaError(f"{method} {path.split('?')[0]} failed: {err}") from None
         return out if raw else (json.loads(out) if out else None)
 
