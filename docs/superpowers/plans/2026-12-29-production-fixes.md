@@ -44,17 +44,17 @@
 - **Strategy:** "Try again later" and the daily limit don't count as a try. One bad message counts as refused, and the others go on. `/api/health` answers `emails_stuck` when an email waits for more than 2 hours, and then GitHub tells the owner.
 - **Risk:** Low. A refused address still stops after 5 tries, and 48 hours is still the end.
 
-### 6. Pasted text with only short lines can be paid for
+### 6. Text with only short lines can be paid for
 
-- **Proof:** 12 lines of 5 words: the site takes them, the worker finds nothing to rewrite, and the order fails after the payment.
-- **Strategy:** The site uses the worker's own rule for paragraphs. One file of examples (`web/tests/fixtures/pasted.json`) is read by the tests of both sides, so the rules can't drift apart.
-- **Risk:** Medium: a wrong rule would refuse good text. So the site refuses only when not one paragraph can be rewritten, and the examples hold wrapped emails, lists and Word pastes.
+- **Proof:** 12 lines of 5 words: the site takes them, the worker finds nothing to rewrite, and the order fails after the payment. Seven words behind a typed "1." do the same, in a Word file too.
+- **Strategy:** The site uses the worker's own rule for paragraphs (`web/lib/text.ts`). One file of examples (`web/tests/fixtures/pasted.json`) is read by the tests of both sides, so the rules can't drift apart. On 4,000 random texts both sides gave the same paragraphs.
+- **Risk:** Medium: a wrong rule would refuse good text. So the site refuses only when not one paragraph can be rewritten.
 
 ### 7. A small Word file can take the site down
 
-- **Proof:** A 60 KB file used 1 GB of memory and 10 seconds. Our size limit looks at parts named `.xml`, but a file can name its main part `.bin`.
-- **Strategy:** The parts that the reader opens must be named `.xml`, as Word and every other program does. Then the size limit covers them. Everything else is refused as unreadable.
-- **Risk:** Low. Other parts, such as pictures and embedded files, keep their names.
+- **Proof:** A 60 KB file used 1 GB of memory and 10 seconds. Our size limit looks at parts named `.xml`, but a file can name its main part `.bin`. And 20 MB of XML full of tags, under the limit, needed 2 GB and 18 seconds.
+- **Strategy:** The reader gets only the parts that we unpacked and measured, so a file is also unpacked once and not twice. The limit is 20 MB of XML and one million tags.
+- **Risk:** Low. A document of 20,000 words in which every word has its own look has half of these tags, and a test takes it. mammoth accepts an open archive, but its types don't say so. Tests hold it.
 
 ### 8. A result can stay in the storage for good
 
@@ -64,9 +64,9 @@
 
 ### 9. Text without spaces beats the price and can hang the worker
 
-- **Proof:** 511 words glued with invisible spaces count as 9 words. 400 KB of `1,1,1,` count as 9 words too, and the number check needs 10 seconds for every 8 KB of it, then four times as long for twice the text.
-- **Strategy:** An invisible space counts as a space. A document with more than 20 characters per word, and 2,000 on top, is refused before the payment. The worker has the same limit.
-- **Risk:** Low. English has about 6 characters per word, and a list of web addresses about 15.
+- **Proof:** 511 words glued with invisible spaces count as 9 words. 400 KB of `1,1,1,` count as 9 words too. The number check needs 10 seconds for 8 KB of that, and four times as long for twice the text.
+- **Strategy:** An invisible space counts as a space. A document with more than 20 characters per word, and 2,000 on top, is refused before the payment. In the worker one such block is not prose: it comes back as it is, like a table, and the order goes on.
+- **Risk:** Low. English has about 6 characters per word, and a list of web addresses fits in the 2,000.
 
 ### 10. The tests of `main` fail since 28 December
 
@@ -79,6 +79,7 @@
 - **Somebody changes their email to the owner's.** Supabase always asks the new address to confirm (`internal/api/user.go` in supabase/auth). An address that already has an account is refused.
 - **The new version of Next.js** fixed security holes. Our code uses none of the risky patterns, and the new version is in `main`.
 - **A PDF with only a table or short lines.** Only the worker can read its layout. The order fails, the operator gets an email and refunds it. No wrong file goes out.
+- **A PDF that unpacks to gigabytes.** 300 MB in one PDF needed 1.1 GB and 4 seconds on the site. Real scans unpack to a large size too, so there is no clean limit. The worst case: one copy of the site restarts and nothing is lost. An account can send 10 files a day. The worker reads a PDF in its own process with a limit.
 - **One sentence of more than 1,000 words.** StealthWriter refuses it, the order waits and the operator gets an email.
 - **Two customers who order in the same second** can both get the last room. The queue is then one order over the limit.
 
@@ -89,5 +90,5 @@
 - [x] **Task 3:** the deletion after 14 days, old results (8), and the test with the old date (10). `worker/queue.py`, `worker/mail.py`, `worker/tests/test_queue.py`, `worker/tests/test_mail.py`
 - [x] **Task 4:** network errors. `worker/supa.py`, `worker/tests/test_supa.py`
 - [x] **Task 5:** emails and the health check. `worker/mail.py`, `web/lib/health.ts`, `web/app/api/health/route.ts` and their tests
-- [ ] **Task 6:** what the site takes (6, 7, 9). `web/lib/docx.ts`, `web/lib/files.ts`, `web/lib/text.ts`, `web/lib/words.ts`, `worker/pipeline.py`, `worker/queue.py` and their tests
+- [x] **Task 6:** what the site takes (6, 7, 9). `web/lib/docx.ts`, `web/lib/files.ts`, `web/lib/text.ts`, `web/lib/words.ts`, `worker/docio.py` and their tests
 - [ ] **Task 7:** all tests, the build, one order of each kind on the local copy, `docs/handoff.md` and `docs/go-live.md`
