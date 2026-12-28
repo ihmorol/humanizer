@@ -68,6 +68,12 @@
 - **Strategy:** An invisible space counts as a space. A document with more than 20 characters per word, and 2,000 on top, is refused before the payment. The worker has the same limit.
 - **Risk:** Low. English has about 6 characters per word, and a list of web addresses about 15.
 
+### 10. The tests of `main` fail since 28 December
+
+- **Proof:** One worker test had an order with a fixed date of 14 December, but it runs with the real clock. After 14 days our own rule deletes the files of that order, so the test fails, and with it the check of every pull request.
+- **Strategy:** The order of that test is placed "now". No other test mixes a fixed date with the real clock.
+- **Risk:** None for the product. Only the test changes.
+
 ## Looked at, and no fix needed
 
 - **Somebody changes their email to the owner's.** Supabase always asks the new address to confirm (`internal/api/user.go` in supabase/auth). An address that already has an account is refused.
@@ -80,8 +86,8 @@
 
 - [x] **Task 1:** the Chrome permission. `worker/sw_driver.py`, `worker/tests/test_sw_driver.py`
 - [x] **Task 2:** orders without files. A new migration, `web/lib/orders.ts`, the two admin pages, `web/tests/db.test.ts`, `web/tests/orders.test.ts`
-- [ ] **Task 3:** the deletion after 14 days, and old results (8). `worker/queue.py`, `worker/mail.py`, `worker/tests/test_queue.py`, `worker/tests/test_mail.py`
+- [x] **Task 3:** the deletion after 14 days, old results (8), and the test with the old date (10). `worker/queue.py`, `worker/mail.py`, `worker/tests/test_queue.py`, `worker/tests/test_mail.py`
 - [ ] **Task 4:** network errors. `worker/supa.py`, `worker/tests/test_supa.py`
-- [ ] **Task 5:** emails and the health check. `worker/mail.py`, `web/lib/health.ts`, `web/app/api/health/route.ts` and their tests
+- [x] **Task 5:** emails and the health check. `worker/mail.py`, `web/lib/health.ts`, `web/app/api/health/route.ts` and their tests
 - [ ] **Task 6:** what the site takes (6, 7, 9). `web/lib/docx.ts`, `web/lib/files.ts`, `web/lib/text.ts`, `web/lib/words.ts`, `worker/pipeline.py`, `worker/queue.py` and their tests
 - [ ] **Task 7:** all tests, the build, one order of each kind on the local copy, `docs/handoff.md` and `docs/go-live.md`

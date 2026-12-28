@@ -53,3 +53,12 @@ begin
    where id = order_id;
 end
 $$;
+
+-- The operator hears of files that could not be deleted on time (G2.3).
+alter table public.notices drop constraint notices_kind_check;
+alter table public.notices add constraint notices_kind_check
+  check (kind in (
+    'payment_to_check', 'ready_for_review', 'order_failed',                               -- to the operator
+    'stealthwriter_stopped', 'order_stuck', 'engines_paused', 'no_engine', 'budget_spent', -- to the operator, from the worker
+    'files_not_deleted',
+    'payment_confirmed', 'payment_rejected', 'delivered', 'corrected', 'refunded'));      -- to the customer

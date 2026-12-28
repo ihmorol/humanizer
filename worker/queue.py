@@ -285,23 +285,32 @@ def run_orders(db, jobs_dir, make_sw, fuse, cfg, log=print, now=None):
 
 
 def _abandoned(db, jobs_dir, cutoff, now):
-    """Delete uploads that never became an order. Once a day: this lists every customer's folder."""
+    """Delete uploads that never became an order, and results that outlived theirs. Once a day: this
+    lists every customer's folder."""
     mark = Path(jobs_dir) / "uploads_checked"
     try:
         if now - datetime.fromisoformat(mark.read_text(encoding="utf-8").strip()) < timedelta(days=1):
             return
     except (OSError, ValueError, TypeError):
         pass
-    used = db.input_paths()
-    for folder in db.list("inputs"):
-        for obj in db.list("inputs", folder["name"]):
-            path = f"{folder['name']}/{obj['name']}"
-            # no created_at: age unknown, so keep it (an upload may be in progress)
-            if obj.get("id") and obj.get("created_at") and path not in used \
-                    and datetime.fromisoformat(obj["created_at"]) < cutoff:
-                db.remove("inputs", [path])
+    # A result is younger than its order. So one that is older than the cutoff has none that still keeps files.
+    for bucket, used in (("inputs", db.input_paths()), ("outputs", ())):
+        for folder in db.list(bucket):
+            for obj in db.list(bucket, folder["name"]):
+                path = f"{folder['name']}/{obj['name']}"
+                # no created_at: age unknown, so keep it (an upload may be in progress)
+                if obj.get("id") and obj.get("created_at") and path not in used \
+                        and datetime.fromisoformat(obj["created_at"]) < cutoff:
+                    db.remove(bucket, [path])
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text(now.isoformat(), encoding="utf-8")
+
+
+def _due(order, days):
+    """When the files of an order must be gone: after the retention days, or earlier on request."""
+    due = datetime.fromisoformat(order["created_at"]) + timedelta(days=days)
+    asked = order.get("delete_requested_at")
+    return min(due, datetime.fromisoformat(asked)) if asked else due
 
 
 def sweep(db, jobs_dir, days, now=None, log=print):
@@ -309,22 +318,35 @@ def sweep(db, jobs_dir, days, now=None, log=print):
     asked for it: storage objects, the local job folder, and uploads that never became an
     order. Returns how many orders were cleaned.
     Every step is idempotent and files_deleted_at is set last, so a crash just means the
-    next pass repeats the removals."""
+    next pass repeats the removals. An order that can't be cleaned stops no other one: its error
+    is raised at the end, and the operator gets an email when it is a day late (G2.3)."""
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=days)
     expired = {o["id"]: o for o in db.expired_orders(cutoff.isoformat()) + db.deletion_requests()}
+    left, failed = [], None
     for o in expired.values():
-        db.remove("inputs", [o["input_path"]])
-        if o.get("output_path"):
-            db.remove("outputs", [o["output_path"]])
-        job = Path(jobs_dir) / o["id"]
-        shutil.rmtree(job, ignore_errors=True)
-        if job.exists():  # a file held open (Word, an editor): the next pass tries again
-            log(f"{o['id']}: job folder not fully deleted, retried next pass")
-            continue
-        db.set_files_deleted(o["id"], now.isoformat())
+        try:
+            db.remove("inputs", [o["input_path"]])
+            if o.get("output_path"):
+                db.remove("outputs", [o["output_path"]])
+            job = Path(jobs_dir) / o["id"]
+            shutil.rmtree(job, ignore_errors=True)
+            if job.exists():  # a file held open (Word, an editor): the next pass tries again
+                log(f"{o['id']}: job folder not fully deleted, retried next pass")
+                left.append(o)
+                continue
+            db.set_files_deleted(o["id"], now.isoformat())
+        except (SupaError, OSError) as err:
+            log(f"{o['id']}: files not deleted, retried next pass: {err}")
+            left.append(o)
+            failed = failed or err
+    late = [o["id"][:8].upper() for o in left if _due(o, days) < now - timedelta(days=1)]
+    if late:
+        _tell(db, "files_not_deleted", f"{len(late)} order{'s' if len(late) > 1 else ''}: {', '.join(late[:20])}", log=log)
     _abandoned(db, jobs_dir, cutoff, now)
-    return len(expired)
+    if failed:
+        raise failed
+    return len(expired) - len(left)
 
 
 RECORDS_KEPT = 30
