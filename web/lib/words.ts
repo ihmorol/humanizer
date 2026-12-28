@@ -48,7 +48,7 @@ export async function readDocument(bytes: Uint8Array, kind: Kind): Promise<{ wor
   if (!looksEnglish(text)) throw new UnreadableFile("We can only work on English text for now.");
   if (!hasSpaces(text)) {
     throw new UnreadableFile(
-      "Much of this text has no spaces between the words, so we can’t count them. Save the file again as .docx, or paste the text.",
+      "Much of this text has no spaces between the words, so we can’t count them. Add the spaces, or send the Word file if you have one.",
     );
   }
   const nothing = kind === "text" && paragraphsFromText(text).every((p) => proseWords(p) === 0);

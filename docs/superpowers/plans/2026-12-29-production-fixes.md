@@ -91,4 +91,4 @@
 - [x] **Task 4:** network errors. `worker/supa.py`, `worker/tests/test_supa.py`
 - [x] **Task 5:** emails and the health check. `worker/mail.py`, `web/lib/health.ts`, `web/app/api/health/route.ts` and their tests
 - [x] **Task 6:** what the site takes (6, 7, 9). `web/lib/docx.ts`, `web/lib/files.ts`, `web/lib/text.ts`, `web/lib/words.ts`, `worker/docio.py` and their tests
-- [ ] **Task 7:** all tests, the build, one order of each kind on the local copy, `docs/handoff.md` and `docs/go-live.md`
+- [x] **Task 7:** all tests, the build, one order of each kind on the local copy, `docs/handoff.md` and `docs/go-live.md`
