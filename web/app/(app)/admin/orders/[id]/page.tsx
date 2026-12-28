@@ -6,12 +6,13 @@ import { SubmitButton } from "@/app/client-ui";
 import { Download } from "@/app/icons";
 import { ActionButton, Item, LoadingRows, PageHead } from "@/app/ui";
 import {
-  canDecide,
   canDelete,
+  canDeliver,
   canDownload,
   canDownloadOriginal,
   canRefund,
   canReplaceResult,
+  canRetry,
   dueNote,
   engineLabel,
   errorMessage,
@@ -82,7 +83,9 @@ async function AdminOrder({ params, searchParams }: PageProps<"/admin/orders/[id
       {(order.files_deleted_at || order.delete_requested_at) && (
         <p role="status" className="notice">
           {order.files_deleted_at
-            ? `The files were deleted on ${formatDate(order.files_deleted_at)}.`
+            ? `The files were deleted on ${formatDate(order.files_deleted_at)}.${
+                canRefund(order) && !order.delivered_at ? " Nothing can be delivered any more, so refund this order." : ""
+              }`
             : "The worker deletes the files of this order on its next pass."}
         </p>
       )}
@@ -138,9 +141,11 @@ function Actions({ order }: { order: Order }) {
         <div className="flex flex-wrap items-end gap-3">
           {s === "awaiting_payment" && order.trx_id && (
             <>
-              <ActionButton action={markPaid} id={order.id} back={back} trx={order.trx_id ?? ""}>
-                Mark paid
-              </ActionButton>
+              {!order.files_deleted_at && (
+                <ActionButton action={markPaid} id={order.id} back={back} trx={order.trx_id ?? ""}>
+                  Mark paid
+                </ActionButton>
+              )}
               <ActionButton action={rejectPayment} id={order.id} back={back} trx={order.trx_id ?? ""} quiet>
                 Reject TrxID
               </ActionButton>
@@ -158,12 +163,12 @@ function Actions({ order }: { order: Order }) {
               Download original
             </a>
           )}
-          {s === "review" && (
+          {canDeliver(order) && (
             <ActionButton action={deliver} id={order.id} back={back}>
               Approve and deliver
             </ActionButton>
           )}
-          {canDecide(order) && (
+          {canRetry(order) && (
             <ActionButton action={retry} id={order.id} back={back}>
               Retry
             </ActionButton>

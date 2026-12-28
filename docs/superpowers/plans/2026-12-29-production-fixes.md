@@ -79,7 +79,7 @@
 ## Tasks
 
 - [x] **Task 1:** the Chrome permission. `worker/sw_driver.py`, `worker/tests/test_sw_driver.py`
-- [ ] **Task 2:** orders without files. A new migration, `web/lib/orders.ts`, the two admin pages, `web/tests/db.test.ts`, `web/tests/orders.test.ts`
+- [x] **Task 2:** orders without files. A new migration, `web/lib/orders.ts`, the two admin pages, `web/tests/db.test.ts`, `web/tests/orders.test.ts`
 - [ ] **Task 3:** the deletion after 14 days, and old results (8). `worker/queue.py`, `worker/mail.py`, `worker/tests/test_queue.py`, `worker/tests/test_mail.py`
 - [ ] **Task 4:** network errors. `worker/supa.py`, `worker/tests/test_supa.py`
 - [ ] **Task 5:** emails and the health check. `worker/mail.py`, `web/lib/health.ts`, `web/app/api/health/route.ts` and their tests
