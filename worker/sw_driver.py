@@ -134,6 +134,8 @@ class StealthWriter:
             self.ctx = self.pw.chromium.launch_persistent_context(
                 str(self.profile), channel="chrome", headless=self.headless, bypass_csp=True,
                 viewport={"width": 1366, "height": 900})
+            # The helper in the page calls the receiver on this PC. Chrome refuses that to a public page without this.
+            self.ctx.grant_permissions(["local-network-access"], origin=URL.removesuffix("/dashboard/humanizer"))
             self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
             self.page.goto(URL, wait_until="domcontentloaded")
             self.page.wait_for_timeout(3000)
