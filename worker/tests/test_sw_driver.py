@@ -1,4 +1,5 @@
 import contextlib
+import shutil
 import socket
 import threading
 import types
@@ -6,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
-from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 from worker import SIGNED_IN, sw_driver
 from worker.sw_driver import StealthWriter, outcome
@@ -101,6 +102,39 @@ def test_chrome_starts_with_any_desktop_or_none_needed(tmp_path, monkeypatch, se
     monkeypatch.setattr(sw_driver, "sync_playwright", lambda: FakePW(launch_error=RuntimeError("Chrome started")))
     with pytest.raises(RuntimeError, match="Chrome started"):
         StealthWriter(tmp_path / "job", tmp_path / "profile", port=0, headless=setting == "headless").__enter__()
+
+
+class StandIn:
+    """Playwright with the real Chrome and a made-up page at every web address, so the test asks no site (G5.1)."""
+
+    def start(self):
+        self.pw, self.chromium = sync_playwright().start(), self
+        return self
+
+    def launch_persistent_context(self, *a, **k):
+        ctx = self.pw.chromium.launch_persistent_context(*a, **k)
+        ctx.route("https://**/*", lambda route: route.fulfill(content_type="text/html", body="<main><textarea></textarea></main>"))
+        return ctx
+
+    def stop(self):
+        self.pw.stop()
+
+
+@pytest.mark.skipif(not shutil.which("google-chrome"), reason="needs Chrome")
+def test_the_page_may_reach_the_receiver_and_no_other_site_may(tmp_path, monkeypatch):
+    """Chrome refuses a call from a public page to this computer unless the page has a permission. It updates itself, so this
+    test runs the real one."""
+    monkeypatch.setattr(sw_driver, "sync_playwright", StandIn)
+    (tmp_path / "chunks").mkdir()
+    (tmp_path / "chunks" / "chunk_01.txt").write_text("Revenue grew.", encoding="utf-8")
+    with StealthWriter(tmp_path, tmp_path / "profile", port=0, headless=True) as sw:
+        got = sw.page.evaluate("""url => Promise.race([fetch(url).then(r => r.text(), e => "refused: " + e.message),
+                                                       new Promise(r => setTimeout(r, 10000, "no answer"))])""",
+                               f"http://127.0.0.1:{sw.server.server_port}/get?name=chunks/chunk_01.txt")
+        assert got == "Revenue grew."
+        sw.page.goto("https://example.com/")
+        state = "() => navigator.permissions.query({name: 'local-network-access'}).then(p => p.state)"
+        assert sw.page.evaluate(state) != "granted"
 
 
 def test_exit_cleans_up_even_when_close_fails(tmp_path):

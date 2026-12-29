@@ -46,7 +46,7 @@ CUSTOMER = {"payment_confirmed": order(status="paid"), "payment_rejected": order
 OPERATOR = {"payment_to_check": order(), "ready_for_review": order(status="review"), "order_failed": order(status="failed"),
             "stealthwriter_stopped": order(status="processing"), "engines_paused": order(status="processing"),
             "order_stuck": order(status="processing"),
-            "budget_spent": order(status="processing"), "no_engine": None}
+            "budget_spent": order(status="processing"), "no_engine": None, "files_not_deleted": None}
 
 
 @pytest.mark.parametrize("kind", [*CUSTOMER, *OPERATOR])
@@ -119,6 +119,37 @@ def test_a_refused_address_stops_after_five_tries():
     run(db, refuse)
     assert db.notices[0]["result"] == "not sent: SMTPRecipientsRefused, 5 tries"
     assert db.notices[0]["closed_at"]
+
+
+@pytest.mark.parametrize("err", [
+    smtplib.SMTPDataError(451, b"4.3.0 Mail server temporarily rejected message"),
+    smtplib.SMTPSenderRefused(452, b"4.5.3 try again later", "hi@example.com"),
+    smtplib.SMTPRecipientsRefused({"customer@example.com": (450, b"4.2.1 try again later")}),
+    smtplib.SMTPDataError(550, b"5.4.5 Daily user sending limit exceeded")])
+def test_try_again_later_does_not_lose_the_email(err):
+    db = DB("delivered", CUSTOMER["delivered"])
+
+    def busy(msg):
+        raise err
+
+    for _ in range(8):
+        assert run(db, busy)[1] == 0
+    assert (db.notices[0]["tries"], db.notices[0]["closed_at"]) == (0, None)
+    assert run(db)[1] == 1  # the first pass after it
+
+
+def test_one_email_that_cannot_be_sent_does_not_hold_the_others():
+    db = DB("delivered", CUSTOMER["delivered"])
+    db.notices.append({**db.notices[0], "id": 2, "kind": "refunded"})
+    sent = []
+
+    def odd(msg):
+        if "Refund" not in msg["Subject"]:
+            raise smtplib.SMTPNotSupportedError("SMTPUTF8 not supported by server")
+        sent.append(msg)
+
+    assert run(db, odd)[1] == 1 and len(sent) == 1
+    assert (db.notices[0]["tries"], db.notices[0]["closed_at"]) == (1, None) and db.notices[1]["result"] == "sent"
 
 
 def test_a_lost_connection_keeps_the_notice_open():

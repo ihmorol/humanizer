@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
-import { IN_PARAGRAPH, IN_RUN, MIN_PARAGRAPH } from "@/lib/docx";
+import { IN_PARAGRAPH, IN_RUN } from "@/lib/docx";
 import { kindOf } from "@/lib/files";
+import { CHARS_FREE, CHARS_PER_WORD, MIN_PARAGRAPH, paragraphsFromText } from "@/lib/text";
 import { countWords, extractText, readDocument, UnreadableFile } from "@/lib/words";
+import pasted from "./fixtures/pasted.json";
 import { makeDocx, makePdf } from "./helpers/files";
 
 const PARAGRAPHS = ["Quarterly revenue rose by twelve percent.", "Costs fell."];
@@ -14,6 +16,7 @@ describe("countWords", () => {
     expect(countWords("Revenue rose 12% in Q3 — costs fell.")).toBe(8);
     expect(countWords("  one\ttwo\n\nthree  ")).toBe(3);
     expect(countWords("")).toBe(0);
+    expect(countWords("Revenue\u200brose\u2060by")).toBe(3); // spaces that nobody sees
   });
 });
 
@@ -134,6 +137,29 @@ describe("readDocument", () => {
     expect(await refusal(withXml(["Report", "Prepared by Ana"], TABLE), "docx")).toMatch(/tables/);
   });
 
+  // worker/tests/test_docio.py reads the same examples, so the site and the worker can't drift apart.
+  test.each(pasted)("pasted text has the worker's paragraphs: $name", async ({ text: t, paragraphs, rewritten }) => {
+    expect(paragraphsFromText(t)).toEqual(paragraphs);
+    if (rewritten) expect((await readDocument(text(t), "text")).words).toBe(countWords(t));
+    else expect(await refusal(text(t), "text")).toMatch(/lines under 8 words/);
+  });
+
+  test("a typed number does not make a short line long enough", async () => {
+    expect(await refusal(makeDocx(["1. Send the signed offer to the client", "2) Ask the bank for the final letter"]), "docx")).toMatch(/nothing here/);
+    expect(await readDocument(makeDocx([`1. ${LONG}`]), "docx")).toEqual({ words: 18, kept: 1 });
+  });
+
+  test("refuses text without spaces: its words can't be counted, so the price would be wrong", async () => {
+    const glued = `This is the plan for the next year. ${LONG.replaceAll(" ", "\u00ad").repeat(30)}`;
+    expect(await refusal(text(glued), "text")).toMatch(/no spaces/);
+    expect(await refusal(text(`The plan for the year is in the list: ${"1,".repeat(5000)}`), "text")).toMatch(/no spaces/);
+    // A few long web addresses are fine.
+    const links = Array.from({ length: 12 }, (_, i) => `https://example.com/reports/2026/${"a".repeat(110)}/${i}`).join("\n");
+    expect((await readDocument(text(`${LONG} ${LONG} ${LONG}\n\n${links}`), "text")).words).toBe(63);
+    const worker = readFileSync(fileURLToPath(new URL("../../worker/docio.py", import.meta.url)), "utf8");
+    expect(worker).toMatch(new RegExp(`^CHARS_PER_WORD, CHARS_FREE = ${CHARS_PER_WORD}, ${CHARS_FREE}$`, "m"));
+  });
+
   test("refuses a locked PDF and a scan, and says what to do", async () => {
     expect(await refusal(makePdf([]), "pdf")).toMatch(/pictures.*Word file/);
     expect(await refusal(makePdf([LONG], { locked: true }), "pdf")).toMatch(/password/);
@@ -162,6 +188,27 @@ describe("readDocument", () => {
     const bomb = zipSync({ ...files, "word/styles.xml": huge });
     expect(bomb.length).toBeLessThan(200_000);
     expect(await refusal(bomb, "docx")).toMatch(/too large/);
+  });
+
+  test("refuses a small archive with millions of tags: each one costs memory", async () => {
+    const bomb = withXml([LONG], "<w:p><w:r/></w:p>".repeat(350_000));
+    expect(bomb.length).toBeLessThan(200_000);
+    expect(await refusal(bomb, "docx")).toMatch(/too large/);
+  });
+
+  test("takes a long document in which every word has its own look", async () => {
+    const word = (t: string) => `<w:r w:rsidRPr="00A1"><w:rPr><w:rFonts w:ascii="Arial"/><w:b/><w:color w:val="112233"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${t} </w:t></w:r>`;
+    const p = `<w:p>${LONG.split(" ").map(word).join("")}</w:p>`;
+    expect(await readDocument(withXml([], p.repeat(1200)), "docx")).toEqual({ words: 20_400, kept: 0 });
+  });
+
+  test("the reader sees no part that was not measured", async () => {
+    // A file may give its main part any name. Word calls it .xml, and only those parts are unpacked with a limit.
+    const files = unzipSync(makeDocx([LONG]));
+    const text = (name: string) => strToU8(new TextDecoder().decode(files[name]).replaceAll("word/document.xml", "word/document.bin"));
+    const { "word/document.xml": main, ...rest } = files;
+    const odd = zipSync({ ...rest, "[Content_Types].xml": text("[Content_Types].xml"), "_rels/.rels": text("_rels/.rels"), "word/document.bin": main });
+    expect(await refusal(odd, "docx")).toMatch(/couldn’t read/);
   });
 
   test("refuses an archive that lies about its size", async () => {

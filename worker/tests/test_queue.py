@@ -524,6 +524,54 @@ def test_sweep_keeps_the_mark_off_while_the_job_folder_survives(tmp_path, monkey
     assert db.rows["o1"]["files_deleted_at"] == NOW.isoformat()
 
 
+class Stuck(StoreDB):
+    """The files of order o1 can't be removed."""
+
+    def remove(self, bucket, paths):
+        if paths == ["u1/in1.docx"]:
+            raise SupaError("DELETE /storage/v1/object/inputs -> 400: broken", 400)
+        super().remove(bucket, paths)
+
+
+def test_one_order_that_cannot_be_cleaned_keeps_no_other_files_alive(tmp_path):
+    rows = [order(i, status="delivered", created_at=f"2026-12-15T0{i}:00:00+00:00") for i in (1, 2)]
+    db = Stuck(rows, {"inputs/u1/in2.docx": "2026-12-15T00:00:00Z", "inputs/u9/old.docx": "2026-12-01T00:00:00Z"})
+    with pytest.raises(SupaError, match="broken"):  # the pass still says that something went wrong
+        queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
+    assert db.objects == {} and db.rows["o2"]["files_deleted_at"] == NOW.isoformat()
+    assert not db.rows["o1"]["files_deleted_at"]
+    assert db.notices == []  # less than a day late: the next pass may do it
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_the_operator_hears_of_files_that_are_a_day_late(tmp_path, asked):
+    """We promise the 14 days (G2.3), and an early deletion on request."""
+    row = order(1, status="delivered", created_at="2026-12-28T00:00:00+00:00", delete_requested_at="2026-12-28T10:00:00+00:00") \
+        if asked else order(1, status="delivered", created_at="2026-12-14T10:00:00+00:00")
+    db = Stuck([row], {})
+    for _ in range(2):  # two passes, one email
+        with pytest.raises(SupaError):
+            queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
+    [notice] = db.notices
+    assert notice["kind"] == "files_not_deleted" and "1 order" in notice["detail"] and "O1" in notice["detail"]
+
+
+def test_a_folder_that_stays_open_is_late_too(tmp_path, monkeypatch):
+    db = StoreDB([order(1, status="delivered", created_at="2026-12-10T00:00:00+00:00")], {})
+    (tmp_path / "jobs" / "o1").mkdir(parents=True)
+    monkeypatch.setattr(queue.shutil, "rmtree", lambda *a, **k: None)
+    assert queue.sweep(db, tmp_path / "jobs", 14, now=NOW) == 0
+    assert [n["kind"] for n in db.notices] == ["files_not_deleted"]
+
+
+def test_a_result_that_no_order_has_goes_after_14_days_too(tmp_path):
+    """A corrected file can arrive after the order's files were deleted."""
+    db = StoreDB([order(2, status="delivered", created_at="2026-12-25T00:00:00+00:00", output_path="u1/o2.docx")],
+                 {"outputs/u1/o1.docx": "2026-12-15T00:00:00Z", "outputs/u1/o2.docx": "2026-12-26T00:00:00Z"})
+    queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
+    assert set(db.objects) == {"outputs/u1/o2.docx"}
+
+
 def test_sweep_deletes_old_abandoned_uploads_only(tmp_path):
     db = StoreDB([], {"inputs/u9/old.docx": "2026-12-01T00:00:00Z", "inputs/u9/fresh.docx": "2026-12-29T23:00:00Z"})
     queue.sweep(db, tmp_path / "jobs", 14, now=NOW)
@@ -972,7 +1020,8 @@ def test_an_early_deletion_happens_on_the_next_pass(tmp_path):
 def test_a_pass_records_that_the_worker_ran(tmp_path, monkeypatch):
     cfg = tmp_path / "c.toml"
     cfg.write_text(f'supabase_url = "https://x.supabase.co"\njobs_dir = "{(tmp_path / "jobs").as_posix()}"\n', encoding="utf-8")
-    db = StoreDB([order(1)], {})
+    # Placed now: the pass runs with the real clock, and after 14 days it deletes an order's files.
+    db = StoreDB([order(1, created_at=datetime.now(timezone.utc).isoformat())], {})
     db.files["inputs/u1/in1.docx"] = docx_bytes(tmp_path)
     monkeypatch.setattr(queue, "LOCK_PORT", 0)
     monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")

@@ -1,4 +1,5 @@
 import io
+import json
 import zipfile
 
 import docx
@@ -6,7 +7,7 @@ import pytest
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from worker import docio
+from worker import ROOT, docio
 from worker.tests.sample import LONG, LONG2, make_docx
 
 
@@ -238,3 +239,25 @@ def test_a_file_that_is_no_word_file_says_so(tmp_path):
         src.write_bytes(f.getvalue())
     with pytest.raises(ValueError, match="not a Word file"):
         docio.to_docx(src, tmp_path / "out.docx")
+
+
+PASTED = json.loads((ROOT / "web" / "tests" / "fixtures" / "pasted.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", PASTED, ids=lambda c: c["name"])
+def test_the_site_and_the_worker_find_the_same_paragraphs_in_a_paste(tmp_path, case):
+    """web/tests/words.test.ts reads the same examples: what the site takes, the worker must be able to rewrite."""
+    src = tmp_path / "in.txt"
+    src.write_bytes(case["text"].encode("utf-8"))
+    assert docio.paragraphs_from_text(case["text"]) == case["paragraphs"]
+    blocks = docio.extract(docio.to_docx(src, tmp_path / "out.docx"))
+    assert sum(len(b["text"].split()) for b in blocks if b["kind"] == "para") == case["rewritten"]
+
+
+def test_a_block_without_spaces_stays_as_it_is(tmp_path):
+    """The number check takes hours for a long run of digits and commas, and all other orders would wait."""
+    doc = docx.Document()
+    for text in (LONG, f"{LONG} {'1,' * 3000}", f"{LONG} https://example.com/{'a' * 300}"):
+        doc.add_paragraph(text)
+    doc.save(str(tmp_path / "in.docx"))
+    assert [b["kind"] for b in docio.extract(tmp_path / "in.docx")] == ["para", "keep", "para"]
