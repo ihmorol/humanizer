@@ -25,7 +25,7 @@ These need your decision, so no agent made it for you.
 
 ## 2. Put the code on `main`
 
-1. Merge the pull request of the version that you want online, when its checks are green. Vercel builds your site from `main` by itself, so the new pages are online a few minutes later. Ordering stays closed there until the command opens it. Run the command soon after the merge, because the order pages need the new database file.
+1. Merge the pull request of the version that you want online, when its checks are green. The command of part 3 then puts that version online. When your Vercel project is linked to this repo, Vercel builds the site after the merge by itself, and ordering stays closed there until the command opens it. Then run the command soon after the merge, because the order pages need the new database file.
 2. On the worker PC, in the project folder: `git switch main && git pull`. The command stops when this PC and `main` are different.
 3. In GitHub, Settings, Rules, `protect-main`: also require the check `web`.
 
@@ -49,17 +49,22 @@ What you need for the form. Make all of these in the accounts of the business, n
 | Part | What to get |
 |---|---|
 | Your prices | The price of 1,000 words in taka, and your bKash number. Without them the site is up but takes no orders. |
-| Supabase | A project, and an access token |
+| Supabase | A project, and an access token. The list below says what the token must be allowed to do. |
 | Google | An OAuth client for a website, with the published app. Without "Publish app" only your test users can sign in. |
-| Vercel | An account that may see this GitHub repo, and an access token |
+| Vercel | Any account, and an access token with the scope of your team and All Projects. The account does not have to own this GitHub repo. |
 | Emails | The service sends its emails from this address: to a customer when the payment is confirmed or not found and when the document is ready, and to you when there is a payment to check. It is free. A Gmail address with 2-Step Verification, and an app password. For another mail provider, first change its name on the privacy page (`web/lib/legal.ts`). |
 | Version 2: Claude | An API key. Claude Opus 5.6 needs an Anthropic account that keeps data for 30 days. That is the normal setting. |
 | Version 2: StealthWriter | The $20 plan. You log in yourself, in a Chrome window. Set Level 8 and the model there. |
 
+The Supabase token can be one with limits (Resource access: your project). It needs these permissions, and they can't be changed later:
+
+- **Read and write:** Project settings, Database, Auth config, API keys.
+- **Read only:** API key secrets, Projects (account-wide).
+
 What it changes in your accounts:
 
 - **Supabase:** makes two secret keys (`humanizer_web` for the site, `humanizer_worker` for this PC), runs the database files that are missing, adds you as the admin, and makes Google the only way to sign in.
-- **Vercel:** finds or makes the project of this repo, sets four variables and builds `main`. The variables are for the live site only. When you once set them for the previews too, it takes them away there, because a preview builds code that nobody has checked yet.
+- **Vercel:** finds or makes the project of this repo, sets four variables and builds `main`. Only the owner of a GitHub repo can link it to Vercel. So a project that the command makes has no link, and the command sends the files of `main` itself. It takes them from git, and never from the folder on this PC. The variables are for the live site only. When you once set them for the previews too, it takes them away there, because a preview builds code that nobody has checked yet.
 - **This PC:** packages in `.venv`, settings in `worker/config.toml`, key files in `~/.humanizer` and two timers. Version 2: also an own copy of Claude Code for the worker.
 - **GitHub:** the variable `SITE_URL`. With it GitHub looks at the site once an hour and emails you when something is wrong.
 
@@ -111,7 +116,7 @@ A customer writes to you: find the order at `/admin` by its code, the email or t
 ## A later version of the code
 
 1. When it has a new file in `web/supabase/migrations/`, pause new orders first and put a new Supabase token in the form.
-2. Merge it. Vercel builds the site by itself.
+2. Merge it. When your Vercel project is linked to this repo, Vercel builds the site by itself. Else put a new Vercel token in the form, and the next step builds it.
 3. On the worker PC: `git pull`, then the command of part 3. It runs the new database files. When the prompts or the checks changed, it asks for the quality check again.
 4. Open for orders again.
 

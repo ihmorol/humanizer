@@ -4,6 +4,7 @@ standard library, because this runs before any package is installed. A key trave
 a body, and never in an address or an error text.
 """
 import base64
+import hashlib
 import http.client
 import json
 import re
@@ -36,15 +37,18 @@ class _Api:
     def _headers(self):
         return {"Authorization": f"Bearer {self.token}"}
 
-    def call(self, method, path, body=None, **query):
-        """One JSON call. A question or a change that gets no answer is asked 3 times. A POST makes
-        something, so it is sent once."""
+    def call(self, method, path, body=None, headers=None, **query):
+        """One JSON call, or one file when the body is bytes. A question or a change that gets no
+        answer is asked 3 times. A POST makes something, so it is sent once. Only a file is the same
+        file when it is sent again."""
+        file = isinstance(body, bytes)
         query = urllib.parse.urlencode({k: v for k, v in query.items() if v is not None})
-        for left in (range(2, -1, -1) if method != "POST" else (0,)):
+        for left in (range(2, -1, -1) if file or method != "POST" else (0,)):
             req = urllib.request.Request(
                 f"{self.base}{path}{'?' + query if query else ''}", method=method,
-                data=None if body is None else json.dumps(body).encode(),
-                headers={**self._headers(), "Content-Type": "application/json", "User-Agent": AGENT})
+                data=body if file or body is None else json.dumps(body).encode(),
+                headers={**self._headers(), "Content-Type": "application/octet-stream" if file else "application/json",
+                         "User-Agent": AGENT, **(headers or {})})
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     out = resp.read()
@@ -192,33 +196,36 @@ class Vercel(_Api):
         return list(found.values()), teams
 
     def project(self, repo, wanted=""):
-        """The project from the form, or the one that is linked to this GitHub repo. Without one it
-        is made. It builds the web folder."""
+        """The project from the form, or the one that is linked to this GitHub repo, or the one that
+        this command made before. Without one it is made. It builds the web folder."""
         found, teams = self._projects()
+        name = repo.split("/")[1].lower()
 
         def linked(p):
             link = p.get("link") or {}
             return f"{link.get('org')}/{link.get('repo')}".lower() == repo.lower()
 
         match = [p for p in found if wanted in (p["id"], p["name"])] if wanted else [p for p in found if linked(p)]
+        if not match and not wanted:
+            same = [p for p in found if p["name"] == name]
+            match = [p for p in same if not p.get("link") and self._made_here(p, repo)]
+            if same and not match:
+                raise OwnerNeeded(f"Vercel has a project {name} already, and this command did not make it. To use it for this site, "
+                                  f"put {name} in vercel_project. Else give it another name in its Settings")
         if len(match) > 1 or (wanted and not match):
             names = ", ".join(p["name"] for p in (match or found))
             raise OwnerNeeded(f"{'there are several projects for this repo' if match else 'there is no project ' + wanted}. "
                               f"Put one of these in vercel_project: {names}")
-        project = match[0] if match else self._create(repo, teams)
+        project = match[0] if match else self._create(name, teams)
         want = {"rootDirectory": "web", "framework": "nextjs"}
         if any(project.get(k) != v for k, v in want.items()):
             self._in(project, "PATCH", f"/v9/projects/{project['id']}", want)
         return project
 
-    def _create(self, repo, teams):
-        try:
-            return self.call("POST", "/v11/projects", {
-                "name": repo.split("/")[1].lower(), "framework": "nextjs", "rootDirectory": "web",
-                "gitRepository": {"type": "github", "repo": repo}}, teamId=teams[0] if len(teams) == 1 else None)
-        except CloudError as err:
-            raise OwnerNeeded(f"Vercel could not make a project from github.com/{repo}. Give Vercel access to that repo at "
-                              f"https://github.com/apps/vercel, then run this command again. ({err})") from None
+    def _create(self, name, teams):
+        """Without a link to GitHub, because only the repo's owner can make one. deploy() sends the files."""
+        return self.call("POST", "/v11/projects", {"name": name, "framework": "nextjs", "rootDirectory": "web"},
+                         teamId=teams[0] if len(teams) == 1 else None)
 
     def site(self, project, wanted=""):
         """The address of the site: the one in the form, else our own domain, else the one Vercel gave."""
@@ -251,20 +258,41 @@ class Vercel(_Api):
                 raise CloudError(f"Vercel did not take the settings {', '.join(new)}: "
                                  f"{'; '.join(str((f.get('error') or {}).get('message')) for f in answer['failed'])}")
 
-    def live_commit(self, project):
-        """The commit the live site was built from, or None. Vercel keeps it in one of two places."""
+    def _live(self, project):
         rows = self._in(project, "GET", "/v7/deployments", projectId=project["id"], target="production", state="READY", limit=1)["deployments"]
-        live = rows[0] if rows else {}
-        return (live.get("gitSource") or {}).get("sha") or (live.get("meta") or {}).get("githubCommitSha")
+        return rows[0] if rows else {}
 
-    def deploy(self, project, wait=900):
-        """Build the main branch from GitHub, put it live and wait until it is."""
+    def _made_here(self, project, repo):
+        """Is its site ours? One without a site is: a build may have failed."""
+        live = self._live(project)
+        return not live or (live.get("meta") or {}).get("humanizerRepo") == repo
+
+    def live_commit(self, project):
+        """The commit the live site was built from, or None. For a linked project Vercel keeps it in
+        one of two places, and deploy() writes it down for the others."""
+        live = self._live(project)
+        meta = live.get("meta") or {}
+        return (live.get("gitSource") or {}).get("sha") or meta.get("githubCommitSha") or meta.get("humanizerCommit")
+
+    def _upload(self, project, files):
+        """Send {path: bytes}. The answer is the list that a build asks for."""
+        rows = []
+        for path, data in files.items():
+            sha = hashlib.sha1(data).hexdigest()
+            self._in(project, "POST", "/v2/files", data, headers={"x-vercel-digest": sha})
+            rows.append({"file": path, "sha": sha, "size": len(data)})
+        return rows
+
+    def deploy(self, project, repo, commit, files, wait=900):
+        """Build this commit of the main branch, put it live and wait until it is. Vercel takes it from
+        GitHub when the project is linked. Else files() gives {path: bytes}, and we send them."""
         link = project.get("link") or {}
-        if link.get("type") != "github":
-            raise OwnerNeeded(f"the Vercel project {project['name']} is not connected to this GitHub repo. Connect it in its Settings, Git")
+        source = {"gitSource": {"type": "github", "repoId": link["repoId"], "ref": link.get("productionBranch") or "main"}} \
+            if link.get("type") == "github" else {
+                "files": self._upload(project, files()), "projectSettings": {"framework": "nextjs", "rootDirectory": "web"},
+                "meta": {"humanizerRepo": repo, "humanizerCommit": commit}}
         d = self._in(project, "POST", "/v13/deployments", {
-            "name": project["name"], "project": project["id"], "target": "production",
-            "gitSource": {"type": "github", "repoId": link["repoId"], "ref": link.get("productionBranch") or "main"},
+            "name": project["name"], "project": project["id"], "target": "production", **source,
         }, forceNew=1, skipAutoDetectionConfirmation=1)
         end = time.monotonic() + wait
         while d["readyState"] != "READY":

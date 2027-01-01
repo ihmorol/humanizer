@@ -13,6 +13,7 @@ repo. No key is printed, and no key goes into the project folder. Ordering opens
 """
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tomllib
 import urllib.error
 import urllib.request
@@ -75,7 +77,8 @@ google_client_id = ""
 google_client_secret = ""
 
 # --- Vercel: the website ---
-# Make a token: https://vercel.com/account/settings/tokens
+# Make a token: https://vercel.com/account/settings/tokens (Scope: your team, All Projects)
+# Any account will do. It does not have to own the repo on GitHub.
 vercel_token = ""
 # Only when several projects belong to this repo: the name of the right one.
 vercel_project = ""
@@ -410,11 +413,21 @@ class GoLive:
         self.pages.set_env(self.project, self.env, secret=["SUPABASE_SECRET_KEY"])
         return self.project["name"]
 
+    def site_files(self):
+        """{path: bytes} of the web folder in the commit on main. Not from the disk, where a key or an
+        unfinished change can lie, and without the line endings that git changes on Windows."""
+        got = self.run(["git", "-c", "core.autocrlf=false", "archive", "--format=tar", self.commit, "web"],
+                       cwd=ROOT, capture_output=True, timeout=120)
+        if got.returncode:
+            raise StepFailed(f"git did not give the files of the site: {got.stderr.decode('utf-8', 'replace').strip()[:300]}")
+        with tarfile.open(fileobj=io.BytesIO(got.stdout)) as tar:
+            return {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}
+
     def site(self):
         now = {"commit": self.commit, "keys": hashlib.sha256(json.dumps(self.env, sort_keys=True).encode()).hexdigest()}
         if self.state["built"] != now or self.pages.live_commit(self.project) != self.commit:
             self.say("       Vercel builds the site. This takes a few minutes.")
-            self.pages.deploy(self.project)
+            self.pages.deploy(self.project, self.repo, self.commit, self.site_files)
             self.state["built"] = now
         site = self.pages.site(self.project, self.form["site_url"])
         status, answer = ask_health(site)

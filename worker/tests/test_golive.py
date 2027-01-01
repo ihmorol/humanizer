@@ -1,11 +1,13 @@
 import contextlib
 import copy
+import io
 import json
 import os
 import shutil
 import smtplib
 import stat
 import subprocess
+import tarfile
 import tomllib
 from pathlib import Path
 
@@ -27,6 +29,22 @@ FILLED = {
 SECRETS = ["sbp_token", "vcp_token", "GOCSPX-right", "qwer tyui opas dfgh", "qwertyuiopasdfgh", "sk-ant-right", "s" * 24]
 SITE = "https://humanizer.vercel.app"
 ALL = [step.name for step in golive.STEPS]
+
+
+def tar(**files):
+    """What `git archive` prints."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as t:
+        folder = tarfile.TarInfo("web/app")  # git also lists the folders
+        folder.type = tarfile.DIRTYPE
+        t.addfile(folder)
+        for name, data in files.items():
+            info = tarfile.TarInfo(f"web/{name}")
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
 ONLY_AUTOMATIC = {"chrome", "claude", "fence", "stealthwriter", "quality"}
 BY_HAND = [name for name in ALL if name not in ONLY_AUTOMATIC]
 
@@ -94,6 +112,8 @@ class Place:
                     (case / f"v0{n}.json").write_text("{}")
         if "--engine claude" in line:
             self.cleared = True
+        if " archive " in line:
+            return subprocess.CompletedProcess(cmd, 0, tar(page=b"made up\r\n\xff"), b"")
         text = {"git remote get-url origin": "https://github.com/owner/humanizer.git\n", "git rev-parse FETCH_HEAD": "new\n"}
         return subprocess.CompletedProcess(cmd, 0, text.get(line, ""), "")
 
@@ -291,6 +311,42 @@ def test_a_step_that_broke_later_is_not_fine_because_it_was(place):
     assert place.go()["emails"] == "you"
     place.fill(gmail_app_password="")
     assert place.go()["emails"] == "you"
+
+
+def test_an_account_that_does_not_own_the_repo_gets_the_site_too(place):
+    place.cloud.vercel.clear()
+    assert place.fill().go() == dict.fromkeys(ALL, "done")
+    c = place.cloud
+    assert list(c.files.values()) == [b"made up\r\n\xff"] and c.deployments[-1]["meta"]["humanizerCommit"] == "new"
+    n = len(c.deployments)
+    assert place.go() == dict.fromkeys(ALL, "done") and len(c.deployments) == n  # the same version is not built twice
+    place.programs["git rev-parse FETCH_HEAD"] = 0, "newer\n"
+    place.go()
+    assert len(c.deployments) == n + 1 and c.deployments[-1]["meta"]["humanizerCommit"] == "newer"
+
+
+def test_the_files_come_from_the_commit_and_not_from_this_folder(tmp_path, monkeypatch):
+    """A key or an unfinished change that lies in the folder never goes online. With the real git."""
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q")
+    git("config", "core.autocrlf", "true")
+    (tmp_path / "web" / "app").mkdir(parents=True)
+    (tmp_path / "web" / "app" / "page.tsx").write_bytes(b"one\ntwo\n")
+    (tmp_path / "web" / "logo.png").write_bytes(b"\x89PNG\r\n\x00")
+    (tmp_path / "other.txt").write_bytes(b"not the site")
+    git("add", ".")
+    git("commit", "-qm", "x")
+    commit = git("rev-parse", "HEAD")
+    (tmp_path / "web" / ".env.local").write_text("KEY=secret")
+    (tmp_path / "web" / "app" / "page.tsx").write_bytes(b"not finished")
+    monkeypatch.setattr(golive, "ROOT", tmp_path)
+    go = golive.GoLive(tmp_path / "home", tmp_path / "config.toml", out=lambda line: None)
+    go.commit = commit
+    assert go.site_files() == {"web/app/page.tsx": b"one\ntwo\n", "web/logo.png": b"\x89PNG\r\n\x00"}
+    go.commit = "0" * 40
+    with pytest.raises(golive.StepFailed, match="git"):
+        go.site_files()
 
 
 def test_a_new_version_is_built_and_the_same_one_is_not(place):
