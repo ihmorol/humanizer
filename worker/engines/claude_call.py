@@ -9,6 +9,7 @@ line (G3.1). Out, on stdout: {"answer": ...} or {"failed": ...} as JSON. The sen
 stays here, because it can quote the request (G2.2, G3.3).
 """
 import json
+import re
 import sys
 
 import anthropic
@@ -18,9 +19,28 @@ CONNECT_S = 30
 SILENCE_S = 120  # the API sends pings, so a longer silence is a lost connection
 
 
+def broken(key, url):
+    """Which of the two can't be used: "key", "url" or None. From the package most of these come back
+    as a lost connection or a crash, and then nobody hears that only the owner can fix it. httpx2 reads
+    the address, because the package uses it too. A typo in the name of the server is still a lost
+    connection: nothing on this PC can tell the two apart."""
+    if re.search(r"[\x00-\x1f\x7f]", key):
+        return "key"
+    try:
+        address = httpx2.URL(url)
+    except httpx2.InvalidURL:
+        return "url"
+    if address.scheme not in ("http", "https") or not address.host or " " in url:  # httpx2 turns a space into %20
+        return "url"
+    return None
+
+
 def call(key, url, request):
     """Send one request and wait for the whole answer. It never tries again by itself: the package
     would sleep as long as the server says, and the worker's next pass is the second try."""
+    key, url = key.strip(), url.strip()
+    if which := broken(key, url):
+        return {"failed": {"setup": which}}  # never the value itself (G3.3)
     http = anthropic.DefaultHttpxClient(follow_redirects=False, timeout=httpx2.Timeout(SILENCE_S, connect=CONNECT_S))
     with anthropic.Anthropic(api_key=key, base_url=url, max_retries=0, open_telemetry=False, http_client=http) as client:
         try:

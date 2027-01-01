@@ -70,6 +70,30 @@ def test_no_server_is_a_lost_connection():
     assert list(claude_call.call(KEY, gone, REQUEST)["failed"]) == ["lost"]
 
 
+@pytest.mark.parametrize("key", [KEY + "\n" + KEY, KEY + "\r\n" + KEY, KEY + "\x07" + KEY, KEY + "\x7f" + KEY])
+def test_a_broken_key_is_a_setup_failure_before_anything_is_sent(api, key):
+    """Not a lost connection: waiting does not mend it, and the owner has to know."""
+    api.say()
+    assert claude_call.call(key, api.url, REQUEST) == {"failed": {"setup": "key"}}
+    assert api.calls == []
+
+
+@pytest.mark.parametrize("url", [
+    "api.anthropic.com", "htp://api.anthropic.com", "https://", "", "https://api anthropic.com",
+    "https://api.anthropic.com:x", "https://api.anth\nropic.com", "https://[::1", "{server}/a b"])
+def test_a_broken_address_is_a_setup_failure_before_anything_is_sent(api, url):
+    api.say()
+    assert claude_call.call(KEY, url.format(server=api.url), REQUEST) == {"failed": {"setup": "url"}}
+    assert api.calls == []
+
+
+def test_spaces_and_line_breaks_around_the_key_and_the_address_do_no_harm(api):
+    api.say()
+    assert "answer" in claude_call.call(f" {KEY}\r\n", f"\n {api.url} \n", REQUEST)
+    [(path, headers, _)] = api.calls
+    assert path == "/v1/messages" and [value for value in headers.values() if KEY in value] == [f"Bearer {KEY}"]
+
+
 @pytest.mark.parametrize("status, kind, code, retry_after", [
     (429, "rate_limit_error", None, "7"), (429, "rate_limit_error", "enforced_spend_limit_reached", None),
     (529, "overloaded_error", None, None), (500, "api_error", None, None), (504, "timeout_error", None, None),
@@ -108,6 +132,12 @@ def test_as_a_program_it_reads_and_writes_json(api):
     done = run(key=KEY, url=api.url, request=REQUEST)
     assert done.returncode == 0 and json.loads(done.stdout)["answer"]["text"] == '{"a": "৳5,000"}'
     assert api.calls[0][2] == {**REQUEST, "stream": True}
+
+
+def test_as_a_program_it_does_not_show_a_broken_key(api):
+    done = run(key=f"{KEY}\n{KEY}", url=api.url, request=REQUEST)
+    assert json.loads(done.stdout) == {"failed": {"setup": "key"}}
+    assert KEY not in done.stdout and KEY not in done.stderr and api.calls == []
 
 
 def test_a_crash_names_its_kind_and_nothing_else(api):
