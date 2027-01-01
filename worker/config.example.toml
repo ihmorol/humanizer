@@ -1,5 +1,7 @@
 # Copy to worker/config.toml (git-ignored) on each worker PC and edit.
-# Google Chrome must be installed: the StealthWriter driver launches it (channel="chrome").
+# In version 1 the operator humanizes by hand, and the lines about copies, StealthWriter, engines and
+# budgets do nothing. The setting `automatic` in the database says which version runs (docs/go-live.md).
+# Version 2: Google Chrome must be installed: the StealthWriter driver launches it (channel="chrome").
 copies = 5            # StealthWriter copies per chunk
 target_human = 90     # stop revising at this V2 % human
 max_rounds = 3

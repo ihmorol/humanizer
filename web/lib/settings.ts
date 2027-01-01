@@ -8,6 +8,9 @@ export type Settings = {
   orders_paused: boolean;
   /** The most words that may wait for the worker at once. */
   max_queue_words: number;
+  /** false: version 1, the operator humanizes each document by hand and uploads it. true: version 2, the
+   * worker does it, and the operator approves. Go-live sets it, not the admin form. */
+  automatic: boolean;
 };
 
 export const SETTING_KEYS = ["price_per_1000_bdt", "max_words", "bkash_number", "orders_paused", "max_queue_words"] as const;
@@ -26,6 +29,7 @@ export function toSettings(rows: { key: string; value: unknown }[]): Settings {
     bkash_number: String(v.bkash_number ?? ""),
     orders_paused: (v.orders_paused ?? false) !== false,
     max_queue_words: count(v.max_queue_words),
+    automatic: v.automatic === true,
   };
 }
 

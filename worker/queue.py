@@ -4,6 +4,9 @@
 
 worker/schedule.py runs a pass every 15 minutes, on Linux and on Windows. One
 worker at a time; an order stopped half way resumes on the next pass.
+
+In version 1 the operator does the work by hand (the setting `automatic` is false). A pass then
+only deletes old files and saves the list of orders.
 """
 import argparse
 import csv
@@ -402,6 +405,12 @@ def one_pass(cfg, make_sw, make_fuse, port):
             save_records(db, cfg["jobs_dir"], datetime.now(timezone.utc))
         except Exception as err:  # noqa: BLE001 - tried again next pass; orders must still run
             print(f"the list of orders was not saved, tried again next pass: {type(err).__name__}: {err}")
+        if not db.automatic():
+            for o in db.orders(status="processing"):  # begun before the owner went back to version 1
+                if not o.get("pause_reason"):
+                    db.update_order(o["id"], "processing", {"pause_reason": "the work is by hand now: upload the finished document, or refund it"})
+            print(f"retention: {cleaned} order(s) cleaned; by hand: the operator does the orders")
+            return 0
         try:
             fuse_fn = make_fuse()
         except FuseError as err:  # paid orders wait for a cleared engine

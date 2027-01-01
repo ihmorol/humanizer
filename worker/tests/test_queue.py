@@ -29,6 +29,10 @@ class FakeDB:
         self.rows = {o["id"]: dict(o) for o in orders}
         self.files = dict(files or {})
         self.notices, self.seen_at = [], []
+        self.version_2 = True  # most tests here are about the automatic work
+
+    def automatic(self):
+        return self.version_2
 
     def orders(self, **f):
         rows = sorted(self.rows.values(), key=lambda o: o["created_at"])
@@ -739,6 +743,30 @@ def test_main_runs_no_order_without_a_cleared_engine(tmp_path, monkeypatch, caps
     db.notices.clear()
     assert queue.main(["--config", str(cfg)]) == 1
     assert db.notices == []  # nobody waits: the log is enough
+
+
+def test_by_hand_a_pass_cleans_up_and_leaves_the_orders_to_the_operator(tmp_path, monkeypatch, capsys):
+    """Version 1: no AI engine and no StealthWriter are set up, and that is no problem to tell anybody."""
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'supabase_url = "https://x.supabase.co"\njobs_dir = "{(tmp_path / "jobs").as_posix()}"\n', encoding="utf-8")
+    swept, db = [], FakeDB([order(1), order(2, status="processing")])
+    db.version_2 = False
+    monkeypatch.setattr(queue, "LOCK_PORT", 0)
+    monkeypatch.setattr(queue, "read_secret", lambda cfg: "key")
+    monkeypatch.setattr(queue, "Supabase", lambda url, key: db)
+    monkeypatch.setattr(queue, "sweep", lambda *a, **k: swept.append(1) or 3)
+    monkeypatch.setattr(queue, "fuser", lambda cfg: pytest.fail("looked for an engine"))
+    monkeypatch.setattr(queue, "StealthWriter", lambda *a, **k: pytest.fail("opened StealthWriter"))
+    assert queue.main(["--config", str(cfg)]) == 0
+    assert swept == [1] and len(db.seen_at) == 1
+    assert len(list((tmp_path / "jobs").glob("records/*.csv"))) == 1
+    assert [o["status"] for o in db.rows.values()] == ["paid", "processing"] and db.notices == []
+    assert "3 order(s) cleaned; by hand" in capsys.readouterr().out
+    # An order that version 2 had begun would wait for ever: the operator gets it, with the reason.
+    assert "by hand" in db.rows["o2"]["pause_reason"] and "pause_reason" not in db.rows["o1"]
+    db.rows["o2"]["pause_reason"] = "StealthWriter needs a login"
+    assert queue.main(["--config", str(cfg)]) == 0
+    assert db.rows["o2"]["pause_reason"] == "StealthWriter needs a login"
 
 
 def test_main_refuses_a_jobs_dir_inside_the_project(tmp_path, monkeypatch):

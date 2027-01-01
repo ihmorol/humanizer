@@ -23,6 +23,7 @@ A paid, done-for-you humanizing service for **business professionals** (reports,
 
 - **Never** build features, copy, marketing or checks for students or graded academic work, and never add Turnitin (G1.1).
 - The vendored skill was written for research papers. In this project it handles business prose only (G1.2).
+- **Version 1 is by hand** (the setting `automatic` is false): the operator humanizes each paid document outside the system and uploads it. Everything about StealthWriter, the engines and fusion here is version 2. It stays built and tested, and switched off (Plan 7).
 - The core promise: the same document back, every number, name and term intact, reading as human, approved by a person before delivery.
 
 ## Layout
@@ -51,7 +52,7 @@ python -m worker.mail                                                   # one pa
 python -m worker.schedule                                               # run both passes on a schedule (systemd timers or the Task Scheduler)
 python -m worker.fence                                                  # does the fence around Claude hold? The real program, a scripted model, no cost
 python3 -m worker.golive                                                # the owner only (G3.4): puts the service online, see docs/go-live.md
-cd web && npm run local                                                 # the whole product on this PC: test users, simulated results, no account
+cd web && npm run local                                                 # the whole product on this PC: test users, no account. With `-- --automatic`: version 2, simulated
 cd web && npm test                                                      # web tests (Vitest; PGlite runs the migrations)
 cd web && npm run lint && npm run build                                 # what CI's web job runs after the tests
 ```

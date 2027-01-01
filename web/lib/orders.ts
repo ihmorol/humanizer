@@ -181,6 +181,7 @@ export function sidebarGroups<T extends Pick<Order, "status" | "trx_id">>(orders
 /** The operator's queues, in the order they are worked. */
 export const QUEUES = [
   { id: "payments", title: "Payments to check" },
+  { id: "work", title: "To humanize" },
   { id: "review", title: "Ready for review" },
   { id: "failed", title: "Failed or paused" },
   { id: "progress", title: "In progress" },
@@ -188,8 +189,13 @@ export const QUEUES = [
 
 export type QueueId = (typeof QUEUES)[number]["id"];
 
+/** The queues of the version that runs. By hand a paid order is the operator's work, so nothing is only "in progress". */
+export function queuesFor(automatic: boolean) {
+  return QUEUES.filter((q) => q.id !== (automatic ? "work" : "progress"));
+}
+
 /** The queue an order waits in, or null: not paid yet, or closed. */
-export function queueOf(o: Pick<Order, "status" | "trx_id" | "pause_reason">): QueueId | null {
+export function queueOf(o: Pick<Order, "status" | "trx_id" | "pause_reason">, automatic: boolean): QueueId | null {
   if (o.pause_reason) return "failed"; // a login or a spent budget needs the operator
   switch (o.status) {
     case "awaiting_payment":
@@ -199,21 +205,25 @@ export function queueOf(o: Pick<Order, "status" | "trx_id" | "pause_reason">): Q
     case "failed":
       return "failed";
     case "paid":
+      return automatic ? "progress" : "work";
     case "processing":
-      return "progress";
+      return automatic ? "progress" : "failed"; // by hand no worker goes on with it
     default:
       return null;
   }
 }
 
 /** How many orders wait in each queue, or null when the read failed: an unknown number must not look like zero. */
-export function queueCounts(read: {
-  data: Pick<Order, "status" | "trx_id" | "pause_reason">[] | null;
-  error: { message: string } | null;
-}): Record<QueueId, number> | null {
+export function queueCounts(
+  read: { data: Pick<Order, "status" | "trx_id" | "pause_reason">[] | null; error: { message: string } | null },
+  automatic: boolean,
+): Record<QueueId, number> | null {
   if (read.error || !read.data) return null;
-  const counts = { payments: 0, review: 0, failed: 0, progress: 0 };
-  for (const id of read.data.map(queueOf)) if (id) counts[id] += 1;
+  const counts = { payments: 0, work: 0, review: 0, failed: 0, progress: 0 };
+  for (const o of read.data) {
+    const id = queueOf(o, automatic);
+    if (id) counts[id] += 1;
+  }
   return counts;
 }
 
@@ -249,6 +259,24 @@ export function canDelete(o: Pick<Order, "status" | "trx_id" | "files_deleted_at
   if (o.files_deleted_at || o.delete_requested_at) return false;
   if (o.status === "awaiting_payment") return !o.trx_id;
   return ["delivered", "refunded", "partially_refunded"].includes(o.status);
+}
+
+/** May the operator put a finished document on this order? A paid one, or one that the worker failed or
+ * paused. The rule is hand_in() in the database. */
+export function canHandIn(o: Pick<Order, "status" | "pause_reason" | "files_deleted_at" | "delete_requested_at">): boolean {
+  return (o.status === "paid" || canDecide(o)) && !o.files_deleted_at && !o.delete_requested_at;
+}
+
+/** Where a result is kept. hand_in() in the database and worker/queue.py use the same place. */
+export function resultPath(o: Pick<Order, "user_id" | "id">): string {
+  return `${o.user_id}/${o.id}.docx`;
+}
+
+/** The score that the operator measured: a number, null when the field is empty, undefined when it is wrong. */
+export function parseScore(raw: string): number | null | undefined {
+  const v = raw.trim().replace(/\s*%$/, "");
+  if (v === "") return null;
+  return /^\d{1,3}(\.\d+)?$/.test(v) && Number(v) <= 100 ? Number(v) : undefined;
 }
 
 /** How long the worker may be silent. It runs every 15 minutes, but one long order can keep it busy for hours. */
@@ -372,6 +400,7 @@ export const ERRORS = {
   too_many_trx: "We couldn’t find five TrxIDs from you. Please write to us with your order code, and a person looks for your payment.",
   not_allowed: "This order can’t be changed now. Refresh the page and try again.",
   bad_amount: "Enter a refund between ৳1 and the order price.",
+  bad_score: "Enter the score as a number from 0 to 100, or leave it empty.",
   bad_setting: "Check the values: whole numbers above 0, and an 11-digit bKash number starting with 01.",
   bad_queue: "The queue limit can’t be smaller than the largest order.",
 } as const;

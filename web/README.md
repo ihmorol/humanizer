@@ -9,6 +9,7 @@ Next.js 16.5 differs from older versions: read `AGENTS.md` and `node_modules/nex
 ```bash
 npm install
 npm run local   # the whole product on this PC with test users: no account, no .env (see "The local copy")
+npm run local -- --automatic   # the same as version 2: a practice worker humanizes the paid orders
 npm run dev     # http://localhost:3000 with a real Supabase project: needs .env.local (copy .env.example)
 npm test        # unit tests + database tests (PGlite: the real migrations, no Docker)
 npm run lint
@@ -21,13 +22,13 @@ npm run build   # works without keys too: the site then says that ordering is cl
 
 - `local/supabase.ts`, a stand-in for Supabase on port 54321. The database is PGlite with the real migrations, so row-level security and the functions behave as they do online. Its sign-in page takes the place of Google and offers two test customers and a test operator.
 - The web app on http://localhost:3000. Its settings win over `.env.local`, so a real project is never touched.
-- The practice worker (`worker/practice.py`). It takes paid orders every 10 seconds and runs the real queue, pipeline and gate. The StealthWriter copies and the AI engine are simulated: they swap a few words, and the review page says so. Emails become `.eml` files.
+- The practice worker (`worker/practice.py`). It deletes old files, and emails become `.eml` files. In version 1 the operator does the rest: upload a finished document on the page of a paid order. With `--automatic` the practice worker takes paid orders every 10 seconds and runs the real queue, pipeline and gate. The StealthWriter copies and the AI engine are simulated: they swap a few words, and the review page says so.
 
-It needs Python with the worker's packages. In the project folder: `python3 -m venv .venv`, then `.venv/bin/pip install -r worker/requirements.txt`. Without them the site runs, but a paid order stays in the queue. The stand-in answers only the calls this project makes and refuses the rest. When you use a new Supabase call, add it there with a test in `tests/local.test.ts`.
+It needs Python with the worker's packages. In the project folder: `python3 -m venv .venv`, then `.venv/bin/pip install -r worker/requirements.txt`. Without them the site runs, but there are no emails, and with `--automatic` a paid order stays in the queue. The stand-in answers only the calls this project makes and refuses the rest. When you use a new Supabase call, add it there with a test in `tests/local.test.ts`.
 
 ## The site from outside
 
-`/api/health` answers 200 with `{"ok": true, "problem": null}` while all is well, and 503 with the problem when it is not: `not_configured` (no keys), `database`, `worker_silent` (the worker PC was not seen for too long), or `emails_stuck` (an email waits for more than 2 hours). It asks the database once a minute at most. `.github/workflows/watch.yml` looks there once an hour.
+`/api/health` answers 200 with `{"ok": true, "problem": null}` while all is well, and 503 with the problem when it is not: `not_configured` (no keys), `database`, `worker_silent` (the worker PC was not seen for too long), or `emails_stuck` (an email waits for more than 2 hours). It asks the database once a minute at most. `.github/workflows/watch.yml` looks there once an hour, and Vercel four times a day (`crons` in `vercel.json`). Each look reads the database, so a free Supabase project is not paused. In version 1 a paid order waits for the operator, so it is no reason for `worker_silent`.
 
 ## Setup (owner)
 

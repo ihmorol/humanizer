@@ -55,6 +55,12 @@ operator_email = ""
 # The address that the site shows to everybody: on the Contact page, in the terms and the privacy page.
 contact_email = ""
 
+# --- Who humanizes the documents ---
+# false: version 1. You do it by hand, and upload each finished document in /admin. It needs no Claude
+#        and no StealthWriter.
+# true:  version 2. The worker does it with StealthWriter and Claude, after a quality check, and you approve.
+automatic = false
+
 # --- Supabase: the database, the files and the sign-in ---
 # Make a token: https://supabase.com/dashboard/account/tokens
 supabase_token = ""
@@ -81,7 +87,7 @@ site_url = ""
 gmail_address = ""
 gmail_app_password = ""
 
-# --- Claude: the AI engine ---
+# --- Claude: the AI engine. Only for version 2, automatic = true ---
 # Anthropic asks services to use an API key: https://platform.claude.com/settings/keys
 # Empty: the worker uses the Claude login of this PC. Then first turn off that Anthropic may
 # train on your chats: https://claude.ai/settings/data-privacy-controls
@@ -100,6 +106,7 @@ SHAPES = {  # line of the form -> (what it must look like, in words)
     "vercel_project": (r"[\w.\-]+", "the project's name"),
     "site_url": (r"https://[a-z0-9.\-]+/?", "https:// and your domain"),
     "gmail_app_password": (r"[a-z]{16}", "the 16 letters of an app password, not your Google password"),
+    "automatic": ("true|false", "true or false"),
 }
 SECRET = ("supabase_token", "vercel_token", "google_client_secret", "gmail_app_password", "anthropic_api_key")
 
@@ -115,13 +122,14 @@ class Step(NamedTuple):
     after: tuple = ()    # the steps that come first
     lines: tuple = ()    # the lines of the form that it needs
     maybe: tuple = ()    # the lines that it also reads and that may stay empty
+    automatic: bool = False  # only for version 2, where the worker does the orders
 
 
 STEPS = (
     Step("packages", "The worker's packages"),
-    Step("chrome", "Google Chrome", ("packages",)),
-    Step("claude", "Claude Code", maybe=("anthropic_api_key",)),
-    Step("fence", "The fence around Claude", ("claude",)),
+    Step("chrome", "Google Chrome", ("packages",), automatic=True),
+    Step("claude", "Claude Code", maybe=("anthropic_api_key",), automatic=True),
+    Step("fence", "The fence around Claude", ("claude",), automatic=True),
     Step("code", "The same code here and on GitHub"),
     Step("supabase", "The Supabase project", (), ("supabase_token",), ("supabase_project",)),
     Step("database", "The database", ("code", "supabase"), ("supabase_token", "operator_email")),
@@ -132,10 +140,10 @@ STEPS = (
     Step("emails", "Emails", (), ("gmail_address", "gmail_app_password", "operator_email")),
     Step("schedule", "The worker's schedule", ("packages", "site", "emails")),
     Step("watch", "The hourly look from outside", ("code", "site")),
-    Step("stealthwriter", "The StealthWriter login", ("chrome",)),
-    Step("quality", "The quality baseline", ("fence", "stealthwriter")),
+    Step("stealthwriter", "The StealthWriter login", ("chrome",), automatic=True),
+    Step("quality", "The quality baseline", ("fence", "stealthwriter"), automatic=True),
     Step("opening", "Open for orders", ("google", "schedule", "quality"),
-         ("supabase_token", "price_per_1000_words_bdt", "bkash_number")),
+         ("supabase_token", "price_per_1000_words_bdt", "bkash_number"), ("automatic",)),
 )
 
 CHROME = """from playwright.sync_api import sync_playwright
@@ -146,6 +154,7 @@ ADMIN = "insert into public.admins (email) values ($1) on conflict do nothing"
 OPEN = """update public.settings s set value = v.value::jsonb
   from (values ($1, $2), ($3, $4)) as v (key, value)
  where s.key = v.key and s.value in ('0'::jsonb, '""'::jsonb)"""
+WHO = "update public.settings set value = ($1::text)::jsonb where key = 'automatic'"
 
 
 class FormError(ValueError):
@@ -169,6 +178,7 @@ def read_form(path):
     form["price_per_1000_words_bdt"] = form["price_per_1000_words_bdt"].lstrip("0")
     form["bkash_number"] = form["bkash_number"].replace("-", "")
     form["operator_email"] = form["operator_email"].lower()
+    form["automatic"] = form["automatic"].lower()
     return form, {name: words for name, (shape, words) in SHAPES.items() if form[name] and not re.fullmatch(shape, form[name])}
 
 
@@ -228,11 +238,14 @@ class GoLive:
         close_file(self.path, "form")
         self.form, self.wrong = read_form(self.path)
         self.secrets = {self.form[name] for name in SECRET if self.form[name]}
+        self.automatic = self.form["automatic"] == "true"
+        self.steps = [step for step in STEPS if self.automatic or not step.automatic]
         self.memory = self.home / "golive.json"
         self.state = {"done": [], "built": None, "files": []}
         if self.memory.exists():
             self.state.update(json.loads(self.memory.read_text(encoding="utf-8")))
         self.results = {}
+        self.tried = set()
         self.old_keys = []
 
     # --- Small things that every step uses ---
@@ -433,7 +446,8 @@ class GoLive:
             done = self.sh(PYTHON, "-m", module, timeout=600)
             if done.returncode:
                 raise StepFailed(f"{words}: {last_words(done)}")
-        return "orders every 15 minutes, emails every 5. This PC must be on, awake and signed in"
+        work = "orders" if self.automatic else "deleting old files"
+        return f"{work} every 15 minutes, emails every 5. This PC must be on, awake and signed in"
 
     def watch(self):
         site = self.cfg()["site_url"]
@@ -478,27 +492,35 @@ class GoLive:
             raise StepFailed("Claude did not pass the check. The table above says why. No order runs until it passes")
 
     def opening(self):
+        """The worker gets the orders here and not earlier: in version 2 the quality check comes first."""
+        self.manage.sql(self.ref, WHO, json.dumps(self.automatic))
+        self.state["automatic"] = self.automatic
         self.manage.sql(self.ref, OPEN, "price_per_1000_bdt", self.form["price_per_1000_words_bdt"],
                         "bkash_number", json.dumps(self.form["bkash_number"]))
         now = {row["key"]: row["value"] for row in self.manage.sql(self.ref, "select key, value from public.settings")}
         paused = ". New orders are paused there" if now.get("orders_paused") else ""
-        return f"{now['price_per_1000_bdt']} taka for 1,000 words, bKash {now['bkash_number']}. You change both in /admin/settings{paused}"
+        who = "" if self.automatic else ". You humanize each paid document by hand and upload it in /admin"
+        return f"{now['price_per_1000_bdt']} taka for 1,000 words, bKash {now['bkash_number']}. You change both in /admin/settings{paused}{who}"
 
     # --- One run ---
 
     def one(self, step):
-        waits = [s.title for s in STEPS if s.name in step.after and self.results[s.name][0] != DONE]
+        waits = [s.title for s in self.steps if s.name in step.after and self.results[s.name][0] != DONE]
         if waits:
             return LATER, f"after: {', '.join(waits)}"
         empty = [name for name in step.lines if not self.form[name]]
         before = step.name in self.state["done"]
-        new = self.new_files() if before and step.name == "database" else []
-        if empty and before and not new:
+        why = ""  # a step that was done has something new to do
+        if before and step.name == "database" and self.new_files():
+            why = f" (this version has new files for the database: {', '.join(self.new_files())})"
+        if before and step.name == "opening" and self.state.get("automatic") != self.automatic:
+            why = " (you changed the line automatic)"
+        if empty and before and not why:
             return DONE, f"as before. Not looked at again, because the form has no {' and no '.join(empty)}"
         wrong = [f"{name} must be {self.wrong[name]}" for name in step.lines + step.maybe if name in self.wrong]
         if empty or wrong:
-            why = f" (this version has new files for the database: {', '.join(new)})" if new else ""
             return YOU, "; ".join([*([f"fill in {', '.join(empty)}{why}"] if empty else []), *wrong])
+        self.tried.add(step.name)
         try:
             return DONE, getattr(self, step.name)() or ""
         except OwnerNeeded as err:
@@ -508,13 +530,14 @@ class GoLive:
 
     def go(self):
         """Every step, then what is left. Returns the exit code."""
-        for step in STEPS:
+        for step in self.steps:
             state, text = self.results[step.name] = self.one(step)
-            if state != LATER:
-                self.state["done"] = [*(n for n in self.state["done"] if n != step.name), *([step.name] if state == DONE else [])]
+            if step.name in self.tried:  # one that waits is still as it was
+                done = {*self.state["done"]} - {step.name} | ({step.name} if state == DONE else set())
+                self.state["done"] = [s.name for s in STEPS if s.name in done]
                 self.memory.write_text(json.dumps(self.state), encoding="utf-8")
             self.say(f"{SAY[state]}{step.title}{': ' + text if text else ''}")
-        left = [s for s in STEPS if self.results[s.name][0] in (YOU, FAILED)]
+        left = [s for s in self.steps if self.results[s.name][0] in (YOU, FAILED)]
         if left:
             self.say("\nWhat is left:")
             for step in left:
@@ -527,6 +550,8 @@ class GoLive:
 
     def goodbye(self):
         self.say(f"\nThe service is live: {self.cfg()['site_url']}")
+        if not self.automatic:
+            self.say("- Before the first customer: the privacy page must name every tool that sees a customer's text.")
         self.say("- Order something small from a second Google account, pay it with real bKash, and take it to the download.")
         if self.sh("git", "status", "--porcelain", "worker/evals").stdout.strip():
             self.say("- Keep the quality baseline in git: put worker/evals on a branch, commit it, and merge its pull request.")

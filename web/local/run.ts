@@ -2,7 +2,10 @@
  *
  *   http://localhost:3000        the web app; sign in as a test customer or the test operator
  *   http://127.0.0.1:54321       the Supabase stand-in (local/supabase.ts)
- *   the practice worker          humanizes paid orders with simulated copies (worker/practice.py)
+ *   the practice worker          deletes old files and writes the emails (worker/practice.py)
+ *
+ * This is version 1: the operator uploads each finished document. `npm run local -- --automatic` shows
+ * version 2, where the practice worker also humanizes the paid orders, with simulated copies.
  *
  * Everything it keeps is in ~/humanizer-local. Delete that folder to start again.
  */
@@ -20,6 +23,7 @@ const HOME = process.env.HUMANIZER_LOCAL ?? join(homedir(), "humanizer-local");
 const PORT = process.env.PORT ?? "3000";
 const SITE = `http://localhost:${PORT}`;
 const PUBLISHABLE = "sb_publishable_local";
+const AUTOMATIC = process.argv.includes("--automatic");
 
 mkdirSync(HOME, { recursive: true });
 const keyFile = join(HOME, "secret_key");
@@ -33,6 +37,8 @@ if (first.rows.length) {
   await local.db.exec(`update public.settings set value = '500' where key = 'price_per_1000_bdt';
     update public.settings set value = '"01700000000"' where key = 'bkash_number';`);
 }
+
+await local.db.query("update public.settings set value = $1 where key = 'automatic'", [JSON.stringify(AUTOMATIC)]);
 
 const posix = (...parts: string[]) => JSON.stringify(join(HOME, ...parts).replaceAll("\\", "/"));
 const config = join(HOME, "worker.toml");
@@ -80,7 +86,7 @@ if (python) {
     ["-X", "utf8", "-u", "-m", "worker.practice", "--config", config, "--every", "10"], root, {}, openSync(log, "a"));
 } else {
   console.error(`
-The practice worker did not start, so a paid order stays in the queue: no Python here has the worker's packages.
+The practice worker did not start, so there are no emails${AUTOMATIC ? " and a paid order stays in the queue" : ""}: no Python here has the worker's packages.
 In the project folder: python3 -m venv .venv, then .venv/bin/pip install -r worker/requirements.txt
 (on Windows: python -m venv .venv, then .venv\\Scripts\\pip install -r worker\\requirements.txt)`);
 }
@@ -89,7 +95,7 @@ console.log(`
 Humanizer, the local copy
   Site       ${SITE}   (sign in as ${USERS.customer.email} or ${USERS.operator.email})
   Operator   ${SITE}/admin
-  Worker     a practice worker takes paid orders every 10 seconds. Its results are simulated.
+  Worker     ${AUTOMATIC ? "a practice worker takes paid orders every 10 seconds. Its results are simulated." : "by hand: you upload the finished document on the order's page, as the operator."}
              Log: ${log}
   Emails     written as .eml files to ${join(HOME, "mail")}, never sent
   Data       ${HOME} (delete it to start again)

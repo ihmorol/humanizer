@@ -18,6 +18,7 @@ from worker.engines.base import FuseError
 from worker.tests.fakecloud import CALLBACK, CLIENT, REF, FakeCloud
 
 FILLED = {
+    "automatic": True,  # version 2: most tests here are about the steps that only it has
     "price_per_1000_words_bdt": 300, "bkash_number": "01712-345678", "operator_email": "Owner@Gmail.com",
     "contact_email": "help@humanizer.example", "supabase_token": "sbp_token", "supabase_project": "",
     "google_client_id": CLIENT, "google_client_secret": "GOCSPX-right", "vercel_token": "vcp_token",
@@ -26,6 +27,8 @@ FILLED = {
 SECRETS = ["sbp_token", "vcp_token", "GOCSPX-right", "qwer tyui opas dfgh", "qwertyuiopasdfgh", "sk-ant-right", "s" * 24]
 SITE = "https://humanizer.vercel.app"
 ALL = [step.name for step in golive.STEPS]
+ONLY_AUTOMATIC = {"chrome", "claude", "fence", "stealthwriter", "quality"}
+BY_HAND = [name for name in ALL if name not in ONLY_AUTOMATIC]
 
 
 def here(api, url):
@@ -141,7 +144,8 @@ def test_the_first_run_writes_a_form_and_asks_for_the_keys(place):
     assert tomllib.loads(form.read_text(encoding="utf-8")).keys() == FILLED.keys()
     if os.name == "posix":
         assert stat.S_IMODE(form.stat().st_mode) == 0o600
-    assert states["packages"] == states["chrome"] == states["fence"] == states["code"] == "done"  # these need no key
+    assert states["packages"] == states["code"] == "done"  # these need no key
+    assert list(states) == BY_HAND  # version 1 is what a new form asks for
     assert states["supabase"] == states["emails"] == "you" and "supabase_token" in place.said["supabase"]
     assert states["database"] == states["site"] == states["opening"] == "later"
     assert place.cloud.calls == [] and place.code == 1
@@ -207,7 +211,7 @@ def test_a_filled_form_brings_the_service_up(place):
     c = place.cloud
     assert c.versions == c.recorded == {p.name[:14] for p in golive.MIGRATIONS.glob("*.sql")}
     assert c.admins == ["owner@gmail.com"]
-    assert c.settings == {"price_per_1000_bdt": 300, "bkash_number": "01712345678"}
+    assert c.settings == {"price_per_1000_bdt": 300, "bkash_number": "01712345678", "automatic": True}
     assert c.auth["external_google_client_id"] == CLIENT and c.auth["site_url"] == SITE
     env = {e["key"]: e["value"] for e in c.env}
     assert env["NEXT_PUBLIC_SUPABASE_URL"] == f"https://{REF}.supabase.co"
@@ -302,8 +306,58 @@ def test_a_new_version_is_built_and_the_same_one_is_not(place):
 def test_what_the_owner_set_on_the_site_stays(place):
     place.cloud.settings.update(price_per_1000_bdt=450, bkash_number="01899999999")
     place.fill().go()
-    assert place.cloud.settings == {"price_per_1000_bdt": 450, "bkash_number": "01899999999"}
+    assert place.cloud.settings == {"price_per_1000_bdt": 450, "bkash_number": "01899999999", "automatic": True}
     assert "450" in place.said["opening"]
+
+
+# --- Version 1: the operator does the work by hand ---
+
+@pytest.mark.parametrize("line", [False, "false", "", None])
+def test_by_hand_the_service_opens_without_claude_and_stealthwriter(place, line):
+    """None: a form from before the line existed."""
+    place.claude.unlink()  # this PC has no Claude Code, no StealthWriter login and no quality pass
+    place.answer = False
+    place.fill(automatic=line, anthropic_api_key="")
+    if line is None:
+        form = place.home / "keys.toml"
+        form.write_text(form.read_text(encoding="utf-8").replace("automatic = null\n", ""), encoding="utf-8")
+    assert place.go() == dict.fromkeys(BY_HAND, "done") and place.code == 0
+    assert place.cloud.settings == {"price_per_1000_bdt": 300, "bkash_number": "01712345678", "automatic": False}
+    assert place.asked == [] and not [x for x in place.ran if "sync_playwright" in x or "sw_driver" in x or "parity" in x]
+    said = "\n".join(place.printed)
+    assert "by hand" in place.said["opening"] and "privacy page" in said and f"live: {SITE}" in said
+
+
+def test_the_owner_can_change_to_the_automatic_work_and_back(place):
+    place.fill(automatic=False).go()
+    assert place.fill(automatic=True).go() == dict.fromkeys(ALL, "done")
+    assert place.cloud.settings["automatic"] is True and "by hand" not in place.said["opening"]
+    assert place.fill(automatic=False).go() == dict.fromkeys(BY_HAND, "done")
+    assert place.cloud.settings["automatic"] is False
+
+
+def test_the_worker_gets_the_orders_only_after_the_quality_check(place):
+    place.fill(automatic=False).go()
+    place.programs["--engine claude"] = 1, ""
+    states = place.fill(automatic=True).go()
+    assert states["quality"] == "failed" and states["opening"] == "later"
+    assert place.cloud.settings["automatic"] is False  # the operator goes on by hand
+
+
+def test_a_change_of_the_line_needs_the_token_again(place):
+    """The tokens are deleted when the service is up. Without one the change would be lost in silence."""
+    place.fill(automatic=False).go()
+    place.fill(automatic=True, supabase_token="", vercel_token="")
+    states = place.go()
+    assert states["opening"] == "you" and "supabase_token" in place.said["opening"] and "automatic" in place.said["opening"]
+    place.fill(automatic=False, supabase_token="", vercel_token="")
+    assert place.go() == dict.fromkeys(BY_HAND, "done")
+
+
+def test_a_wrong_answer_in_the_line_opens_nothing(place):
+    states = place.fill(automatic="yes").go()
+    assert states["opening"] == "you" and "true or false" in place.said["opening"]
+    assert list(states) == BY_HAND and place.cloud.settings["automatic"] is False
 
 
 # --- Parts that wait ---
@@ -367,12 +421,12 @@ def test_a_failed_program_is_told_with_its_last_words(place):
 def test_a_missing_part_of_python_names_the_command(place):
     place.programs["-m pip --version"] = 1, "No module named pip"
     place.programs["-m venv"] = 1, "ensurepip is not available"
-    assert place.go()["packages"] == "you" and "apt install" in place.said["packages"]
+    assert place.fill().go()["packages"] == "you" and "apt install" in place.said["packages"]
 
 
 def test_no_chrome_says_where_to_get_it(place):
     place.programs["sync_playwright"] = 1, "Error: BrowserType.launch: Chromium distribution 'chrome' is not found\nLook at x"
-    assert place.go()["chrome"] == "you" and "google.com/chrome" in place.said["chrome"]
+    assert place.fill().go()["chrome"] == "you" and "google.com/chrome" in place.said["chrome"]
 
 
 def test_an_unexpected_answer_stops_one_step_only(place):
@@ -434,7 +488,7 @@ def test_no_claude_code_says_where_to_get_it(place):
     place.claude.unlink()
     place.patch.setattr(golive.shutil, "which", lambda cmd: None)
     place.patch.setattr(golive.Path, "home", lambda: place.home)
-    assert place.go()["claude"] == "you" and "code.claude.com" in place.said["claude"]
+    assert place.fill().go()["claude"] == "you" and "code.claude.com" in place.said["claude"]
 
 
 def test_without_a_key_claudes_own_login_is_used(place):

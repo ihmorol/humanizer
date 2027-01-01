@@ -173,6 +173,16 @@ def test_notices_and_the_heartbeat(server):
     assert json.loads(server.calls[0].body) == {"kind": "stealthwriter_stopped", "detail": "needs a login", "order_id": "o1"}
 
 
+@pytest.mark.parametrize("rows, automatic", [
+    ([{"value": True}], True), ([{"value": False}], False), ([], False), ([{"value": "true"}], False), ([{"value": 1}], False),
+])
+def test_only_a_plain_true_hands_the_orders_to_the_worker(server, rows, automatic):
+    """The site reads it the same way: toSettings() in web/lib/settings.ts."""
+    server.replies.append((200, json.dumps(rows).encode()))
+    assert Supabase(server.url, "k").automatic() is automatic
+    assert server.calls[0].path == "/rest/v1/settings?select=value&key=eq.automatic"
+
+
 @pytest.mark.parametrize("err", [ssl.SSLError("bad record mac"), ConnectionResetError("reset"), OSError(113, "No route to host")])
 def test_a_broken_connection_is_a_network_error(monkeypatch, err):
     """status None: the queue tries the order again (_transient). Any other error would fail a paid order at once."""

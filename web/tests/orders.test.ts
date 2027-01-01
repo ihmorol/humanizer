@@ -5,6 +5,7 @@ import {
   canDeliver,
   canDownload,
   canDownloadOriginal,
+  canHandIn,
   canRefund,
   canReplaceResult,
   canRetry,
@@ -20,11 +21,14 @@ import {
   keptNote,
   orderCode,
   originalName,
+  parseScore,
   payBy,
   priceBdt,
   queueCounts,
   queueOf,
+  queuesFor,
   quote,
+  resultPath,
   rows,
   sidebarGroups,
   statusLabel,
@@ -39,7 +43,7 @@ import {
 } from "@/lib/orders";
 import type { Settings } from "@/lib/settings";
 
-const OPEN: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678", orders_paused: false, max_queue_words: 8000 };
+const OPEN: Settings = { price_per_1000_bdt: 500, max_words: 5000, bkash_number: "01712345678", orders_paused: false, max_queue_words: 8000, automatic: false };
 
 describe("price", () => {
   test("is charged per started 1,000 words", () => {
@@ -256,7 +260,7 @@ test("the sidebar groups orders by who has to act next, and keeps their order", 
 });
 
 test("each open order waits in one operator queue; unpaid and closed orders in none", () => {
-  const q = (status: Status, trx_id: string | null = null, pause_reason: string | null = null) => queueOf({ status, trx_id, pause_reason });
+  const q = (status: Status, trx_id: string | null = null, pause_reason: string | null = null) => queueOf({ status, trx_id, pause_reason }, true);
   expect(q("awaiting_payment")).toBeNull();
   expect(q("awaiting_payment", "9AB3CD45EF")).toBe("payments");
   expect([q("paid"), q("processing"), q("review"), q("failed")]).toEqual(["progress", "progress", "review", "failed"]);
@@ -271,10 +275,25 @@ test("the review names the engine and model of each chunk", () => {
   expect(engineLabel(chunk)).toBe("not recorded"); // an order from before the engine was kept
 });
 
+test("by hand a paid order is work for the operator, and nothing waits out of sight", () => {
+  const q = (status: Status, pause_reason: string | null = null) => queueOf({ status, trx_id: "9AB3CD45EF", pause_reason }, false);
+  expect([q("awaiting_payment"), q("paid"), q("review"), q("failed")]).toEqual(["payments", "work", "review", "failed"]);
+  expect([q("processing"), q("processing", "a login")]).toEqual(["failed", "failed"]); // left over from version 2: the worker stopped
+  expect([q("delivered"), q("refunded")]).toEqual([null, null]);
+  for (const automatic of [true, false]) {
+    const shown = queuesFor(automatic).map((x) => x.id);
+    for (const status of ["awaiting_payment", "paid", "processing", "review", "failed"] as const) {
+      expect(shown).toContain(queueOf({ status, trx_id: "9AB3CD45EF", pause_reason: null }, automatic));
+    }
+  }
+  expect(queuesFor(false).map((x) => x.id)).toEqual(["payments", "work", "review", "failed"]); // in the order they are worked
+  expect(queuesFor(true).map((x) => x.id)).toEqual(["payments", "review", "failed", "progress"]);
+});
+
 test("a failed count is unknown, never zero", () => {
   const order = { status: "review" as const, trx_id: null, pause_reason: null };
-  expect(queueCounts({ data: [order, order], error: null })).toMatchObject({ review: 2, payments: 0 });
-  expect(queueCounts({ data: null, error: { message: "no function" } })).toBeNull();
+  expect(queueCounts({ data: [order, order], error: null }, true)).toMatchObject({ review: 2, payments: 0 });
+  expect(queueCounts({ data: null, error: { message: "no function" } }, true)).toBeNull();
 });
 
 test("the operator decides about failed and paused orders, not about running ones", () => {
@@ -349,4 +368,30 @@ test("a failed read is an error, never an empty list", () => {
   expect(() => rows({ data: null, error: { message: "function admin_orders does not exist" } })).toThrow(/admin_orders/);
   expect(rows({ data: [1, 2], error: null })).toEqual([1, 2]);
   expect(rows({ data: null, error: null })).toEqual([]);
+});
+
+test("the operator hands in a finished document for a paid order, or for one that the worker gave up", () => {
+  const o = { status: "paid", pause_reason: null, files_deleted_at: null, delete_requested_at: null } as const;
+  expect(canHandIn(o)).toBe(true);
+  expect(canHandIn({ ...o, status: "failed" })).toBe(true);
+  expect(canHandIn({ ...o, status: "processing", pause_reason: "a login" })).toBe(true);
+  expect(canHandIn({ ...o, status: "processing" })).toBe(false); // the worker has it now
+  for (const status of ["awaiting_payment", "review", "delivered", "refunded", "partially_refunded"] as const) {
+    expect(canHandIn({ ...o, status }), status).toBe(false);
+  }
+  expect(canHandIn({ ...o, files_deleted_at: "2026-12-27T00:00:00Z" })).toBe(false);
+  expect(canHandIn({ ...o, delete_requested_at: "2026-12-27T00:00:00Z" })).toBe(false);
+});
+
+test("a finished document gets the place that the database gives it", () => {
+  expect(resultPath({ user_id: "u1", id: "o1" })).toBe("u1/o1.docx"); // hand_in() and worker/queue.py say the same
+});
+
+test("a measured score is a number from 0 to 100, and it may be missing", () => {
+  expect(parseScore(" 93 ")).toBe(93);
+  expect(parseScore("93.5%")).toBe(93.5);
+  expect(parseScore("0")).toBe(0);
+  expect(parseScore("")).toBeNull();
+  for (const wrong of ["101", "-1", "good", "9 3", "NaN", "1e1"]) expect(parseScore(wrong), wrong).toBeUndefined();
+  expect(errorCode({ message: "bad_score" })).toBe("bad_score");
 });

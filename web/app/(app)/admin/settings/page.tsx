@@ -62,7 +62,7 @@ async function SettingsForm({ searchParams }: Pick<PageProps<"/admin/settings">,
         label="Most work in the queue, words"
         type="number"
         defaultValue={s.max_queue_words || ""}
-        note={`The queue holds ${num(queued)} words now. When it is full, new customers are asked to come back later. Set it to what the worker finishes in a day.`}
+        note={`The queue holds ${num(queued)} words now. When it is full, new customers are asked to come back later. Set it to the work that gets finished in a day.`}
       />
       <Field
         name="bkash_number"

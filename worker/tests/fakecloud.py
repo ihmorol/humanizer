@@ -30,7 +30,7 @@ class FakeCloud:
                      "external_google_enabled": False, "external_phone_enabled": False, "external_github_enabled": True,
                      "disable_signup": False}
         self.versions, self.recorded, self.sql, self.break_at = set(versions), set(), [], None
-        self.admins, self.settings = [], {"price_per_1000_bdt": 0, "bkash_number": ""}
+        self.admins, self.settings = [], {"price_per_1000_bdt": 0, "bkash_number": "", "automatic": False}
         # Vercel
         self.vercel = [{"id": "prj_1", "name": "humanizer", "accountId": "team_1", "rootDirectory": "web", "framework": "nextjs",
                         "link": {"type": "github", "org": "owner", "repo": "humanizer", "repoId": 7, "productionBranch": "main"}},
@@ -172,6 +172,8 @@ class FakeCloud:
         self.sql.append(sql)
         if "insert into public.admins" in sql:
             self.admins += [v for v in values if v not in self.admins]
+        elif "update public.settings" in sql and "key = 'automatic'" in sql:
+            self.settings["automatic"] = json.loads(values[0])  # ::jsonb
         elif "update public.settings" in sql:
             for key, value in zip(values[::2], values[1::2]):
                 if self.settings[key] in (0, ""):

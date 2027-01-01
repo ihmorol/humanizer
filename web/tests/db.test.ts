@@ -356,7 +356,7 @@ describe("after the files are deleted", () => {
 });
 
 describe("the later migrations on a database with old orders", () => {
-  test("keeps them, and cleans the ones whose files are gone", async () => {
+  test("keep them, clean the ones whose files are gone, and send no email", async () => {
     const folder = new URL("../supabase/migrations/", import.meta.url);
     const files = readdirSync(folder).filter((f) => f.endsWith(".sql")).sort();
     const later = files.splice(files.indexOf("20261227010000_review_fixes.sql"));
@@ -378,10 +378,57 @@ describe("the later migrations on a database with old orders", () => {
   });
 });
 
+describe("a document that the operator humanized by hand", () => {
+  const kinds = async (id: string) =>
+    (await asService<{ kind: string }>(db, "select kind from public.notices where order_id = $1 order by id", [id])).map((r) => r.kind);
+  const file = (id: string) => `${A.sub}/${id}.docx`;
+
+  test("goes from paid to review, and the customer hears about it only after the approval", async () => {
+    const a = await addOrder(db, A, { status: "paid", trx_id: "BH2C3D4E51" });
+    await call(OWNER, "hand_in", a, 93.5);
+    expect(await orderRow(db, a)).toMatchObject({ status: "review", output_path: file(a), score: "93.5", report: null, delivered_at: null });
+    expect(await kinds(a)).toEqual([]); // the operator uploaded it, so no "ready for review"
+    await call(OWNER, "deliver", a);
+    expect(await kinds(a)).toEqual(["delivered"]);
+  });
+
+  test("needs no score, but a score is between 0 and 100", async () => {
+    const a = await addOrder(db, A, { status: "paid" });
+    for (const wrong of [-1, 100.1, "NaN"]) await expect(call(OWNER, "hand_in", a, wrong)).rejects.toThrow("bad_score");
+    expect((await orderRow(db, a)).status).toBe("paid");
+    await call(OWNER, "hand_in", a, null);
+    expect(await orderRow(db, a)).toMatchObject({ status: "review", score: null });
+  });
+
+  test("also helps when the automatic work failed or waits, and leaves nothing of that try", async () => {
+    const report = { words: 900, score: 71, chunks: [] };
+    const failed = await addOrder(db, A, { status: "failed", fail_reason: "bad file", score: 71, report });
+    const paused = await addOrder(db, A, { status: "processing", pause_reason: "StealthWriter needs a login" });
+    for (const id of [failed, paused]) {
+      await call(OWNER, "hand_in", id, null);
+      expect(await orderRow(db, id)).toMatchObject({ status: "review", output_path: file(id), fail_reason: null, pause_reason: null, score: null, report: null });
+      expect(await kinds(id)).toEqual([]);
+    }
+  });
+
+  test("not on other orders, and not by customers", async () => {
+    const now = new Date().toISOString();
+    const refused = [
+      {}, { status: "processing" }, { status: "review", output_path: "x" }, { status: "delivered", output_path: "x", delivered_at: now },
+      { status: "refunded" }, { status: "partially_refunded" }, { status: "paid", files_deleted_at: now }, { status: "failed", delete_requested_at: now },
+    ];
+    for (const extra of refused) await expect(call(OWNER, "hand_in", await addOrder(db, A, extra), 90)).rejects.toThrow("not_allowed");
+    const mine = await addOrder(db, A, { status: "paid" });
+    await expect(call(A, "hand_in", mine, 90)).rejects.toThrow("not_allowed");
+    await expect(call(null, "hand_in", mine, 90)).rejects.toThrow(/permission denied/);
+  });
+});
+
 describe("settings and admins", () => {
   test("anyone reads settings; ordering starts closed", async () => {
     const rows = await asUser<{ key: string; value: unknown }>(db, null, "select key, value from public.settings order by key");
     expect(rows).toEqual([
+      { key: "automatic", value: false }, // version 1: the operator does the work by hand
       { key: "bkash_number", value: "" },
       { key: "max_queue_words", value: 5000 },
       { key: "max_words", value: 5000 },
