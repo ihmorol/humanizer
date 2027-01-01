@@ -123,6 +123,26 @@ def test_the_operator_finds_the_things_to_check(tmp_path):
     assert queue.checks(log) == "- nothing"
 
 
+@pytest.mark.parametrize("points, shown", [
+    (["Things to check in paragraph 2: the name Northwind"], "\n- in paragraph 2: the name Northwind"),
+    (["Things to check"], ""),
+    (["**Things to check:** Things to check: Northwind"], "\n- Northwind"),
+    (["2. things to check - Northwind"], "\n- - Northwind"),
+    (["Also things to check: Northwind"], "\n- Also things to check: Northwind"),
+    (["-5% in paragraph 2"], "\n- -5% in paragraph 2")])
+def test_a_point_that_looks_like_the_heading_hides_no_other_point(tmp_path, points, shown):
+    """G7.4. The operator sees what stands after the last heading."""
+    desk, prompt = lay_out(tmp_path)
+    claude_api.put_down({**ANSWER, "things_to_check": ["The 12% figure changed", *points]}, prompt, desk)
+    assert queue.checks(desk / "chunk_01" / "log.md") == "- The 12% figure changed" + shown
+
+
+def test_a_list_with_nothing_but_the_heading_says_nothing(tmp_path):
+    desk, prompt = lay_out(tmp_path)
+    claude_api.put_down({**ANSWER, "things_to_check": ["## Things to check:"]}, prompt, desk)
+    assert queue.checks(desk / "chunk_01" / "log.md") == "- nothing"
+
+
 def test_a_later_try_adds_to_the_log(tmp_path):
     desk, prompt = lay_out(tmp_path, "revise", {"chunk_01/log.md": "# round-1\n", "chunk_01/round-1.txt": GOOD})
     claude_api.put_down(ANSWER, prompt, desk)

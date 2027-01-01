@@ -84,6 +84,10 @@ def build(prompt, desk, model, skill=SKILL_DIR):
 
 # --- The answer ---
 
+# The heading at the start of a point. It belongs together with the pattern of checks() in queue.py.
+HEADING = re.compile(r"(?i)^(?:[#*\-\d.\s]*things to check[*:\s]*)+")
+
+
 def put_down(answer, prompt, desk):
     """Write Claude's answer on the desk: the draft, this round's part of the log and new terms.
     Nothing is repaired here, because the gate decides (G4.1)."""
@@ -95,8 +99,10 @@ def put_down(answer, prompt, desk):
     def lines(name):
         return [line for line in (" ".join(item.split()) for item in answer[name]) if line]
 
-    # The operator's page looks for this heading, and it shows the last list (checks() in queue.py).
-    points = "".join(f"- {point}\n" for point in lines("things_to_check") or ["nothing"])
+    # The operator's page looks for this heading, and it shows only what stands after the last one (checks() in
+    # queue.py). So a point that starts with the same words would hide every point before it (G7.4).
+    found = [point for point in (HEADING.sub("", line) for line in lines("things_to_check")) if point]
+    points = "".join(f"- {point}\n" for point in found or ["nothing"])
     with out.with_name("log.md").open("a", encoding="utf-8") as log:
         log.write(f"\n# {out.name.split('.')[0]}\n\n{answer['log'].strip()}\n\n## Things to check\n{points}")
     terms = [term for term in lines("new_terms") if not term.startswith("#")]
