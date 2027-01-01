@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { FAQ } from "@/lib/faq";
-import { REFUNDS } from "@/lib/legal";
+import { REFUNDS, TERMS } from "@/lib/legal";
 import { FOOTER, SITE_NAV } from "@/lib/nav";
 import { needsLogin } from "@/lib/paths";
 import nextConfig from "@/next.config";
@@ -31,9 +31,27 @@ test("questions and refund rules stay inside what the service promises (G1.1, G7
   ].join("\n");
   expect(all).toMatch(/graded academic work/);
   expect(all).toMatch(/bKash number you paid from/);
-  expect(all).toMatch(/StealthWriter/);
-  expect(all).toMatch(/Anthropic/);
   expect(all).not.toMatch(/Turnitin|undetectable|bypass|100%/i);
+});
+
+test("what a customer reads describes the method and names no AI tool; only the privacy policy does (G2.4)", () => {
+  const TOOLS = /stealth ?writer|claude|anthropic|openai|codex|\bgpt/i;
+  const web = fileURLToPath(new URL("../", import.meta.url));
+  const files = ["app", "lib"].flatMap((d) =>
+    readdirSync(`${web}${d}`, { recursive: true, encoding: "utf8" }).map((f) => `${d}/${f.replaceAll("\\", "/")}`),
+  );
+  // The admin pages are for the operator. lib/legal.ts holds the privacy policy, so its other two texts are checked below.
+  const read = files.filter((f) => /\.tsx?$/.test(f) && !f.startsWith("app/(app)/admin/") && f !== "lib/legal.ts");
+  expect(read.length).toBeGreaterThan(40);
+  for (const f of read) expect(readFileSync(`${web}${f}`, "utf8"), f).not.toMatch(TOOLS);
+  expect(JSON.stringify([TERMS, REFUNDS])).not.toMatch(TOOLS);
+});
+
+test("the pages say that outside companies run the models, and where their names are", () => {
+  const how = readFileSync(pageFile("site", "/how-it-works"), "utf8");
+  expect(how).toMatch(/a mix of frontier large language models and a special model made to humanize text/);
+  const sees = FAQ.flatMap((g) => g.items).find((i) => i.q === "Who sees my document?")!.a;
+  expect(sees).toMatch(/Outside companies run these models, and our privacy policy names them/);
 });
 
 test("the sitemap lists every public page and no private one", () => {

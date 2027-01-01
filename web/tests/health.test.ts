@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { waitsForWorker, workerProblem } from "@/lib/health";
+import { mailProblem, waitsForWorker, workerProblem } from "@/lib/health";
 import { needsLogin } from "@/lib/paths";
 
 describe("the watch from outside", () => {
@@ -52,6 +52,12 @@ describe("the watch from outside", () => {
       expect(path).toBe("/api/health"); // open without a login, and it reads the database
       expect(schedule).toMatch(/^\d{1,2} \d{1,2} \* \* \*$/); // the free Vercel plan refuses more than once a day
     }
+  });
+
+  test("an email that waits for hours is a problem: a broken mail login can't be told by email", () => {
+    expect(mailProblem(null, now)).toBeNull();
+    expect(mailProblem(ago(90), now)).toBeNull(); // a refused one is tried again for a while
+    expect(mailProblem(ago(125), now)).toBe("emails_stuck");
   });
 
   test("the address is open to a monitor, and says no more than what is wrong", () => {

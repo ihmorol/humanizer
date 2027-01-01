@@ -89,7 +89,8 @@ To stop taking orders at any time: `/admin/settings`, "Pause new orders". Paid o
 | Version 2: "StealthWriter gives no result" | Only this order waits. Look at its text, or refund it. |
 | Version 2: "The worker waits for the AI engine" | After a limit or a lost connection it goes on by itself. For a login or a key, do what the reason says. |
 | Version 2: "The worker runs no orders" | Claude Code, the model or our checks changed. Run the command of part 3 again. |
-| An email from GitHub: "Watch the live site" failed | Open `/api/health` on your site. `worker_silent`: the worker PC is off, asleep, offline or signed out. `database`: look at Supabase. |
+| "Customer files are not deleted yet" | Files are more than a day late. Close files of these orders that are open on the worker PC, then read the end of `worker.log`. |
+| An email from GitHub: "Watch the live site" failed | Open `/api/health` on your site. `worker_silent`: the worker PC is off, asleep, offline or signed out. `emails_stuck`: the worker runs, but its emails don't go out. The reason is in `mail.log`, most often a Google password that changed: make a new app password, put it in the form and run the command of part 3. `database`: look at Supabase. |
 
 A customer writes to you: find the order at `/admin` by its code, the email or the TrxID. Closed orders are there too.
 

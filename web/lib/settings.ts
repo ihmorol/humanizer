@@ -9,7 +9,7 @@ export type Settings = {
   /** The most words that may wait for the worker at once. */
   max_queue_words: number;
   /** false: version 1, the operator humanizes each document by hand and uploads it. true: version 2, the
-   * worker does it with StealthWriter and an AI engine. Go-live sets it, not the admin form. */
+   * worker does it, and the operator approves. Go-live sets it, not the admin form. */
   automatic: boolean;
 };
 

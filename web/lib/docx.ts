@@ -1,18 +1,33 @@
 import { inflateRawSync } from "node:zlib";
-import { countWords, UnreadableFile } from "@/lib/files";
+import { UnreadableFile } from "@/lib/files";
+import { proseWords } from "@/lib/text";
 
-/** The shortest paragraph the worker rewrites (MIN_WORDS in worker/docio.py). */
-export const MIN_PARAGRAPH = 8;
-const MAX_XML_MB = 50; // a book of text is under 5 MB of XML
+const MAX_XML_MB = 20; // a book of text is under 5 MB of XML
+const MAX_TAGS = 1_000_000; // the reader keeps an object for each: a million need about 400 MB
 const MAX_UNPACKED_MB = 300; // the worker refuses more (MAX_UNPACKED_MB in worker/docio.py)
 const MB = 1024 * 1024;
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
 export type Parts = Map<string, Uint8Array>;
 
+const LESS_THAN = 60; // "<"
+
+/** The archive as mammoth reads it, with only the parts that openArchive() measured. A file may give its main
+ * part any name, and mammoth would unpack that one without a limit. */
+export function asArchive(parts: Parts) {
+  return {
+    exists: (name: string) => parts.has(name),
+    read: async (name: string, encoding?: string) => {
+      const bytes = parts.get(name);
+      if (!bytes) throw new Error("no such part");
+      return encoding ? new TextDecoder(encoding).decode(bytes) : bytes;
+    },
+  };
+}
+
 /** The XML parts of a Word file. Refuses a zip that unpacks to a huge size: a 10 MB file can hold
  * gigabytes. It reads the archive's table of contents, then unpacks each XML part no further than
- * the size it states. Throws on a broken file. */
+ * the size it states, and counts the tags. Throws on a broken file. */
 export function openArchive(bytes: Uint8Array): Parts {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const parts: Parts = new Map();
@@ -22,6 +37,7 @@ export function openArchive(bytes: Uint8Array): Parts {
   let at = view.getUint32(end + 16, true);
   let total = 0;
   let xml = 0;
+  let tags = 0;
   for (let left = view.getUint16(end + 10, true); left > 0; left--) {
     if (view.getUint32(at, true) !== 0x02014b50) throw new Error("broken zip");
     const method = view.getUint16(at + 10, true);
@@ -36,7 +52,10 @@ export function openArchive(bytes: Uint8Array): Parts {
       const local = view.getUint32(at + 42, true);
       const data = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
       const raw = bytes.subarray(data, data + packed);
-      parts.set(name, method === 8 ? inflateRawSync(raw, { maxOutputLength: Math.max(size, 1) }) : raw);
+      const part = method === 8 ? inflateRawSync(raw, { maxOutputLength: Math.max(size, 1) }) : raw;
+      for (let i = part.indexOf(LESS_THAN); i >= 0; i = part.indexOf(LESS_THAN, i + 1)) tags++;
+      if (tags > MAX_TAGS) throw new UnreadableFile("This document is too large to open.");
+      parts.set(name, part);
     }
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
@@ -49,7 +68,7 @@ export const IN_PARAGRAPH = new Set(["w:pPr", "w:r", "w:proofErr", "w:bookmarkSt
 export const IN_RUN = new Set(["w:rPr", "w:t", "w:tab", "w:lastRenderedPageBreak"]);
 const KEEP_STYLES = /^(heading|title|subtitle|caption|toc)/i; // KEEP_STYLES there
 
-/** How many words the worker will rewrite: those in plain paragraphs of the body with 8 words or more.
+/** How many words the worker will rewrite: those in plain paragraphs of the body with 8 words or more (proseWords).
  * Tables, headings and paragraphs with a link, a footnote, a comment, a tracked change or a line break
  * come back as they are. The same rule as _kind() in worker/docio.py. Infinity: nobody can tell. */
 export function rewrittenWords(parts: Parts): number {
@@ -78,8 +97,7 @@ export function rewrittenWords(parts: Parts): number {
     if (close) {
       path.pop();
       if (p && path.length === p.depth) {
-        const n = p.plain && !KEEP_STYLES.test(styles.get(p.style) ?? "") ? countWords(p.text) : 0;
-        if (n >= MIN_PARAGRAPH) words += n;
+        if (p.plain && !KEEP_STYLES.test(styles.get(p.style) ?? "")) words += proseWords(p.text);
         p = null;
       }
     }

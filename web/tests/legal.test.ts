@@ -48,7 +48,9 @@ test("the privacy policy names everyone who handles a file, and what each one do
   expect(t).toMatch(/Supabase/);
   expect(t).toMatch(/sign in with your Google account/);
   const trust = readFileSync(fileURLToPath(new URL("../app/(site)/trust/page.tsx", import.meta.url)), "utf8");
-  for (const who of ["StealthWriter", "Claude", "Supabase", "Vercel", "Google"]) expect(trust).toMatch(new RegExp(`\\["[^"]*${who}"`));
+  for (const who of ["special humanizing model", "large language models", "cloud storage", "website host", "Google"]) {
+    expect(trust).toMatch(new RegExp(`\\["[^"]*${who}"`));
+  }
   expect(trust).toMatch(/counts the words/);
 });
 
@@ -61,7 +63,7 @@ test("the pages say what the worker and the database really delete, and when", (
 test("the 14 days are ours: the outside services follow their own rules, and we say so", () => {
   expect(text(PRIVACY)).toMatch(/StealthWriter and Anthropic follow their own rules[^\n]*We can’t delete it there/);
   const trust = readFileSync(fileURLToPath(new URL("../app/(site)/trust/page.tsx", import.meta.url)), "utf8");
-  expect(trust.replace(/\s+/g, " ")).toMatch(/StealthWriter and Anthropic may keep the text longer than we do/);
+  expect(trust.replace(/\s+/g, " ")).toMatch(/The companies behind the models may keep the text longer than we do/);
   expect(FAQ.flatMap((g) => g.items).find((i) => i.q === "How long do you keep it?")!.a).toMatch(/follow their own rules/);
 });
 

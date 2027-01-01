@@ -28,7 +28,7 @@ It needs Python with the worker's packages. In the project folder: `python3 -m v
 
 ## The site from outside
 
-`/api/health` answers 200 with `{"ok": true, "problem": null}` while all is well, and 503 with the problem when it is not: `not_configured` (no keys), `database`, or `worker_silent` (the worker PC was not seen for too long). It asks the database once a minute at most. `.github/workflows/watch.yml` looks there once an hour, and Vercel four times a day (`crons` in `vercel.json`). Each look reads the database, so a free Supabase project is not paused. In version 1 a paid order waits for the operator, so it is no reason for `worker_silent`.
+`/api/health` answers 200 with `{"ok": true, "problem": null}` while all is well, and 503 with the problem when it is not: `not_configured` (no keys), `database`, `worker_silent` (the worker PC was not seen for too long), or `emails_stuck` (an email waits for more than 2 hours). It asks the database once a minute at most. `.github/workflows/watch.yml` looks there once an hour, and Vercel four times a day (`crons` in `vercel.json`). Each look reads the database, so a free Supabase project is not paused. In version 1 a paid order waits for the operator, so it is no reason for `worker_silent`.
 
 ## Setup (owner)
 

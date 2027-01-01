@@ -2,11 +2,13 @@ import { describe, expect, test } from "vitest";
 import {
   canDecide,
   canDelete,
+  canDeliver,
   canDownload,
   canDownloadOriginal,
   canHandIn,
   canRefund,
   canReplaceResult,
+  canRetry,
   changesByItself,
   downloadName,
   dueNote,
@@ -320,6 +322,25 @@ test("a refund is possible once the order is paid, also after the delivery, but 
   expect((["paid", "review", "failed", "delivered"] as const).map((s) => can(s))).toEqual([true, true, true, true]);
   expect(can("processing", "budget")).toBe(true);
   expect((["awaiting_payment", "processing", "refunded", "partially_refunded"] as const).map((s) => can(s))).toEqual([false, false, false, false]);
+});
+
+test("once the files are gone, a refund is all that is left", () => {
+  const files_deleted_at = "2026-12-20T10:00:00Z";
+  const review = { status: "review" as const, output_path: "u/o.docx", files_deleted_at: null };
+  expect(canDeliver(review)).toBe(true);
+  expect(canDeliver({ ...review, status: "paid" })).toBe(false);
+  expect(canDeliver({ ...review, output_path: null })).toBe(false);
+  expect(canDeliver({ ...review, files_deleted_at })).toBe(false);
+  const failed = { status: "failed" as const, pause_reason: null, files_deleted_at: null };
+  expect(canRetry(failed)).toBe(true);
+  expect(canRetry({ ...failed, status: "processing", pause_reason: "budget" })).toBe(true);
+  expect(canRetry({ ...failed, status: "processing" })).toBe(false);
+  expect(canRetry({ ...failed, files_deleted_at })).toBe(false);
+  // The customer paid, and nobody checked the TrxID before the files were deleted.
+  const late = { status: "awaiting_payment" as const, pause_reason: null, trx_id: "9AB3CD45EF", files_deleted_at };
+  expect(canRefund(late)).toBe(true);
+  expect(canRefund({ ...late, files_deleted_at: null })).toBe(false);
+  expect(canRefund({ ...late, trx_id: null })).toBe(false);
 });
 
 test("a first payment comes within 10 days of the order", () => {

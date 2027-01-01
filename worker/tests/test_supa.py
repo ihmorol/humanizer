@@ -1,5 +1,7 @@
 import json
+import ssl
 import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
@@ -179,3 +181,32 @@ def test_only_a_plain_true_hands_the_orders_to_the_worker(server, rows, automati
     server.replies.append((200, json.dumps(rows).encode()))
     assert Supabase(server.url, "k").automatic() is automatic
     assert server.calls[0].path == "/rest/v1/settings?select=value&key=eq.automatic"
+
+
+@pytest.mark.parametrize("err", [ssl.SSLError("bad record mac"), ConnectionResetError("reset"), OSError(113, "No route to host")])
+def test_a_broken_connection_is_a_network_error(monkeypatch, err):
+    """status None: the queue tries the order again (_transient). Any other error would fail a paid order at once."""
+    def broken(*a, **k):
+        raise err
+
+    monkeypatch.setattr("urllib.request.urlopen", broken)
+    with pytest.raises(SupaError) as got:
+        Supabase("https://x.supabase.co", "k").orders()
+    assert got.value.status is None
+
+
+def test_an_error_whose_text_breaks_off_is_a_network_error(monkeypatch):
+    class Cut:
+        def read(self, *a):
+            raise ConnectionResetError("reset")
+
+        def close(self):
+            pass
+
+    def broken(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, Cut())
+
+    monkeypatch.setattr("urllib.request.urlopen", broken)
+    with pytest.raises(SupaError) as got:
+        Supabase("https://x.supabase.co", "k").orders()
+    assert got.value.status is None

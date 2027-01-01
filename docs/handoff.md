@@ -1,6 +1,6 @@
 # Handoff: where the project stands and what comes next
 
-Written 2026-12-27. For any coding agent that continues this work. Rules come from `AGENTS.md` and `docs/agents/guardrails.md`. This file only says where things stand. Check it against git first, because git wins:
+Written 2026-12-29. For any coding agent that continues this work. Rules come from `AGENTS.md` and `docs/agents/guardrails.md`. This file only says where things stand. Check it against git first, because git wins:
 
 ```bash
 gh pr list --state all --limit 8
@@ -15,7 +15,8 @@ git log --oneline -8 origin/main
 | Plan 4, Tasks 1 to 6 and 9: the gate, prompts, engine interface, limit pauses, parity eval, budgets | `main` | Merged. The parity baseline is not made. |
 | Plan 5: launch readiness | `main`, PR 20 | Merged |
 | Plan 6: review fixes and one-command go-live | `main`, PR 21 | Merged |
-| Plan 7: version 1 by hand | `feat/by-hand-orders` | Done, not pushed |
+| Plan 7: version 1 by hand | `feat/by-hand-orders` | Done, in a pull request |
+| Plan 8: problems found before the first real customer | `main`, PR 27 | Merged |
 | Plan 4, Tasks 0, 7, 8: Codex and OpenCode | not started | Not needed to open |
 | The site | https://humanizer-chi-plum.vercel.app | Online. Vercel builds it from `main` by itself, and each branch gets a private preview. Ordering is closed until go-live opens it. |
 
@@ -27,6 +28,7 @@ Everything a person must do is in `docs/go-live.md`. Only the owner merges, or a
 - Tested with the real program: the fence around Claude Code 2.1.220 (`python -m worker.fence`), the systemd timers with a real Chrome window, and Google's answers to a wrong client.
 - The go-live command ran as a whole with real packages, Chrome, Claude Code and Postgres (PGlite), and with made-up accounts. Its requests were compared with the published API descriptions of Supabase and Vercel.
 - Plan 7 on the local copy in a browser: a paid order, the upload of the finished document, the approval and the customer's download.
+- Plan 8 ran three orders (DOCX, PDF, pasted email) on the local copy again, with a refused file of each kind, an early deletion and an order whose files went after 14 days.
 - **Never tested with the real services:** Vercel's four requests a day, the go-live command on real accounts, Google sign-in, a real StealthWriter run, a real Claude fusion, sending through Gmail, and the schedule on Windows after Plan 6.
 
 ## Next, in order
@@ -53,6 +55,9 @@ Everything a person must do is in `docs/go-live.md`. Only the owner merges, or a
 - supabase-js 2.120 encodes the file name of a signed download twice. Use `downloadUrl()` in `web/lib/orders.ts`.
 - A new Supabase call also needs a place in `web/local/supabase.ts`, with a test in `web/tests/local.test.ts`. The stand-in refuses what it doesn't know.
 - A new kind of notice needs three places: the check in the newest migration, `MESSAGES` in `worker/mail.py` and a test. A test compares the first two.
+- What the site takes and what the worker rewrites are one rule in two languages: `web/lib/text.ts` and `worker/docio.py`. Change both, and add an example to `web/tests/fixtures/pasted.json`. The tests of both sides read it.
+- A test that runs with the real clock must place its orders "now". The worker deletes the files of old orders, so a fixed date fails 14 days later.
+- `/api/health` also says `emails_stuck`, because a broken mail login can't be told by email.
 - A new migration needs no line in `web/supabase/applied.sql`. Go-live runs it and records it. That file is only for the first five, because some were run by hand.
 - The setting `automatic` says which version runs. Only a plain `true` is version 2, on the site (`web/lib/settings.ts`) and in the worker (`worker/supa.py`). It is not in `SETTING_KEYS`, because saving the admin form would write over it.
 - Vercel's free plan refuses a cron that runs more than once a day, and then the deploy fails. So `web/vercel.json` has four lines with one time each.

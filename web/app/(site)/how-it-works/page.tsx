@@ -44,7 +44,7 @@ export default function HowItWorks() {
         </Step>
         <Step
           title="Each part is written five ways"
-          text="StealthWriter writes five versions of each part. Claude compares every sentence with yours and builds the result from the ones that kept your facts. If none did, your own paragraph stays."
+          text="We use a mix of frontier large language models and a special model made to humanize text. The special model writes five versions of each part. The language models compare every sentence with yours and build the result from the ones that kept your facts. If none did, your own paragraph stays."
         >
           <ol className="card divide-y divide-line overflow-hidden">
             {VERSIONS.map((v) => (
@@ -61,7 +61,7 @@ export default function HowItWorks() {
         </Step>
         <Step
           title="It is scored and revised"
-          text="StealthWriter’s AI check scores how human each part reads. Below 90%, we revise only the sentences that need it, up to three rounds. We show you the final score, whatever it is."
+          text="An AI check scores how human each part reads. Below 90%, we revise only the sentences that need it, up to three rounds. We show you the final score, whatever it is."
         >
           <Facts
             rows={[

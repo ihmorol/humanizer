@@ -182,6 +182,31 @@ describe("admin delivers or refunds", () => {
     expect(await orderRow(db, a)).toMatchObject({ status: "paid", fail_reason: null });
   });
 
+  test("an order whose files are gone can't be delivered or worked on again, only refunded", async () => {
+    const files_deleted_at = new Date().toISOString();
+    const review = await addOrder(db, A, { status: "review", output_path: "x", files_deleted_at });
+    const failed = await addOrder(db, A, { status: "failed", files_deleted_at });
+    await expect(call(OWNER, "deliver", review)).rejects.toThrow("not_allowed");
+    await expect(call(OWNER, "retry", failed)).rejects.toThrow("not_allowed");
+    await call(OWNER, "refund", review, 1000);
+    await call(OWNER, "refund", failed, 1000);
+    expect(await orderRow(db, review)).toMatchObject({ status: "refunded", delivered_at: null });
+    expect((await orderRow(db, failed)).status).toBe("refunded");
+  });
+
+  test("a payment that was checked after the files were gone can be refunded", async () => {
+    const files_deleted_at = new Date().toISOString();
+    const late = await addOrder(db, A, { trx_id: "GN2C3D4E5F", files_deleted_at });
+    await expect(call(A, "refund", late, 1000)).rejects.toThrow("not_allowed");
+    await call(OWNER, "refund", late, 1000);
+    expect(await orderRow(db, late)).toMatchObject({ status: "refunded", refund_bdt: 1000, trx_id: "GN2C3D4E5F" });
+    // With the files still there the payment is checked first, and without a TrxID nobody said they paid.
+    const open = await addOrder(db, A, { trx_id: "GP2C3D4E5F" });
+    const unpaid = await addOrder(db, A, { files_deleted_at });
+    await expect(call(OWNER, "refund", open, 1000)).rejects.toThrow("not_allowed");
+    await expect(call(OWNER, "refund", unpaid, 1000)).rejects.toThrow("not_allowed");
+  });
+
   test("customers cannot deliver, refund or retry", async () => {
     const a = await addOrder(db, A, { status: "review", output_path: "x" });
     const f = await addOrder(db, A, { status: "failed" });
@@ -330,20 +355,21 @@ describe("after the files are deleted", () => {
   });
 });
 
-describe("the migrations on a database with old orders", () => {
+describe("the later migrations on a database with old orders", () => {
   test("keep them, clean the ones whose files are gone, and send no email", async () => {
     const folder = new URL("../supabase/migrations/", import.meta.url);
     const files = readdirSync(folder).filter((f) => f.endsWith(".sql")).sort();
-    const from = files.indexOf("20261227010000_review_fixes.sql");
-    expect(from).toBeGreaterThan(0);
+    const later = files.splice(files.indexOf("20261227010000_review_fixes.sql"));
+    expect(files).toHaveLength(4);
+    expect(later.length).toBeGreaterThan(1);
     const old = new PGlite();
     await old.exec(readFileSync(new URL("../local/supabase-stub.sql", import.meta.url), "utf8"));
-    for (const f of files.slice(0, from)) await old.exec(readFileSync(new URL(f, folder), "utf8"));
+    for (const f of files) await old.exec(readFileSync(new URL(f, folder), "utf8"));
     await old.query("insert into auth.users (id, email) values ($1, $2)", [A.sub, A.email]);
     const open = await addOrder(old, A, { status: "review", filename: "Open.docx", report: { chunks: [] } });
     const gone = await addOrder(old, A, { status: "delivered", filename: "Gone.docx", report: { chunks: [] }, files_deleted_at: new Date().toISOString() });
     const rejected = await addOrder(old, A, { trx_rejected_at: new Date().toISOString() });
-    for (const f of files.slice(from)) await old.exec(readFileSync(new URL(f, folder), "utf8"));
+    for (const f of later) await old.exec(readFileSync(new URL(f, folder), "utf8"));
     expect(await orderRow(old, open)).toMatchObject({ filename: "Open.docx", report: { chunks: [] }, trx_rejections: 0 });
     expect(await orderRow(old, gone)).toMatchObject({ filename: "Deleted document", report: null, status: "delivered" });
     expect(await orderRow(old, rejected)).toMatchObject({ trx_rejections: 1 });

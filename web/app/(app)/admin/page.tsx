@@ -79,12 +79,20 @@ async function Queues({ searchParams }: Pick<PageProps<"/admin">, "searchParams"
               {o.trx_rejections > 0 && <span className="text-warn"> · {num(o.trx_rejections)} rejected before</span>}
             </p>
             <div className="flex gap-2 @3xl:justify-end">
-              <ActionButton action={markPaid} id={o.id} back="/admin" trx={o.trx_id ?? ""}>
-                Mark paid
-              </ActionButton>
-              <ActionButton action={rejectPayment} id={o.id} back="/admin" trx={o.trx_id ?? ""} quiet>
-                Reject
-              </ActionButton>
+              {o.files_deleted_at ? ( // too late to work on it: its page says what is left to do
+                <Link href={`/admin/orders/${o.id}`} className="btn-quiet">
+                  Open
+                </Link>
+              ) : (
+                <>
+                  <ActionButton action={markPaid} id={o.id} back="/admin" trx={o.trx_id ?? ""}>
+                    Mark paid
+                  </ActionButton>
+                  <ActionButton action={rejectPayment} id={o.id} back="/admin" trx={o.trx_id ?? ""} quiet>
+                    Reject
+                  </ActionButton>
+                </>
+              )}
             </div>
           </>
         )}

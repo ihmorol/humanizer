@@ -237,8 +237,20 @@ export function canDecide(o: Pick<Order, "status" | "pause_reason">): boolean {
   return o.status === "failed" || (o.status === "processing" && o.pause_reason !== null);
 }
 
-/** A refund, all or a part of the price: from the payment on, also after the delivery. One per order. */
-export function canRefund(o: Pick<Order, "status" | "pause_reason">): boolean {
+/** Back to the queue: not when the files were deleted meanwhile. The rule is retry() in the database. */
+export function canRetry(o: Pick<Order, "status" | "pause_reason" | "files_deleted_at">): boolean {
+  return canDecide(o) && !o.files_deleted_at;
+}
+
+/** Approve a result and give it to the customer, while there is a file to give. The rule is deliver() in the database. */
+export function canDeliver(o: Pick<Order, "status" | "output_path" | "files_deleted_at">): boolean {
+  return o.status === "review" && o.output_path !== null && !o.files_deleted_at;
+}
+
+/** A refund, all or a part of the price: from the payment on, also after the delivery. One per order. It is
+ * also the way out for a payment that nobody checked before the files were deleted. */
+export function canRefund(o: Pick<Order, "status" | "pause_reason"> & Partial<Pick<Order, "trx_id" | "files_deleted_at">>): boolean {
+  if (o.status === "awaiting_payment") return Boolean(o.trx_id && o.files_deleted_at);
   return ["paid", "review", "delivered"].includes(o.status) || canDecide(o);
 }
 

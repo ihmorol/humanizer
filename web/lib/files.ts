@@ -19,9 +19,10 @@ export function kindOf(name: string): FileKind | null {
   return match ? (match[1].toLowerCase() as FileKind) : null;
 }
 
-/** Words as the worker counts them: runs of non-space characters. */
+/** Words as the worker counts them: runs of non-space characters. A space that nobody sees parts them too, or
+ * a text glued with those would cost next to nothing. */
 export function countWords(text: string): number {
-  return text.match(/\S+/g)?.length ?? 0;
+  return text.match(/[^\s\u200b\u2060]+/g)?.length ?? 0;
 }
 
 /** A file we can't work on. The message is for the customer, before any payment. */
