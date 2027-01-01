@@ -41,8 +41,8 @@ The docs are on platform.claude.com, read on 2026-12-27. The try was the real pa
 | Fallbacks to another model | Off, and an answer from another model is refused | G8.3. |
 | Prompt caching | Off | The cache lives 5 minutes, and two calls are often further apart. First we need the numbers of real orders. |
 | Quick second tries of a failed call | None. The next pass of the worker is the second try, 15 minutes later at most. An overloaded server (529) rests the engine 5 minutes, not 60 | Simple, and no waiting inside a call (point 3). An overload is over soon. |
-| What only the owner can fix | A pause with the reason: a refused key, no credit, a used-up spend limit, a model that the account can't use, a refused request (400) | Point 6. A failure would hit every paid order, one after another. After 36 hours the order fails, as today. |
-| A refusal, a cut-off answer, a wrong shape, another model | A failed try, as a crash of the program: no second try on this engine (G8.8) | The task says so. The operator sees the reason and can press Retry. |
+| What only the owner can fix | A pause with the reason: a broken key or address, a refused key, no credit, a used-up spend limit, a model that the account can't use, a refused request (400) | Point 6. A failure would hit every paid order, one after another. After 36 hours the order fails, as today. |
+| A refusal, a cut-off answer, a wrong shape, a character that is no text, another model | A failed try, as a crash of the program: no second try on this engine (G8.8) | The task says so. The operator sees the reason and can press Retry. |
 | "Things to check" | A field of its own in the answer, and the worker writes the heading | The operator's page looks for that heading in the log (G7.4). |
 | The first baseline | Either way to Claude may set it. An engine of another provider waits for it | It is the same model with the same prompt. |
 | New versions of `anthropic` | Dependabot proposes none. Security updates still come | Each new version turns the engine off until the parity eval passes again. |
@@ -62,6 +62,7 @@ The docs are on platform.claude.com, read on 2026-12-27. The try was the real pa
 | `worker/config.example.toml` | The settings, with a comment |
 | `worker/tests/fakeclaude.py` | The Claude API on this PC, made up |
 | `worker/tests/test_claude_call.py`, `worker/tests/test_engine_claude_api.py` | The call and the engine |
+| `worker/tests/test_requirements.py` | Every package that gets installed has one exact version |
 | `worker/tests/test_config.py`, `worker/tests/test_parity.py`, `worker/tests/test_golive.py` | The places that use it |
 | `docs/agents/guardrails.md`, `docs/SPEC.md`, `docs/handoff.md`, `docs/go-live.md`, `AGENTS.md`, `CLAUDE.md` | The rules and the owner's steps |
 
@@ -69,11 +70,11 @@ The docs are on platform.claude.com, read on 2026-12-27. The try was the real pa
 
 ### Task 1: The call
 
-**Files:** create `worker/engines/claude_call.py`, `worker/tests/fakeclaude.py`, `worker/tests/test_claude_call.py`; modify `worker/requirements.txt`.
+**Files:** create `worker/engines/claude_call.py`, `worker/tests/fakeclaude.py`, `worker/tests/test_claude_call.py`, `worker/tests/test_requirements.py`; modify `worker/requirements.txt`, `.github/dependabot.yml`.
 
-**Interfaces:** `call(key, url, request)` returns `{"answer": {"model", "stop", "category", "text", "input_tokens", "output_tokens"}}` or `{"failed": {...}}`. A failure holds `status`, `type`, `code` and `retry_after`, or the class name of an exception under `lost` or `crash`. As a program it reads the three arguments as one JSON object from stdin and prints the result as one JSON object.
+**Interfaces:** `call(key, url, request)` returns `{"answer": {"model", "stop", "category", "text", "input_tokens", "output_tokens"}}` or `{"failed": {...}}`. A failure holds `status`, `type`, `code` and `retry_after`, or the class name of an exception under `lost` or `crash`, or `"key"` or `"url"` under `setup`: the one that can't be used, found before anything is sent. As a program it reads the three arguments as one JSON object from stdin and prints the result as one JSON object.
 
-- [x] **Step 1: Write the failing tests:** a whole answer comes back with its tokens; each stop reason comes back as it is; a stream that ends in the middle or before its start is a lost connection; every error comes back with its status, type, code and `retry-after`, in the middle of a stream too; a redirect is not followed; one call is one request, also after an error; the request goes out as it came in; no sentence of an error and no key comes out.
+- [x] **Step 1: Write the failing tests:** a whole answer comes back with its tokens; each stop reason comes back as it is; a stream that ends in the middle or before its start is a lost connection; every error comes back with its status, type, code and `retry-after`, in the middle of a stream too; a redirect is not followed; one call is one request, also after an error; the request goes out as it came in; a broken key or address is a `setup` failure and nothing is sent, and spaces or line breaks around them do no harm; no sentence of an error and no key comes out; every package that gets installed has one exact version.
 - [x] **Step 2: Run them and see them fail.**
 - [x] **Step 3: Implement.**
 - [x] **Step 4: Run all worker tests, commit.** `feat(worker): one call of the Claude API in a program of its own`
@@ -84,7 +85,7 @@ The docs are on platform.claude.com, read on 2026-12-27. The try was the real pa
 
 **Interfaces:** `build(prompt, desk, model, skill)` returns the request. `put_down(answer, prompt, desk)` writes the draft, the log and the new terms. `version()` returns the version string and needs no installed package, because go-live runs without one.
 
-- [x] **Step 1: Write the failing tests:** the prompt goes out word for word as the last text; the skill files that the prompt names are system text and the files of the desk are documents; no other file of the desk or the skill goes out, whatever a gate finding names; no tool, no fallback and no temperature is in the request; the draft, the log and new terms land on the desk and nothing else changes; a second round adds to the log; the list of things to check is found by `checks()` in `worker/queue.py`; the version changes with the package, the rules for Claude, the schema and the choice of files, and it is the same in every folder.
+- [x] **Step 1: Write the failing tests:** the prompt goes out word for word as the last text; the skill files that the prompt names are system text and the files of the desk are documents; no other file of the desk or the skill goes out, whatever a gate finding names; no tool, no fallback and no temperature is in the request; the draft, the log and new terms land on the desk and nothing else changes; a second round adds to the log; the list of things to check is found by `checks()` in `worker/queue.py`, also when a point starts like its heading; an answer with half an emoji or a control character is a failed try and writes nothing; the version changes with the package, the rules for Claude, the schema and the choice of files, and it is the same in every folder.
 - [x] **Step 2: Run them and see them fail.**
 - [x] **Step 3: Implement.**
 - [x] **Step 4: Run all worker tests, commit.** `feat(worker): the request of the Claude API engine, and its answer on the desk`
@@ -93,7 +94,7 @@ The docs are on platform.claude.com, read on 2026-12-27. The try was the real pa
 
 **Files:** modify `worker/engines/claude_api.py`; tests in `worker/tests/test_engine_claude_api.py`.
 
-- [ ] **Step 1: Write the failing tests:** the key comes from its file and is in no variable and on no command line; a missing, empty or broken key pauses and the message does not show it; 429 and 529 are limits, with the time that the server names; a used-up spend limit, 400, 401, 402, 403 and 404 pause and say what to do; 5xx and a lost connection are unavailable; a refusal, a cut-off answer, a wrong shape and another model are failed tries; the call ends at the time limit although the server keeps sending pings; the owner's `ANTHROPIC_*` variables change nothing and print nothing; another installed version of the package pauses with the command.
+- [ ] **Step 1: Write the failing tests:** the key comes from its file and is in no variable and on no command line; a missing, empty or broken key pauses and the message does not show it; `setup` is `EngineBlocked`, and its message says what to do and does not show the value; 429 and 529 are limits, with the time that the server names; a used-up spend limit, 400, 401, 402, 403 and 404 pause and say what to do; 5xx and a lost connection are unavailable; a refusal, a cut-off answer, a wrong shape and another model are failed tries; the call ends at the time limit although the server keeps sending pings; the owner's `ANTHROPIC_*` variables change nothing and print nothing; another installed version of the package pauses with the command.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run all worker tests, commit.** `feat(worker): limits, errors and the time limit of the Claude API engine`
