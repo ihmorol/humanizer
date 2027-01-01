@@ -19,7 +19,7 @@ git log --oneline -8 origin/main
 | Plan 8: problems found before the first real customer | `main`, PR 27 | Merged |
 | Plan 9: the site goes online from any Vercel account | `feat/vercel-direct-upload` | Done, in a pull request |
 | Plan 4, Tasks 0, 7, 8: Codex and OpenCode | not started | Not needed to open |
-| The site | https://humanizer-chi-plum.vercel.app | The old site, in the account of the repo's owner. It has no keys and takes no orders. Vercel builds it from `main` by itself, and each branch gets a private preview there. Go-live puts the real site in the business account (Plan 9), and a merge does not change that one: run go-live again. |
+| The site | https://humanizer-chi-plum.vercel.app | The old site, in the Vercel account of the repo's first owner (`ihmorol`). The repo moved to `Omlan14` on 2027-01-01. It has no keys and takes no orders. Vercel builds it from `main` by itself, and each branch gets a private preview there. Go-live puts the real site in the business account (Plan 9), and a merge does not change that one: run go-live again. |
 
 Everything a person must do is in `docs/go-live.md`. Only the owner merges, or asks for a merge in the chat (G10.4). Only the owner runs `worker/golive.py` with real keys (G3.4).
 
