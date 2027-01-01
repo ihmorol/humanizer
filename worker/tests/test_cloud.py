@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pytest
@@ -8,6 +9,7 @@ from worker.tests.fakecloud import CALLBACK, CLIENT, REF, REPO, FakeCloud
 
 MIGRATIONS = ROOT / "web" / "supabase" / "migrations"
 VERSIONS = [p.name[:14] for p in sorted(MIGRATIONS.glob("*.sql"))]
+FILES = {"web/package.json": b"{}\n", "web/app/icon.png": b"\x89PNG\r\n\x00"}
 ENV = {"NEXT_PUBLIC_SUPABASE_URL": f"https://{REF}.supabase.co", "SUPABASE_SECRET_KEY": "sb_secret_x"}
 
 
@@ -146,15 +148,23 @@ def test_without_a_project_one_is_made(cloud, vercel):
     project = vercel.project(REPO)
     assert project["id"] == "prj_new"
     [body] = cloud.made("POST", "/v11/projects")
-    assert body == {"name": "humanizer", "framework": "nextjs", "rootDirectory": "web",
-                    "gitRepository": {"type": "github", "repo": REPO}}
+    assert body == {"name": "humanizer", "framework": "nextjs", "rootDirectory": "web"}  # no link: only the repo's owner can make one
+    assert vercel.project(REPO)["id"] == "prj_new"  # found again before its first build
+    vercel.deploy(project, REPO, "abc", lambda: FILES)
+    assert vercel.project(REPO)["id"] == "prj_new"  # and after it
+    assert len(cloud.made("POST", "/v11/projects")) == 1
 
 
-def test_vercel_without_access_to_github_is_the_owners_turn(cloud, vercel):
-    cloud.vercel.clear()
-    cloud.trouble["POST /v11/projects"] = [(400, {"error": {"code": "bad_request", "message": "To link a GitHub repository, you need to install the GitHub integration first."}})]
-    with pytest.raises(OwnerNeeded, match="github.com/apps/vercel"):
+def test_a_project_with_our_name_that_is_something_else_is_left_alone(cloud, vercel):
+    cloud.vercel[0]["link"] = None  # it has a site, and this command did not build that
+    with pytest.raises(OwnerNeeded, match="vercel_project"):
         vercel.project(REPO)
+    cloud.vercel[0]["link"] = {"type": "github", "org": "owner", "repo": "other", "repoId": 8}
+    cloud.deployments.clear()
+    with pytest.raises(OwnerNeeded, match="vercel_project"):
+        vercel.project(REPO)
+    assert vercel.project(REPO, "humanizer")["id"] == "prj_1"  # the owner says that it is the one
+    assert not cloud.made("POST", "/v11/projects") and not cloud.made("PATCH")
 
 
 def test_the_site_is_built_from_the_web_folder(cloud, vercel):
@@ -208,11 +218,32 @@ def test_a_refused_key_is_an_error(cloud, vercel):
 def test_a_deploy_builds_main_and_waits(cloud, vercel):
     project = vercel.project(REPO)
     assert vercel.live_commit(project) == "old"
-    vercel.deploy(project)
+    vercel.deploy(project, REPO, "new", lambda: pytest.fail("Vercel reads a linked repo itself"))
     [body] = cloud.made("POST", "/v13/deployments")
     assert body == {"name": "humanizer", "project": "prj_1", "target": "production",
                     "gitSource": {"type": "github", "repoId": 7, "ref": "main"}}
     assert vercel.live_commit(project) == "new"
+
+
+def test_without_a_link_the_files_of_the_commit_are_sent(cloud, vercel):
+    cloud.vercel.clear()
+    project = vercel.project(REPO)
+    vercel.deploy(project, REPO, "abc", lambda: FILES)
+    [body] = cloud.made("POST", "/v13/deployments")
+    assert {f["file"]: cloud.files[f["sha"]] for f in body.pop("files")} == FILES
+    assert body == {"name": "humanizer", "project": "prj_new", "target": "production",
+                    "projectSettings": {"framework": "nextjs", "rootDirectory": "web"},
+                    "meta": {"humanizerRepo": REPO, "humanizerCommit": "abc"}}
+    assert vercel.live_commit(project) == "abc"
+
+
+def test_a_lost_upload_is_sent_again(cloud, vercel):
+    cloud.vercel.clear()
+    project = vercel.project(REPO)
+    cloud.trouble["POST /v2/files"] = [(None, None), (500, {"error": {"message": "later"}})]
+    vercel.deploy(project, REPO, "abc", lambda: FILES)
+    assert set(cloud.files) == {hashlib.sha1(data).hexdigest() for data in FILES.values()}
+    assert len(cloud.made("POST", "/v2/files")) == len(FILES) + 2
 
 
 def test_the_live_commit_is_found_in_either_place(cloud, vercel):
@@ -227,21 +258,22 @@ def test_the_live_commit_is_found_in_either_place(cloud, vercel):
 def test_a_failed_build_names_the_page_with_its_log(cloud, vercel):
     cloud.build = ["BUILDING", "ERROR"]
     with pytest.raises(CloudError, match="npm run build exited with 1.*https://vercel.com/x/humanizer/2"):
-        vercel.deploy(vercel.project(REPO))
+        vercel.deploy(vercel.project(REPO), REPO, "new", dict)
 
 
 def test_a_build_that_never_ends_is_given_up(cloud, vercel):
     cloud.build = ["QUEUED"]
     with pytest.raises(CloudError, match="still QUEUED"):
-        vercel.deploy(vercel.project(REPO), wait=0.1)
+        vercel.deploy(vercel.project(REPO), REPO, "new", dict, wait=0.1)
 
 
 def test_every_team_call_names_the_team(cloud, vercel):
     project = vercel.project(REPO)
     vercel.set_env(project, ENV)
     vercel.site(project)
-    vercel.deploy(project)
-    later = [q for _, path, q, _ in cloud.calls if "prj_1" in path or "deployments" in path]
+    vercel.deploy(project, REPO, "new", dict)
+    vercel.deploy({**project, "link": None}, REPO, "new", lambda: FILES)
+    later = [q for _, path, q, _ in cloud.calls if "prj_1" in path or "deployments" in path or "files" in path]
     assert later and all(q.get("teamId") == "team_1" for q in later)
 
 
@@ -301,7 +333,7 @@ def test_a_lost_answer_is_asked_for_again_but_nothing_is_made_twice(cloud, supab
         supabase.project()
     cloud.trouble["POST /v13/deployments"] = [(None, None)]
     with pytest.raises(CloudError, match="Vercel"):
-        vercel.deploy(vercel.project(REPO))
+        vercel.deploy(vercel.project(REPO), REPO, "new", dict)
     assert len(cloud.made("POST", "/v13/deployments")) == 1
 
 

@@ -2,6 +2,7 @@
 changes. The paths, fields and answers follow the two published API descriptions. Also the
 three pages of Google and Anthropic that go-live asks whether a key is right."""
 import base64
+import hashlib
 import json
 import re
 import threading
@@ -37,6 +38,7 @@ class FakeCloud:
                        {"id": "prj_2", "name": "blog", "accountId": "team_1", "rootDirectory": None, "framework": None, "link": None}]
         self.env, self.deployments, self.build = [], [deployment(1, "old")], ["BUILDING", "READY"]
         self.domains = [{"name": "humanizer.vercel.app", "verified": True}]
+        self.files = {}  # sha1 -> what was uploaded
         self.callbacks = [CALLBACK]  # the addresses that the owner gave the Google client
         outer = self
 
@@ -45,8 +47,9 @@ class FakeCloud:
                 n = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(n)
                 url = urlsplit(self.path)
-                form = "urlencoded" in (self.headers.get("Content-Type") or "")
-                body = dict(parse_qsl(raw.decode())) if form else json.loads(raw) if raw else None
+                kind = self.headers.get("Content-Type") or ""
+                body = (raw if "octet-stream" in kind else dict(parse_qsl(raw.decode())) if "urlencoded" in kind else
+                        json.loads(raw) if raw else None)
                 query = dict(parse_qsl(url.query))
                 outer.calls.append((self.command, url.path, query, body))
                 if url.path == "/o/oauth2/v2/auth":
@@ -69,6 +72,8 @@ class FakeCloud:
                     status, answer = outer.model(self.headers, url.path.rsplit("/", 1)[1])
                 elif (self.headers.get("Authorization") or "").removeprefix("Bearer ") not in TOKENS:
                     status, answer = 401, {"message": "Unauthorized"}
+                elif url.path == "/v2/files":
+                    status, answer = outer.upload(self.headers, body)
                 else:
                     status, answer = outer.answer(self.command, url.path, query, body)
                 out = json.dumps(answer).encode()
@@ -113,6 +118,12 @@ class FakeCloud:
             return 404, {"type": "error", "error": {"type": "not_found_error", "message": f"model: {name}"}}
         return 200, {"type": "model", "id": name}
 
+    def upload(self, headers, data):
+        if headers.get("x-vercel-digest") != hashlib.sha1(data).hexdigest():
+            return 400, {"error": {"code": "bad_request", "message": "Digest is not valid"}}
+        self.files[headers["x-vercel-digest"]] = data
+        return 200, None
+
     def answer(self, method, path, query, body):
         parts = path.strip("/").split("/")
         if path == "/v1/projects":
@@ -137,9 +148,11 @@ class FakeCloud:
             mine = [p for p in self.vercel if query.get("teamId") in (None, p["accountId"])]
             return 200, {"projects": mine, "pagination": {"count": len(mine), "next": None, "prev": None}}
         if path == "/v11/projects":
-            org, repo = body["gitRepository"]["repo"].split("/")
-            self.vercel.append({"id": "prj_new", "name": body["name"], "accountId": query.get("teamId", "user_1"), "rootDirectory": body["rootDirectory"],
-                                "framework": body["framework"], "link": {"type": "github", "org": org, "repo": repo, "repoId": 7, "productionBranch": "main"}})
+            if body["name"] in [p["name"] for p in self.vercel]:
+                return 409, {"error": {"code": "conflict", "message": "A project with the provided name already exists."}}
+            self.vercel.append({"id": "prj_new", "name": body["name"], "accountId": query.get("teamId", "user_1"),
+                                "rootDirectory": body["rootDirectory"], "framework": body["framework"]})
+            self.deployments.clear()
             return 200, self.vercel[-1]
         if parts[:2] == ["v9", "projects"] and len(parts) == 3:
             project = next(p for p in self.vercel if p["id"] == parts[2])
@@ -159,7 +172,12 @@ class FakeCloud:
         if path == "/v7/deployments":
             return 200, {"deployments": [d for d in reversed(self.deployments) if d["readyState"] == "READY"][:1], "pagination": {}}
         if path == "/v13/deployments":
+            lost = [f["file"] for f in body.get("files", []) if len(self.files.get(f["sha"], b"")) != f["size"]]
+            if lost or ("files" in body) == ("gitSource" in body):
+                return 400, {"error": {"code": "missing_files", "message": f"Missing files {lost}"}}
             self.deployments.append(deployment(len(self.deployments) + 1, "new", self.build[0]))
+            if "files" in body:
+                self.deployments[-1]["meta"] = body["meta"]
             return 200, self.deployments[-1]
         if parts[:2] == ["v13", "deployments"]:
             d = next(d for d in self.deployments if d["id"] == parts[2])
