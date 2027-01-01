@@ -87,14 +87,25 @@ def build(prompt, desk, model, skill=SKILL_DIR):
 # The heading at the start of a point. It belongs together with the pattern of checks() in queue.py.
 HEADING = re.compile(r"(?i)^(?:[#*\-\d.\s]*things to check[*:\s]*)+")
 
+# JSON can hold these, but they are no text: half an emoji, which the draft can't hold, and control characters,
+# which Word mostly can't hold. \t, \n and \r\n are fine. A \r alone is not: it is what is left of C:\reports.
+NO_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff\ud800-\udfff]|\r(?!\n)")
+
 
 def put_down(answer, prompt, desk):
     """Write Claude's answer on the desk: the draft, this round's part of the log and new terms.
-    Nothing is repaired here, because the gate decides (G4.1)."""
+    The fused text is never repaired here, because the gate decides (G4.1). An answer with a character
+    that is no text is an EngineError, and then nothing is written. The gate does not see these."""
+    # Taking the character out is no way: in C:\budget a wrong \b has eaten the "b" already, so a word
+    # would change without a sign (G6.1). The message names only the field (G2.2).
+    for field in SCHEMA["required"]:
+        if any(NO_TEXT.search(text) for text in ([answer[field]] if field == "log" else answer[field])):
+            raise EngineError(f"the answer has a character in {field} that is no text")
     out = Path(re.search(r"(?m)^Output file: (.+)$", prompt).group(1).strip())
     if not out.resolve().is_relative_to(Path(desk).resolve()):
         raise EngineError("the output file is not on the desk (C2)")
-    out.write_text("\n\n".join(answer["paragraphs"]) + "\n", encoding="utf-8")
+    # As it is: on Windows a "\r\n" in a paragraph would become "\r\r\n", a blank line that splits the paragraph.
+    out.write_text("\n\n".join(answer["paragraphs"]) + "\n", encoding="utf-8", newline="\n")
 
     def lines(name):
         return [line for line in (" ".join(item.split()) for item in answer[name]) if line]

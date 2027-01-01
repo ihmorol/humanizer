@@ -9,9 +9,9 @@ import pytest
 
 from worker import ROOT, SKILL_DIR, fuse, queue
 from worker.engines import claude_api
-from worker.engines.base import EngineError
+from worker.engines.base import EngineError, Usage
 from worker.tests.fakeclaude import MODEL
-from worker.tests.test_fuse import GOOD, gated_job, write
+from worker.tests.test_fuse import GOOD, FakeEngine, gated_job, meta, run_chain, write
 
 ANSWER = {"paragraphs": GOOD.strip().split("\n\n"), "log": "Base copy v01. S1 v01, S2 v01.",
           "things_to_check": ["The 12% figure", "The name\nNorthwind"], "new_terms": []}
@@ -166,6 +166,47 @@ def test_nothing_is_written_outside_the_desk(tmp_path):
     with pytest.raises(EngineError, match="desk"):
         claude_api.put_down(ANSWER, outside, desk)
     assert files_of(tmp_path) == before
+
+
+@pytest.mark.parametrize("field", list(ANSWER))
+@pytest.mark.parametrize("bad", ["\ud83d", "\b", "\f", "\r", "\0", "\x1b", "\x0b", "\x7f", "\uffff"], ids=ascii)
+def test_a_character_that_is_no_text_stops_the_answer(tmp_path, field, bad):
+    """JSON can hold half an emoji and control characters. A \\r without a \\n is what is left of C:\\reports."""
+    desk, prompt = lay_out(tmp_path)
+    before = files_of(tmp_path)
+    text = f"The folder C:{bad}udget of Northwind"
+    with pytest.raises(EngineError, match=field) as err:
+        claude_api.put_down({**ANSWER, field: text if field == "log" else ["A good one", text]}, prompt, desk)
+    assert files_of(tmp_path) == before  # no empty draft either
+    assert "udget" not in str(err.value) and bad not in str(err.value)  # G2.2
+
+
+@pytest.mark.parametrize("text, kept", [
+    ("Fee:\t5M", "Fee:\t5M"), ("Fee:\n5M", "Fee:\n5M"), ("Fee:\r\n5M", "Fee:\n5M"),
+    ("Fee \U0001f600 5M", "Fee \U0001f600 5M"), ("Fee ৳5M", "Fee ৳5M")], ids=ascii)
+def test_tabs_line_breaks_emoji_and_other_scripts_go_into_the_files(tmp_path, text, kept):
+    desk, prompt = lay_out(tmp_path)
+    claude_api.put_down({"paragraphs": [text, "Two."], "log": text, "things_to_check": [text], "new_terms": [text]}, prompt, desk)
+    assert fuse.read_fused(desk / "chunk_01" / "round-1.draft.txt", 2) == [kept, "Two."]
+    line = " ".join(text.split())  # a point and a term are one line each
+    assert queue.checks(desk / "chunk_01" / "log.md") == f"- {line}"
+    assert line in fuse.load_terms(desk / "terms.txt")
+
+
+class AnswerEngine(FakeEngine):
+    """A fake engine whose answers go through put_down(), as Claude's do."""
+
+    def run(self, prompt, job, timeout):
+        claude_api.put_down(self.items.pop(0), prompt, job)
+        return Usage(self.name, MODEL, "9.9.9", 1.5)
+
+
+def test_half_an_emoji_moves_the_round_to_the_next_engine(tmp_path):
+    job = gated_job(tmp_path)
+    half = {**ANSWER, "paragraphs": [ANSWER["paragraphs"][0] + " \ud83d", ANSWER["paragraphs"][1]]}
+    assert run_chain(job, AnswerEngine("first", half), AnswerEngine("second", ANSWER)) == ANSWER["paragraphs"]
+    assert [(t["engine"], t["result"]) for t in meta(job)["tries"]] == [("first", "error"), ("second", "pass")]
+    assert meta(job)["engine"] == "second"
 
 
 # --- The version (G9.2) ---
