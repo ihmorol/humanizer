@@ -2,7 +2,7 @@
 
 A block is {"i": paragraph index in the DOCX, "kind": "para" | "keep", "text": str}, and "lead"
 for a number or a bullet that somebody typed in front of the text. The lead stays as it is.
-Only "para" blocks are humanized. Headings, titles, captions, short lines,
+Only "para" blocks are humanized. Headings, titles, captions, short lines, blocks without spaces,
 paragraphs that hold anything but plain text runs (links, fields, footnotes, images,
 comments, tracked changes, line breaks, content controls, math) and everything
 inside tables stay exactly as they are.
@@ -19,6 +19,9 @@ from lxml import etree
 from worker import pdftext
 
 MIN_WORDS = 8
+# More characters than this many per word, and some on top, are no prose: a word has about 6, and a web
+# address up to 200. The checks of the gate would need hours for a page of digits without a space.
+CHARS_PER_WORD, CHARS_FREE = 20, 2000
 MAX_UNPACKED_MB = 300  # a small archive can unpack to gigabytes
 KEEP_STYLES = ("Heading", "Title", "Subtitle", "Caption", "TOC")
 # Humanize only paragraphs made of plain text runs. Anything else (links, fields,
@@ -38,11 +41,13 @@ def _lead(text):
     return found.group(0) if found else ""
 
 
-def _kind(p, words):
+def _kind(p, text):
     style = p.style.name if p.style is not None else ""
     if style.startswith(KEEP_STYLES) or p._p.xpath(NOT_PLAIN):
         return "keep"
-    return "para" if words >= MIN_WORDS else "keep"
+    words = text.split()
+    prose = len(words) >= MIN_WORDS and sum(map(len, words)) <= CHARS_PER_WORD * len(words) + CHARS_FREE
+    return "para" if prose else "keep"
 
 
 def extract(path):
@@ -50,7 +55,7 @@ def extract(path):
     for i, p in enumerate(docx.Document(str(path)).paragraphs):
         lead = _lead(p.text)
         text = p.text[len(lead):]
-        found.append({"i": i, "kind": _kind(p, len(text.split())), "text": text, **({"lead": lead} if lead else {})})
+        found.append({"i": i, "kind": _kind(p, text), "text": text, **({"lead": lead} if lead else {})})
     return found
 
 

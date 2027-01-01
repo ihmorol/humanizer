@@ -52,7 +52,7 @@ export const TERMS: Section[] = [
   {
     title: "The service",
     body: [
-      `${SITE.name} rewrites business writing, such as reports, proposals, letters and emails, so it reads naturally, and checks that every number, name and term survives. We aim for a human score of 90% or more on StealthWriter’s AI check, but no one can promise how a detector will judge a text, and we don’t guarantee any score.`,
+      `${SITE.name} rewrites business writing, such as reports, proposals, letters and emails, so it reads naturally, and checks that every number, name and term survives. We aim for a human score of 90% or more on the AI check we use, but no one can promise how a detector will judge a text, and we don’t guarantee any score.`,
     ],
   },
   {

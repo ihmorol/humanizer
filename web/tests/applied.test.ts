@@ -14,13 +14,17 @@ test("applied.sql sees which migrations were run by hand, after each one of them
   await db.exec("create schema supabase_migrations; create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text)");
   const applied = async () => (await db.query<{ version: string }>(read("supabase/applied.sql"))).rows.map((r) => r.version);
   expect(await applied()).toEqual([]);
-  for (const [i, file] of files.entries()) {
+  // Go-live came with the fifth one. It runs the later ones itself and records them.
+  const byHand = files.slice(0, 5);
+  for (const [i, file] of byHand.entries()) {
     await db.exec(read(`supabase/migrations/${file}`));
-    expect(await applied()).toEqual(files.slice(0, i + 1).map(version));
+    expect(await applied()).toEqual(byHand.slice(0, i + 1).map(version));
   }
-  // Later ones are known from the record alone.
-  await db.exec("insert into supabase_migrations.schema_migrations (version) values ('20270101000000')");
-  expect(await applied()).toEqual([...files.map(version), "20270101000000"]);
+  const later = [...files.slice(5).map(version), "20270101000000"];
+  for (const file of files.slice(5)) await db.exec(read(`supabase/migrations/${file}`));
+  expect(await applied()).toEqual(byHand.map(version)); // known from the record alone
+  for (const v of later) await db.query("insert into supabase_migrations.schema_migrations (version) values ($1)", [v]);
+  expect(await applied()).toEqual([...byHand.map(version), ...later]);
   await db.close();
 });
 

@@ -1,7 +1,8 @@
 import mammoth from "mammoth";
 import { extractText as extractPdfText } from "unpdf";
-import { MIN_PARAGRAPH, openArchive, rewrittenWords } from "@/lib/docx";
+import { asArchive, openArchive, rewrittenWords } from "@/lib/docx";
 import { countWords, UnreadableFile } from "@/lib/files";
+import { hasSpaces, MIN_PARAGRAPH, paragraphsFromText, proseWords } from "@/lib/text";
 
 export { countWords, UnreadableFile };
 
@@ -10,8 +11,11 @@ export type Kind = "docx" | "pdf" | "text";
 const BROKEN = "We couldn’t read this file. Save it again as .docx or .pdf and retry.";
 
 /** All the text in a file: body, headings and tables. Throws on a broken file. */
-export async function extractText(bytes: Uint8Array, kind: Kind): Promise<string> {
-  if (kind === "docx") return (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
+export async function extractText(bytes: Uint8Array, kind: Kind, parts = kind === "docx" ? openArchive(bytes) : null): Promise<string> {
+  if (parts) {
+    // mammoth takes an open archive as `file` (lib/unzip.js). Its types don't say so.
+    return (await mammoth.extractRawText({ file: asArchive(parts) } as unknown as { buffer: Buffer })).value;
+  }
   // A copy: the PDF reader takes its bytes over, and the caller may still store them.
   if (kind === "pdf") return (await extractPdfText(bytes.slice(), { mergePages: true })).text;
   return new TextDecoder().decode(bytes);
@@ -24,7 +28,7 @@ export async function readDocument(bytes: Uint8Array, kind: Kind): Promise<{ wor
   let rewritten = Infinity;
   try {
     const parts = kind === "docx" ? openArchive(bytes) : null;
-    text = await extractText(bytes, kind);
+    text = await extractText(bytes, kind, parts);
     if (parts) rewritten = rewrittenWords(parts);
   } catch (err) {
     if (err instanceof UnreadableFile) throw err;
@@ -42,7 +46,13 @@ export async function readDocument(bytes: Uint8Array, kind: Kind): Promise<{ wor
     );
   }
   if (!looksEnglish(text)) throw new UnreadableFile("We can only work on English text for now.");
-  if (rewritten === 0 || words < MIN_PARAGRAPH) {
+  if (!hasSpaces(text)) {
+    throw new UnreadableFile(
+      "Much of this text has no spaces between the words, so we can’t count them. Add the spaces, or send the Word file if you have one.",
+    );
+  }
+  const nothing = kind === "text" && paragraphsFromText(text).every((p) => proseWords(p) === 0);
+  if (rewritten === 0 || words < MIN_PARAGRAPH || nothing) {
     throw new UnreadableFile(
       "There is nothing here that we would rewrite. Text in tables, headings and lines under 8 words stays as you wrote it, and so does a paragraph with a link, a footnote, a comment or a tracked change. In Word, accept the changes and remove the comments, then try again.",
     );

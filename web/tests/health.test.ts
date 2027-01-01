@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { workerProblem } from "@/lib/health";
+import { mailProblem, workerProblem } from "@/lib/health";
 import { needsLogin } from "@/lib/paths";
 
 describe("the watch from outside", () => {
@@ -29,6 +29,12 @@ describe("the watch from outside", () => {
     expect(state(60 * 12)).toBeNull();
     expect(state(60 * 27)).toBe("worker_silent");
     expect(state(null)).toBe("worker_silent"); // never ran: go-live isn't finished
+  });
+
+  test("an email that waits for hours is a problem: a broken mail login can't be told by email", () => {
+    expect(mailProblem(null, now)).toBeNull();
+    expect(mailProblem(ago(90), now)).toBeNull(); // a refused one is tried again for a while
+    expect(mailProblem(ago(125), now)).toBe("emails_stuck");
   });
 
   test("the address is open to a monitor, and says no more than what is wrong", () => {

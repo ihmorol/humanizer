@@ -39,6 +39,7 @@ Not a rewriting tool the customer runs: a done-for-you service. Each ~1,000-word
 - Business professionals only. No features, copy or marketing aimed at students or graded academic work; no Turnitin. The terms bar academic use.
 - Working name "Humanizer" until the brand is chosen.
 - No guarantee of any detector score; never claim 100% human.
+- Customer pages describe the method, not the tools (owner's decision, 2026-12-27): "a mix of frontier large language models and a special model made to humanize text". Never name a tool there, and never say that we built or trained the models. Only the privacy policy names who gets the text (G2.4). `web/tests/site.test.ts` checks it.
 
 ## Evidence on Hand
 

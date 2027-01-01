@@ -1,0 +1,159 @@
+[
+ {
+  "name": "one paragraph",
+  "text": "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+  "paragraphs": [
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north."
+  ],
+  "rewritten": 17
+ },
+ {
+  "name": "only short lines",
+  "text": "Deliver the report by Friday\nCall the client about costs\nUpdate the budget for May\nSend the invoice to accounts",
+  "paragraphs": [
+   "Deliver the report by Friday",
+   "Call the client about costs",
+   "Update the budget for May",
+   "Send the invoice to accounts"
+  ],
+  "rewritten": 0
+ },
+ {
+  "name": "short lines with blank lines between them",
+  "text": "Deliver the report by Friday\n\nCall the client about costs\n\nUpdate the budget for May",
+  "paragraphs": [
+   "Deliver the report by Friday",
+   "Call the client about costs",
+   "Update the budget for May"
+  ],
+  "rewritten": 0
+ },
+ {
+  "name": "one line per paragraph, as from Word",
+  "text": "Summary\nThe quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.\nNext steps\nThe quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north. We will send the plan soon.\nThe team in Khulna will check all of the numbers again before the meeting.",
+  "paragraphs": [
+   "Summary",
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+   "Next steps",
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north. We will send the plan soon.",
+   "The team in Khulna will check all of the numbers again before the meeting."
+  ],
+  "rewritten": 54
+ },
+ {
+  "name": "a wrapped email",
+  "text": "Dear Mr Rahman,\n\nThank you for the time you gave us on Monday. We looked at the plan again\nand we think that the first phase can start in March, two weeks earlier than\nwe said. The price stays the same.\n\nBest regards,\nNadia Karim\nHead of Sales",
+  "paragraphs": [
+   "Dear Mr Rahman,",
+   "Thank you for the time you gave us on Monday. We looked at the plan again and we think that the first phase can start in March, two weeks earlier than we said. The price stays the same.",
+   "Best regards,",
+   "Nadia Karim",
+   "Head of Sales"
+  ],
+  "rewritten": 38
+ },
+ {
+  "name": "a wrapped email from Windows",
+  "text": "Dear Mr Rahman,\r\n\r\nThank you for the time you gave us on Monday. We looked at the plan again\r\nand we think that the first phase can start in March, two weeks earlier than\r\nwe said. The price stays the same.\r\n\r\nBest regards,\r\nNadia Karim\r\nHead of Sales",
+  "paragraphs": [
+   "Dear Mr Rahman,",
+   "Thank you for the time you gave us on Monday. We looked at the plan again and we think that the first phase can start in March, two weeks earlier than we said. The price stays the same.",
+   "Best regards,",
+   "Nadia Karim",
+   "Head of Sales"
+  ],
+  "rewritten": 38
+ },
+ {
+  "name": "a list with numbers",
+  "text": "1. Check the budget with the finance team before the end of this week.\n2. Call the client\n3) The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.\n(b) Send it",
+  "paragraphs": [
+   "1. Check the budget with the finance team before the end of this week.",
+   "2. Call the client",
+   "3) The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+   "(b) Send it"
+  ],
+  "rewritten": 30
+ },
+ {
+  "name": "seven words behind a number",
+  "text": "1. Send the signed offer to the client\n2. Ask the bank for the final letter\n3. Book the hall for the May event",
+  "paragraphs": [
+   "1. Send the signed offer to the client",
+   "2. Ask the bank for the final letter",
+   "3. Book the hall for the May event"
+  ],
+  "rewritten": 0
+ },
+ {
+  "name": "bullets",
+  "text": "- The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.\n\u2022 Short one here\n* Keep the old supplier until the new contract is signed by both sides.",
+  "paragraphs": [
+   "- The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+   "\u2022 Short one here",
+   "* Keep the old supplier until the new contract is signed by both sides."
+  ],
+  "rewritten": 30
+ },
+ {
+  "name": "A. Rahman is a name, not a list",
+  "text": "A. Rahman leads the project in Dhaka and reports to the board every month.",
+  "paragraphs": [
+   "A. Rahman leads the project in Dhaka and reports to the board every month."
+  ],
+  "rewritten": 14
+ },
+ {
+  "name": "two lines, the second goes on",
+  "text": "We will open the new office in Chattogram\nin the first week of June if the lease is signed.",
+  "paragraphs": [
+   "We will open the new office in Chattogram in the first week of June if the lease is signed."
+  ],
+  "rewritten": 19
+ },
+ {
+  "name": "wrapped words that make eight only together",
+  "text": "International telecommunications infrastructure requirements\nspecification documentation responsibilities\nand implementation",
+  "paragraphs": [
+   "International telecommunications infrastructure requirements specification documentation responsibilities and implementation"
+  ],
+  "rewritten": 9
+ },
+ {
+  "name": "a soft hyphen, an invisible space and a page break",
+  "text": "The quar\u00adterly re\u200bport shows that revenue grew by twelve percent.\fThe quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+  "paragraphs": [
+   "The quarterly report shows that revenue grew by twelve percent.",
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north."
+  ],
+  "rewritten": 27
+ },
+ {
+  "name": "line breaks of Word",
+  "text": "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.\u2028Second line with a few words\u2029The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+  "paragraphs": [
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+   "Second line with a few words",
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north."
+  ],
+  "rewritten": 34
+ },
+ {
+  "name": "a block of digits is not prose",
+  "text": "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north. The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north. The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.\n\nThe numbers of the year are in this list: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,",
+  "paragraphs": [
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north. The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north. The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+   "The numbers of the year are in this list: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,"
+  ],
+  "rewritten": 51
+ },
+ {
+  "name": "empty lines with spaces",
+  "text": "  The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.  \n \t \n\n   Short line   \n",
+  "paragraphs": [
+   "The quarterly report shows that revenue grew by twelve percent while costs stayed flat in the north.",
+   "Short line"
+  ],
+  "rewritten": 17
+ }
+]

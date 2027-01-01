@@ -10,12 +10,12 @@ export const metadata: Metadata = {
 };
 
 const HANDLERS = [
-  ["StealthWriter", "The text, in parts", "Writes five versions of each part and scores how human they read"],
-  ["Anthropic’s Claude", "The text, in parts", "Compares the versions with your draft and combines the faithful sentences"],
-  ["Supabase", "Your file and the result", "Keeps them in private storage. Only your account and ours can open them"],
+  ["A special humanizing model", "The text, in parts", "Writes five versions of each part and scores how human they read"],
+  ["Frontier large language models", "The text, in parts", "Compare the versions with your draft and combine the faithful sentences"],
+  ["Our cloud storage", "Your file and the result", "Keeps them private. Only your account and ours can open them"],
   ["Our work computer", "The text and the result", "Runs the work on your order"],
   ["A person on our side", "The result and your draft", "Reads it and approves it before you can download"],
-  ["Vercel", "Your file, for a moment", "Runs this website and counts the words when you order. It keeps no copy"],
+  ["Our website host", "Your file, for a moment", "Runs this website and counts the words when you order. It keeps no copy"],
   ["Google", "Your name and email address", "Signs you in, and carries our emails about your order"],
 ];
 
@@ -55,8 +55,12 @@ export default function Trust() {
           ))}
         </dl>
         <p className="mt-6 max-w-[44rem] text-fg-2">
-          Each of these services handles the text under its own terms. StealthWriter and Anthropic may keep the text longer
-          than we do, and we can’t delete it there. Please don’t send a document you aren’t allowed to share with them.
+          Outside companies run the models, the storage and the website, and each one follows its own terms. The companies
+          behind the models may keep the text longer than we do, and we can’t delete it there. Our{" "}
+          <Link href="/privacy" className="link">
+            privacy policy
+          </Link>{" "}
+          names them. Please don’t send a document you aren’t allowed to share with them.
         </p>
       </section>
 
@@ -98,8 +102,8 @@ export default function Trust() {
         </h2>
         <div className="lead space-y-4">
           <p>
-            We aim for a human score of 90% or more on StealthWriter’s AI check, and we show you the score. But no one
-            can promise how another detector will judge a text, so we don’t.
+            We aim for a human score of 90% or more on the AI check we use, and we show you the score. But no one can
+            promise how another detector will judge a text, so we don’t.
           </p>
           <p>Please read the result before you use it. You know your business best.</p>
           <p>

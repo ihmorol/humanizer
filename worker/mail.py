@@ -64,6 +64,10 @@ MESSAGES = {
                   "Paid orders wait, but no AI engine may run: {detail}\n\nThis happens after Claude Code, the model "
                   "or our own checks change. In the project folder on the worker PC run: python3 -m worker.golive\n\n"
                   "It asks you before it does the quality check again."),
+    "files_not_deleted": (OPERATOR, "Customer files are not deleted yet",
+                          "We promise to delete a customer's files after 14 days, or earlier when they ask. For more than a "
+                          "day this did not work for {detail}\n\nThe worker tries again at every pass. Close files of these "
+                          "orders that are open on the worker PC, then read the last lines of worker.log."),
 }
 STILL_OPEN = {  # the operator may have done it before the email goes out
     "payment_to_check": lambda o: o["status"] == "awaiting_payment" and o["trx_id"],
@@ -103,6 +107,18 @@ def _not_needed(notice, order, now):
     return None
 
 
+def _try_later(err):
+    """Does the server only ask us to wait? A 4xx answer, or Gmail's daily limit, which is a 550 with 5.4.5.
+    Such a pass is not a try: the notice waits, 48 hours at most."""
+    if isinstance(err, smtplib.SMTPRecipientsRefused):
+        answers = list(err.recipients.values())
+    elif isinstance(err, smtplib.SMTPResponseException):
+        answers = [(err.smtp_code, err.smtp_error)]
+    else:
+        return False
+    return bool(answers) and all(400 <= code < 500 or "5.4.5" in str(text) for code, text in answers)
+
+
 def run(db, cfg, send, now=None, log=print):
     """Send every open notice and close it. Returns how many were sent. A refused message is
     tried on 5 passes. A lost connection raises: the notices stay open for the next pass."""
@@ -116,7 +132,11 @@ def run(db, cfg, send, now=None, log=print):
             try:
                 send(message(n, order, cfg))
                 result, sent = "sent", sent + 1
-            except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError, ValueError) as err:
+            except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError,
+                    smtplib.SMTPNotSupportedError, ValueError) as err:
+                if _try_later(err):
+                    log(f"notice {n['id']} ({n['kind']}) waits, the mail server asks to try later: {type(err).__name__}")
+                    continue
                 log(f"notice {n['id']} ({n['kind']}) refused, try {tries} of {MAX_TRIES}: {type(err).__name__}")
                 if tries < MAX_TRIES:
                     db.update_notice(n["id"], {"tries": tries})
