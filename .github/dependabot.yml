@@ -13,6 +13,13 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    groups:
+      # New versions of a pair come in one pull request: the first needs one exact version of the second.
+      # A security update can still come alone. Then move the other one by hand.
+      pydantic:
+        patterns: [pydantic, pydantic-core]
+      httpx2:
+        patterns: [httpx2, httpcore2]
   - package-ecosystem: npm
     directory: /web
     schedule:
