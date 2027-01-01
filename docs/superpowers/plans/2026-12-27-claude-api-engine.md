@@ -84,10 +84,10 @@ The docs are on platform.claude.com, read on 2026-12-27. The try was the real pa
 
 **Interfaces:** `build(prompt, desk, model, skill)` returns the request. `put_down(answer, prompt, desk)` writes the draft, the log and the new terms. `version()` returns the version string and needs no installed package, because go-live runs without one.
 
-- [ ] **Step 1: Write the failing tests:** the prompt goes out word for word as the last text; the skill files that the prompt names are system text and the files of the desk are documents; no other file of the desk or the skill goes out, whatever a gate finding names; no tool, no fallback and no temperature is in the request; the draft, the log and new terms land on the desk and nothing else changes; a second round adds to the log; the list of things to check is found by `checks()` in `worker/queue.py`; the version changes with the package, the rules for Claude, the schema and the choice of files, and it is the same in every folder.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run all worker tests, commit.** `feat(worker): the request of the Claude API engine, and its answer on the desk`
+- [x] **Step 1: Write the failing tests:** the prompt goes out word for word as the last text; the skill files that the prompt names are system text and the files of the desk are documents; no other file of the desk or the skill goes out, whatever a gate finding names; no tool, no fallback and no temperature is in the request; the draft, the log and new terms land on the desk and nothing else changes; a second round adds to the log; the list of things to check is found by `checks()` in `worker/queue.py`; the version changes with the package, the rules for Claude, the schema and the choice of files, and it is the same in every folder.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run all worker tests, commit.** `feat(worker): the request of the Claude API engine, and its answer on the desk`
 
 ### Task 3: The key, the limits and the errors
 
